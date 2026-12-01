@@ -6,14 +6,15 @@ minSdk = "26"
 targetSdk = "36"
 
 # Gradle Plugins & Core Tooling
-androidGradlePlugin = "9.3.1"
-kotlin = "2.3.21"
-ksp = "2.3.8"
+androidGradlePlugin = "9.3.3"
+kotlin = "2.4.21"
+ksp = "2.3.14"
 spotless = "8.5.1"
-detekt = "2.0.0-alpha.3"
-detektCompose = "0.6.8"
+detekt = "2.0.0-alpha.7"
+detektCompose = "0.6.10"
 googleServices = "4.4.4"
-composeMultiplatform = "1.9.3"
+composeMultiplatform = "1.11.1"
+composeMaterial3 = "1.9.0"
 
 # Kotlinx
 kotlinxCollectionsImmutable = "0.4.0"
@@ -24,15 +25,19 @@ kotlinxSerialization = "1.11.0"
 ktor = "3.1.1"
 
 # Database & Storage
-room = "2.8.4"
+room = "2.8.5"
 sqliteBundled = "2.5.0"
 datastore = "1.2.1"
 
 # Dependency Injection (Koin)
-koin = "4.2.1"
+koin = "4.2.2"
 
 # AndroidX Lifecycle (KMP)
-androidxLifecycle = "2.9.0"
+androidxLifecycle = "2.11.0"
+
+# Navigation 3 & SavedState (KMP)
+jetbrainsNavigation3 = "1.2.0"
+androidxSavedState = "1.5.0"
 
 # AndroidX Base (Android Host)
 androidxActivity = "1.10.1"
@@ -56,8 +61,8 @@ pagKit = "0.1.4"
 coil = "3.1.0"
 
 # Testing
-androidxComposeUiTest = "1.9.2"
-jetbrainsComposeUiTest = "1.10.2"
+androidxComposeUiTest = "1.11.2"
+jetbrainsComposeUiTest = "1.11.1"
 robolectric = "4.14.1"
 turbine = "1.2.1"
 
@@ -92,6 +97,19 @@ koin-compose-viewmodel = { group = "io.insert-koin", name = "koin-compose-viewmo
 # Lifecycle (KMP)
 androidx-lifecycle-viewmodel = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-viewmodel", version.ref = "androidxLifecycle" }
 androidx-lifecycle-runtime-compose = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "androidxLifecycle" }
+androidx-lifecycle-viewmodel-navigation3 = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-viewmodel-navigation3", version.ref = "androidxLifecycle" }
+
+# Navigation 3 & SavedState (KMP)
+androidx-navigation3-runtime = { group = "androidx.navigation3", name = "navigation3-runtime", version.ref = "jetbrainsNavigation3" }
+jetbrains-navigation3-ui = { group = "org.jetbrains.androidx.navigation3", name = "navigation3-ui", version.ref = "jetbrainsNavigation3" }
+androidx-savedstate = { group = "androidx.savedstate", name = "savedstate", version.ref = "androidxSavedState" }
+
+# Compose Multiplatform Explicit Libraries
+compose-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "composeMultiplatform" }
+compose-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }
+compose-material3 = { group = "org.jetbrains.compose.material3", name = "material3", version.ref = "composeMaterial3" }
+compose-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
+compose-components-resources = { group = "org.jetbrains.compose.components", name = "components-resources", version.ref = "composeMultiplatform" }
 
 # Android App Host Specific
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "androidxActivity" }

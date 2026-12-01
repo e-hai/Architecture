@@ -176,7 +176,7 @@ jobs:
   ios-release-verify:
     name: iOS Prod Release Verification (macOS)
     needs: release-gate
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: read
       packages: read

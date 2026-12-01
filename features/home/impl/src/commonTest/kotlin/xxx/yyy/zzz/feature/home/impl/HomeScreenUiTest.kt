@@ -5,7 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import xxx.yyy.zzz.core.abtesting.AbTestingKeys
 import xxx.yyy.zzz.core.abtesting.CoreAbTesting
 import xxx.yyy.zzz.core.abtesting.DefaultAbTestingDelegate

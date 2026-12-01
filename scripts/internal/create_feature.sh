@@ -83,6 +83,7 @@ fi
 echo -e "${YELLOW}[1/5] 创建目录结构...${NC}"
 mkdir -p "${API_DIR}/src/commonMain/kotlin/${PKG_PREFIX//.//}/feature/${FEATURE_PKG}/api"
 mkdir -p "${IMPL_DIR}/src/commonMain/kotlin/${PKG_PREFIX//.//}/feature/${FEATURE_PKG}/impl"
+mkdir -p "${IMPL_DIR}/src/commonMain/kotlin/${PKG_PREFIX//.//}/feature/${FEATURE_PKG}/impl/navigation"
 mkdir -p "${IMPL_DIR}/src/commonTest/kotlin/${PKG_PREFIX//.//}/feature/${FEATURE_PKG}/impl"
 
 echo -e "${YELLOW}[2/5] 生成 api 模块...${NC}"
@@ -565,6 +566,29 @@ class ${CLASS_PREFIX}ViewModelTest {
 EOF
 fi
 
+cat <<EOF > "${IMPL_DIR}/src/commonMain/kotlin/${PKG_PREFIX//.//}/feature/${FEATURE_PKG}/impl/navigation/${CLASS_PREFIX}Entry.kt"
+package ${PKG_PREFIX}.feature.${FEATURE_PKG}.impl.navigation
+
+import androidx.navigation3.runtime.EntryProviderScope
+import ${PKG_PREFIX}.core.navigation.NavKey
+import ${PKG_PREFIX}.core.navigation.Navigator
+import ${PKG_PREFIX}.feature.${FEATURE_PKG}.api.${CLASS_PREFIX}NavKey
+import ${PKG_PREFIX}.feature.${FEATURE_PKG}.impl.${CLASS_PREFIX}Screen
+
+/**
+ * 将 ${CLASS_PREFIX} 业务页面注册至 Navigation 3 [EntryProviderScope]。
+ */
+fun EntryProviderScope<NavKey>.${MODULE_PREFIX}Entry(
+    navigator: Navigator,
+) {
+    entry<${CLASS_PREFIX}NavKey> {
+        ${CLASS_PREFIX}Screen(
+            onBack = { navigator.goBack() },
+        )
+    }
+}
+EOF
+
 echo -e "${YELLOW}[4/5] 自动装配模块依赖与全局路由/DI...${NC}"
 
 # 1. 注册 settings.gradle.kts
@@ -614,13 +638,19 @@ fi
 NAVGRAPH_FILE=$(find shared/src/commonMain/kotlin -name "AppNavGraph.kt" | head -n 1)
 if [ -n "$NAVGRAPH_FILE" ] && [ -f "$NAVGRAPH_FILE" ]; then
     if grep -q "// \[FEATURE_IMPORTS_END\]" "$NAVGRAPH_FILE"; then
-        awk -v text="// [FEATURE:${FEATURE_NAME}:START]\nimport ${PKG_PREFIX}.feature.${FEATURE_PKG}.api.${CLASS_PREFIX}NavKey\nimport ${PKG_PREFIX}.feature.${FEATURE_PKG}.impl.${CLASS_PREFIX}Screen\n// [FEATURE:${FEATURE_NAME}:END]" '
+        awk -v text="// [FEATURE:${FEATURE_NAME}:START]\nimport ${PKG_PREFIX}.feature.${FEATURE_PKG}.api.${CLASS_PREFIX}NavKey\nimport ${PKG_PREFIX}.feature.${FEATURE_PKG}.impl.navigation.${MODULE_PREFIX}Entry\n// [FEATURE:${FEATURE_NAME}:END]" '
             /\/\/ \[FEATURE_IMPORTS_END\]/ { print text }
             { print }
         ' "$NAVGRAPH_FILE" > "$NAVGRAPH_FILE.tmp" && mv "$NAVGRAPH_FILE.tmp" "$NAVGRAPH_FILE"
     fi
+    if grep -q "// \[FEATURE_NAV_SERIALIZERS_END\]" "$NAVGRAPH_FILE"; then
+        awk -v text="                    // [FEATURE:${FEATURE_NAME}:START]\n                    subclass(${CLASS_PREFIX}NavKey::class, ${CLASS_PREFIX}NavKey.serializer())\n                    // [FEATURE:${FEATURE_NAME}:END]" '
+            /\/\/ \[FEATURE_NAV_SERIALIZERS_END\]/ { print text }
+            { print }
+        ' "$NAVGRAPH_FILE" > "$NAVGRAPH_FILE.tmp" && mv "$NAVGRAPH_FILE.tmp" "$NAVGRAPH_FILE"
+    fi
     if grep -q "// \[FEATURE_NAV_CASES_END\]" "$NAVGRAPH_FILE"; then
-        awk -v text="        // [FEATURE:${FEATURE_NAME}:START]\n        is ${CLASS_PREFIX}NavKey -> {\n            ${CLASS_PREFIX}Screen(\n                onBack = { navigator.goBack() },\n                modifier = modifier,\n            )\n        }\n        // [FEATURE:${FEATURE_NAME}:END]" '
+        awk -v text="                // [FEATURE:${FEATURE_NAME}:START]\n                ${MODULE_PREFIX}Entry(navigator = navigator)\n                // [FEATURE:${FEATURE_NAME}:END]" '
             /\/\/ \[FEATURE_NAV_CASES_END\]/ { print text }
             { print }
         ' "$NAVGRAPH_FILE" > "$NAVGRAPH_FILE.tmp" && mv "$NAVGRAPH_FILE.tmp" "$NAVGRAPH_FILE"

@@ -121,7 +121,7 @@ jobs:
   ios-build-and-test:
     name: iOS Unit Tests, SwiftLint & Prod Build (macOS)
     needs: fast-static-checks
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: read
       packages: read

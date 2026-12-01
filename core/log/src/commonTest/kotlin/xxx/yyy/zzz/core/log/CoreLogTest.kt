@@ -24,13 +24,14 @@ class CoreLogTest {
 
     @Test
     fun testCoreLogDispatchesToDelegate() {
+        val jsonPayload = """{"key":"val"}"""
         CoreLog.v("TEST_TAG", "Verbose message")
         CoreLog.d("TEST_TAG", "Debug message")
         CoreLog.i("TEST_TAG", "Info message")
         CoreLog.w("TEST_TAG", "Warn message")
         CoreLog.e("TEST_TAG", "Error message")
         CoreLog.wtf("TEST_TAG", "Assert message")
-        CoreLog.json("TEST_TAG", "{\"key\":\"val\"}")
+        CoreLog.json("TEST_TAG", jsonPayload)
         CoreLog.xml("TEST_TAG", "<tag>val</tag>")
 
         assertEquals(8, fakeDelegate.logs.size)
@@ -40,7 +41,7 @@ class CoreLogTest {
         assertEquals(FakeLogDelegate.LogEntry("WARN", "TEST_TAG", "Warn message"), fakeDelegate.logs[3])
         assertEquals(FakeLogDelegate.LogEntry("ERROR", "TEST_TAG", "Error message"), fakeDelegate.logs[4])
         assertEquals(FakeLogDelegate.LogEntry("WTF", "TEST_TAG", "Assert message"), fakeDelegate.logs[5])
-        assertEquals(FakeLogDelegate.LogEntry("JSON", "TEST_TAG", "{\"key\":\"val\"}"), fakeDelegate.logs[6])
+        assertEquals(FakeLogDelegate.LogEntry("JSON", "TEST_TAG", jsonPayload), fakeDelegate.logs[6])
         assertEquals(FakeLogDelegate.LogEntry("XML", "TEST_TAG", "<tag>val</tag>"), fakeDelegate.logs[7])
     }
 

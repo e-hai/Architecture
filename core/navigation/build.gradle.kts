@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.myproject.kmp.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
@@ -11,10 +12,14 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(compose.runtime)
-        }
-        androidMain.dependencies {
-            implementation(libs.androidx.activity.compose)
+            api(libs.androidx.navigation3.runtime)
+            api(libs.jetbrains.navigation3.ui)
+            api(libs.androidx.savedstate)
+            api(libs.kotlinx.collections.immutable)
+            api(libs.kotlinx.serialization.json)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.ui)
+            implementation(libs.androidx.lifecycle.viewmodel.navigation3)
         }
     }
 }

@@ -14,7 +14,7 @@
 ---
 
 ## 2. 前置准备与权限检查 (Prerequisites)
-- [ ] macOS 15+ / Xcode 16.4+（CI macOS Runner：`macos-15`）/ JDK 17+；
+- [ ] macOS / Xcode 26+（CI macOS Runner：`macos-26`，`CMP 1.11.1+` 需 iOS 26 SDK）/ JDK 17+；
 - [ ] 已安装 Python 3（`compile_kmp_framework.sh` 指纹计算）与 `xcodegen`、`shellcheck`、`swiftlint`；
 - [ ] 先运行 `./kmp doctor` 确认本机工具链全部为 `[OK]`。
 
@@ -37,15 +37,17 @@ flowchart TD
 | 组件 / 插件 | 当前锁定版本 | 声明位置 | 强绑定依赖 / 注意事项 |
 | :--- | :--- | :--- | :--- |
 | **Gradle Wrapper** | `9.5.1` | [`gradle-wrapper.properties`](../../gradle/wrapper/gradle-wrapper.properties) | 配合 `org.gradle.configuration-cache=true` 与 `.parallel=true` |
-| **Android Gradle Plugin (AGP)** | `9.3.1` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 内置 Kotlin + New DSL；KMP 库必须保持 `composeMultiplatform >= 1.9.3` |
-| **Kotlin / Kotlin/Native** | `2.3.21` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 联动 `ksp`（必须同小版本系）与 Compose Compiler 插件 |
-| **KSP** | `2.3.8` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 需与 Kotlin `2.3.x` 匹配（供 Room KMP 编译注解处理器） |
-| **Compose Multiplatform (CMP)** | `1.9.3` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | AGP 9 `onVariants` 最低兼容基线 |
-| **Koin / Koin Compose** | `4.2.1` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 传递解析 `org.jetbrains.compose.ui:ui:1.10.2`；`jetbrains-compose-ui-test` 必须同步锁定 `1.10.2` 以防 iOS `IrLinkageError` |
-| **Compose UI Test (`ui-test` / `ui-test-manifest` / Robolectric)** | `1.10.2` / `1.9.2` / `4.14.1` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | `jetbrains-compose-ui-test` 与运行时 `ui` 保持同版 |
-| **Room KMP / SQLite Bundled** | `2.8.4` / `2.5.0` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 依赖 KSP `2.3.8` |
-| **Detekt / Compose Rules** | `2.0.0-alpha.3` / `0.6.8` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 升级 Kotlin 大版本时需同步核对 Detekt 对 Kotlin AST 兼容度 |
-| **Xcode / iOS CI Runner** | `16.4+` / `macos-15` | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | 编译 `AnalyticsKit-iOS` `1.0.0` 需传 `IPHONEOS_DEPLOYMENT_TARGET=17.0`；Debug 使用 `ONLY_ACTIVE_ARCH=YES` + `dwarf` |
+| **Android Gradle Plugin (AGP)** | `9.3.3` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 内置 Kotlin + New DSL；保持与 Gradle `9.5.1` 兼容（`9.4.1+` 要求 Gradle `9.6.0+`） |
+| **Kotlin / Kotlin/Native** | `2.4.21` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 解锁 KLIB ABI `2.4.0`（支持 `navigation3-ui:1.2.0`）；联动 `ksp` 与 Compose Compiler 插件 |
+| **KSP** | `2.3.14` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 与 Room KMP `2.8.5` 配合编译注解处理器 |
+| **Compose Multiplatform (CMP)** | `1.11.1` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 显式声明库坐标（`Material3` 保持 `1.9.0`）；`runtime` 与 `ui` 全链路统一至 `1.11.1` |
+| **AndroidX Lifecycle (KMP)** | `2.11.0` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 联动 `lifecycle-viewmodel-navigation3:2.11.0` |
+| **Navigation 3 & SavedState (KMP)** | `1.2.0` / `savedstate 1.5.0` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 需 Kotlin `2.4+`（`1.2.0` KLIB ABI 为 `2.4.0`）与 CMP `1.11+`（`navigationevent-compose:1.1.0` 依赖 `runtime:1.11.0`）；架构说明见 [`ADR-0011`](../adr/0011-navigation-3-multiplatform-architecture.md) |
+| **Koin / Koin Compose** | `4.2.2` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 跨平台 DI 与 ViewModel 注入 |
+| **Compose UI Test (`ui-test` / `ui-test-manifest` / Robolectric)** | `1.11.1` / `1.11.2` / `4.14.1` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | `jetbrains-compose-ui-test` 必须与运行时 `ui` 保持同版（`1.11.1`）以防 iOS `IrLinkageError`；测试入口统一使用 `androidx.compose.ui.test.v2.runComposeUiTest` |
+| **Room KMP / SQLite Bundled** | `2.8.5` / `2.5.0` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 依赖 KSP `2.3.14` |
+| **Detekt / Compose Rules** | `2.0.0-alpha.7` / `0.6.10` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 与 Kotlin `2.4.21` AST 兼容 |
+| **Xcode / iOS CI Runner** | `26+` / `macos-26` | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | `CMP 1.11.1+` 依赖 iOS 26 SDK（`UIViewLayoutRegion` / `UIUtilities`），不可用 `macos-15`（Xcode `16.4`）；编译 `AnalyticsKit-iOS` `1.0.0` 需传 `IPHONEOS_DEPLOYMENT_TARGET=17.0`；Debug 使用 `ONLY_ACTIVE_ARCH=YES` + `dwarf` |
 
 ---
 

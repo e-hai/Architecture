@@ -23,11 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import kotlinx.collections.immutable.ImmutableSet
 import xxx.yyy.zzz.core.navigation.NavKey
-import xxx.yyy.zzz.core.navigation.NavigationState
 import xxx.yyy.zzz.core.navigation.Navigator
+import xxx.yyy.zzz.core.navigation.rememberNavigationState
 import xxx.yyy.zzz.core.ui.MyProjectTheme
 import xxx.yyy.zzz.shared.di.AppBootstrap
 import xxx.yyy.zzz.shared.navigation.AppNavGraph
+import xxx.yyy.zzz.shared.navigation.appSavedStateConfiguration
 import xxx.yyy.zzz.shared.navigation.defaultStartKey
 import xxx.yyy.zzz.shared.navigation.defaultTopLevelKeys
 import xxx.yyy.zzz.shared.performance.StartupPerformanceTracker
@@ -57,12 +58,11 @@ fun App(
             contentWindowInsets = WindowInsets.safeDrawing,
         ) { innerPadding ->
             val navState =
-                remember(startKey, topLevelKeys) {
-                    NavigationState(
-                        startKey = startKey,
-                        topLevelKeys = topLevelKeys,
-                    )
-                }
+                rememberNavigationState(
+                    startKey = startKey,
+                    topLevelKeys = topLevelKeys,
+                    savedStateConfiguration = appSavedStateConfiguration,
+                )
             val navigator = remember(navState) { Navigator(navState) }
             // [KIT:mmp:START]
             val deepLinkScope = rememberCoroutineScope()
