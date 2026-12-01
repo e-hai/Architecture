@@ -14,7 +14,7 @@
 ---
 
 ## 2. 前置准备与权限检查 (Prerequisites)
-- [ ] macOS 15+ / Xcode 16.4+（CI macOS Runner：`macos-15`）/ JDK 17+；
+- [ ] macOS / Xcode 26+（CI macOS Runner：`macos-26`，`CMP 1.11.1+` 需 iOS 26 SDK）/ JDK 17+；
 - [ ] 已安装 Python 3（`compile_kmp_framework.sh` 指纹计算）与 `xcodegen`、`shellcheck`、`swiftlint`；
 - [ ] 先运行 `./kmp doctor` 确认本机工具链全部为 `[OK]`。
 
@@ -47,7 +47,7 @@ flowchart TD
 | **Compose UI Test (`ui-test` / `ui-test-manifest` / Robolectric)** | `1.11.1` / `1.11.2` / `4.14.1` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | `jetbrains-compose-ui-test` 必须与运行时 `ui` 保持同版（`1.11.1`）以防 iOS `IrLinkageError`；测试入口统一使用 `androidx.compose.ui.test.v2.runComposeUiTest` |
 | **Room KMP / SQLite Bundled** | `2.8.5` / `2.5.0` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 依赖 KSP `2.3.14` |
 | **Detekt / Compose Rules** | `2.0.0-alpha.7` / `0.6.10` | [`libs.versions.toml`](../../gradle/libs.versions.toml) | 与 Kotlin `2.4.21` AST 兼容 |
-| **Xcode / iOS CI Runner** | `16.4+` / `macos-15` | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | 编译 `AnalyticsKit-iOS` `1.0.0` 需传 `IPHONEOS_DEPLOYMENT_TARGET=17.0`；Debug 使用 `ONLY_ACTIVE_ARCH=YES` + `dwarf` |
+| **Xcode / iOS CI Runner** | `26+` / `macos-26` | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | `CMP 1.11.1+` 依赖 iOS 26 SDK（`UIViewLayoutRegion` / `UIUtilities`），不可用 `macos-15`（Xcode `16.4`）；编译 `AnalyticsKit-iOS` `1.0.0` 需传 `IPHONEOS_DEPLOYMENT_TARGET=17.0`；Debug 使用 `ONLY_ACTIVE_ARCH=YES` + `dwarf` |
 
 ---
 
