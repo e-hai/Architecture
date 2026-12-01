@@ -148,6 +148,11 @@ cmd_remove() {
     strip_kit_block "$IOS_BOOTSTRAP" "$KIT"
     rm -f "$IOS_DELEGATE"
 
+    if [ "$KIT" = "video" ]; then
+        rm -f "androidApp/src/main/kotlin/${PKG_PATH}/android/bridge/delegates/AndroidDramaFeedViewBridge.kt"
+        rm -f "iosApp/Sources/Bridge/Delegates/IosDramaFeedViewBridge.swift"
+    fi
+
     strip_kit_block "iosApp/project.yml" "$KIT"
     if [ "$KIT" = "pag" ]; then
         rm -rf "iosApp/Vendor/LibPag"

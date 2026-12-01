@@ -1,0 +1,33 @@
+package xxx.yyy.zzz.feature.drama.impl
+
+import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import xxx.yyy.zzz.core.video.DramaPlaybackProgress
+import xxx.yyy.zzz.feature.drama.api.DramaEpisode
+
+/**
+ * 短剧竖滑 Feed UI 不可变状态模型。
+ *
+ * @property episodes 当前剧集列表
+ * @property activeIndex 当前焦点页索引
+ * @property likedIds 已点赞剧集 ID 集合
+ * @property pausedIds 手动暂停的剧集 ID 集合
+ * @property cachedIds 本地已命中的缓存剧集 ID 集合
+ * @property progressMap 各剧集实时播放进度映射表
+ * @property initialPositionsMs 各剧集断点续播起始毫秒映射表
+ */
+@Immutable
+data class DramaFeedUiState(
+    val episodes: ImmutableList<DramaEpisode> = persistentListOf(),
+    val activeIndex: Int = 0,
+    val likedIds: ImmutableSet<String> = persistentSetOf(),
+    val pausedIds: ImmutableSet<String> = persistentSetOf(),
+    val cachedIds: ImmutableSet<String> = persistentSetOf(),
+    val progressMap: ImmutableMap<String, DramaPlaybackProgress> = persistentMapOf(),
+    val initialPositionsMs: ImmutableMap<String, Long> = persistentMapOf(),
+)

@@ -158,7 +158,19 @@ class ScaffoldScriptsRegressionTest(unittest.TestCase):
             list_res = run_script(repo_dir, ["./kmp", "kit", "list"])
             self.assertIn("video", list_res.stdout)
 
-            run_script(repo_dir, ["./kmp", "kit", "remove", "video"])
+            # Confirm safety guard blocks unforced removal while features/drama depends on :core:video.
+            blocked_res = subprocess.run(
+                ["./kmp", "kit", "remove", "video"],
+                cwd=repo_dir,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(blocked_res.returncode, 0)
+            self.assertIn("安全拦截", blocked_res.stdout)
+            self.assertTrue((repo_dir / "core/video").exists())
+
+            run_script(repo_dir, ["./kmp", "kit", "remove", "video", "--force"])
 
             self.assertFalse((repo_dir / "core/video").exists())
             self.assertFalse(
@@ -168,7 +180,18 @@ class ScaffoldScriptsRegressionTest(unittest.TestCase):
                 ).exists(),
             )
             self.assertFalse(
+                (
+                    repo_dir
+                    / "androidApp/src/main/kotlin/xxx/yyy/zzz/android/bridge/delegates/AndroidDramaFeedViewBridge.kt"
+                ).exists(),
+            )
+            self.assertFalse(
                 (repo_dir / "iosApp/Sources/Bridge/Delegates/IosVideoDelegate.swift").exists(),
+            )
+            self.assertFalse(
+                (
+                    repo_dir / "iosApp/Sources/Bridge/Delegates/IosDramaFeedViewBridge.swift"
+                ).exists(),
             )
             self.assertFalse(
                 (
@@ -202,7 +225,7 @@ class ScaffoldScriptsRegressionTest(unittest.TestCase):
                     "--features",
                     "feed",
                     "--exclude-kits",
-                    "video",
+                    "ads",
                     "--yes",
                 ],
             )
@@ -221,7 +244,7 @@ class ScaffoldScriptsRegressionTest(unittest.TestCase):
                 ).is_file(),
             )
             self.assertTrue((repo_dir / "features/feed/impl/build.gradle.kts").is_file())
-            self.assertFalse((repo_dir / "core/video").exists())
+            self.assertFalse((repo_dir / "core/ads").exists())
             self.assertFalse(
                 (repo_dir / "androidApp/src/main/kotlin/xxx/yyy/zzz").exists(),
             )

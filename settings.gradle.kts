@@ -141,6 +141,10 @@ include(":core:pag")
 include(":features:home:api")
 include(":features:home:impl")
 // [FEATURE:home:END]
+// [FEATURE:drama:START]
+include(":features:drama:api")
+include(":features:drama:impl")
+// [FEATURE:drama:END]
 // [FEATURE:debug:START]
 include(":features:debug:api")
 include(":features:debug:impl")

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import xxx.yyy.zzz.core.ui.generated.resources.welcome_message
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
+    onNavigateToDrama: (() -> Unit)? = null,
     onNavigateToDebug: (() -> Unit)? = null,
     viewModel: HomeViewModel = koinViewModel(),
 ) {
@@ -52,6 +54,16 @@ fun HomeScreen(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("home_subtitle"),
         )
+
+        if (onNavigateToDrama != null) {
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(
+                onClick = onNavigateToDrama,
+                modifier = Modifier.testTag("home_open_drama_button"),
+            ) {
+                Text("🎬 短剧竖滑 Feed (P0)")
+            }
+        }
 
         if (uiState.isDebug && onNavigateToDebug != null) {
             Spacer(modifier = Modifier.height(24.dp))

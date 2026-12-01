@@ -16,6 +16,9 @@ import xxx.yyy.zzz.shared.debug.DebugPanelBridge
 // [FEATURE:home:START]
 import xxx.yyy.zzz.feature.home.impl.homeModule
 // [FEATURE:home:END]
+// [FEATURE:drama:START]
+import xxx.yyy.zzz.feature.drama.impl.dramaModule
+// [FEATURE:drama:END]
 // [FEATURE_IMPORTS_END]
 
 /**
@@ -52,6 +55,9 @@ object AppBootstrap {
                     // [FEATURE:home:START]
                     homeModule,
                     // [FEATURE:home:END]
+                    // [FEATURE:drama:START]
+                    dramaModule,
+                    // [FEATURE:drama:END]
                     // [FEATURE_KOIN_MODULES_END]
                     *DebugPanelBridge.koinModules.toTypedArray(),
                 )

@@ -117,6 +117,10 @@ kotlin {
                 implementation(project(":features:home:api"))
                 implementation(project(":features:home:impl"))
                 // [FEATURE:home:END]
+                // [FEATURE:drama:START]
+                implementation(project(":features:drama:api"))
+                implementation(project(":features:drama:impl"))
+                // [FEATURE:drama:END]
                 // [FEATURE:debug:START]
                 if (includeDebugPanel) {
                     implementation(project(":features:debug:api"))

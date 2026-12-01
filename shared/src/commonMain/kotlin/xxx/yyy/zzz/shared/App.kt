@@ -26,6 +26,7 @@ import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.core.navigation.rememberNavigationState
 import xxx.yyy.zzz.core.ui.MyProjectTheme
+import xxx.yyy.zzz.feature.drama.api.DramaNavKey
 import xxx.yyy.zzz.shared.di.AppBootstrap
 import xxx.yyy.zzz.shared.navigation.AppNavGraph
 import xxx.yyy.zzz.shared.navigation.appSavedStateConfiguration
@@ -83,9 +84,15 @@ fun App(
                 }
             }
             // [KIT:mmp:END]
+            val isImmersiveDrama = navigator.state.currentKey is DramaNavKey
             AppNavGraph(
                 navigator = navigator,
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier =
+                    if (isImmersiveDrama) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier.fillMaxSize().padding(innerPadding)
+                    },
             )
         }
     }
@@ -123,6 +130,7 @@ internal fun extractDeepLinkRouteToken(deepLink: MmpDeepLink): String? {
 internal fun resolveDeepLinkNavKey(deepLink: MmpDeepLink): NavKey? =
     when (extractDeepLinkRouteToken(deepLink)) {
         "home" -> defaultStartKey
+        "drama" -> DramaNavKey
         "debug" -> DebugPanelBridge.debugKey
         else -> null
     }

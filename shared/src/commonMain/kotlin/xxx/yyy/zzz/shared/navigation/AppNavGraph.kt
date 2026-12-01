@@ -23,6 +23,10 @@ import xxx.yyy.zzz.shared.debug.DebugPanelBridge
 import xxx.yyy.zzz.feature.home.api.HomeNavKey
 import xxx.yyy.zzz.feature.home.impl.navigation.homeEntry
 // [FEATURE:home:END]
+// [FEATURE:drama:START]
+import xxx.yyy.zzz.feature.drama.api.DramaNavKey
+import xxx.yyy.zzz.feature.drama.impl.navigation.dramaEntry
+// [FEATURE:drama:END]
 // [FEATURE_IMPORTS_END]
 
 // [START_ROUTE_START]
@@ -47,6 +51,9 @@ val appSavedStateConfiguration: SavedStateConfiguration =
                     // [FEATURE:home:START]
                     subclass(HomeNavKey::class, HomeNavKey.serializer())
                     // [FEATURE:home:END]
+                    // [FEATURE:drama:START]
+                    subclass(DramaNavKey::class, DramaNavKey.serializer())
+                    // [FEATURE:drama:END]
                     // [FEATURE_NAV_SERIALIZERS_END]
                     with(DebugPanelBridge) {
                         registerDebugNavKey()
@@ -79,9 +86,13 @@ fun AppNavGraph(
                 // [FEATURE_NAV_CASES_START]
                 // [FEATURE:home:START]
                 homeEntry(
+                    onNavigateToDrama = { navigator.navigate(DramaNavKey) },
                     onNavigateToDebug = DebugPanelBridge.createNavigateAction(navigator),
                 )
                 // [FEATURE:home:END]
+                // [FEATURE:drama:START]
+                dramaEntry(navigator = navigator)
+                // [FEATURE:drama:END]
                 // [FEATURE_NAV_CASES_END]
 
                 with(DebugPanelBridge) {

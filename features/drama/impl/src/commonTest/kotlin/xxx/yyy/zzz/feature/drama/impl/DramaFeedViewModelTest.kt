@@ -1,0 +1,157 @@
+package xxx.yyy.zzz.feature.drama.impl
+
+import kotlinx.collections.immutable.persistentListOf
+import xxx.yyy.zzz.core.video.CoreVideo
+import xxx.yyy.zzz.core.video.DefaultVideoDelegate
+import xxx.yyy.zzz.core.video.DramaFeedPlayerController
+import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
+import xxx.yyy.zzz.core.video.DramaFeedPlayerRegistry
+import xxx.yyy.zzz.core.video.DramaPlaybackProgress
+import xxx.yyy.zzz.core.video.FakeVideoDelegate
+import xxx.yyy.zzz.feature.drama.api.DramaEpisode
+import xxx.yyy.zzz.feature.drama.api.DramaMetrics
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+private class FakeFeedController : DramaFeedPlayerController {
+    var playCount = 0
+    var pauseCount = 0
+    val seeks = mutableListOf<Long>()
+
+    override fun play() {
+        playCount += 1
+    }
+
+    override fun pause() {
+        pauseCount += 1
+    }
+
+    override fun seekTo(positionMs: Long) {
+        seeks.add(positionMs)
+    }
+
+    override fun preloadNext(
+        nextUrl: String?,
+        prevUrl: String?,
+    ) = Unit
+}
+
+/**
+ * [DramaFeedViewModel] 单元测试（Fake over Mock）。
+ * 验证双向预加载、断点续播恢复、进度节流落盘、点按暂停、点赞与退出保存进度逻辑。
+ */
+class DramaFeedViewModelTest {
+    private val fakeVideo = FakeVideoDelegate()
+    private val sampleEpisodes =
+        persistentListOf(
+            DramaEpisode(
+                id = "ep_1",
+                dramaTitle = "测试短剧",
+                episodeNumber = 1,
+                totalEpisodes = 3,
+                episodeTitle = "第一集",
+                synopsis = "简介一",
+                videoUrl = "https://example.com/1.mp4",
+                metrics = DramaMetrics(likeCount = 10, commentCount = 2, shareCount = 1),
+            ),
+            DramaEpisode(
+                id = "ep_2",
+                dramaTitle = "测试短剧",
+                episodeNumber = 2,
+                totalEpisodes = 3,
+                episodeTitle = "第二集",
+                synopsis = "简介二",
+                videoUrl = "https://example.com/2.mp4",
+                metrics = DramaMetrics(likeCount = 20, commentCount = 3, shareCount = 2),
+            ),
+            DramaEpisode(
+                id = "ep_3",
+                dramaTitle = "测试短剧",
+                episodeNumber = 3,
+                totalEpisodes = 3,
+                episodeTitle = "第三集",
+                synopsis = "简介三",
+                videoUrl = "https://example.com/3.mp4",
+                metrics = DramaMetrics(likeCount = 30, commentCount = 4, shareCount = 3),
+            ),
+        )
+
+    @BeforeTest
+    fun setUp() {
+        DramaFeedPlayerRegistry.clearForTesting()
+        CoreVideo.install(fakeVideo)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        DramaFeedPlayerRegistry.clearForTesting()
+        CoreVideo.install(DefaultVideoDelegate)
+    }
+
+    @Test
+    fun testPageSettledTriggersBidirectionalPreloadAndRestoresProgress() {
+        fakeVideo.saveProgress("ep_2", 7_500L, 20_000L)
+        val viewModel = DramaFeedViewModel(sampleEpisodes)
+
+        assertEquals(listOf("https://example.com/2.mp4"), fakeVideo.preloadedUrls)
+
+        viewModel.onPageSettled(1)
+        val state = viewModel.uiState.value
+
+        assertEquals(1, state.activeIndex)
+        assertEquals(7_500L, state.initialPositionsMs["ep_2"])
+        assertTrue(state.cachedIds.containsAll(listOf("ep_1", "ep_2", "ep_3")))
+        assertEquals(
+            listOf(
+                "https://example.com/2.mp4",
+                "https://example.com/3.mp4",
+                "https://example.com/1.mp4",
+            ),
+            fakeVideo.preloadedUrls,
+        )
+    }
+
+    @Test
+    fun testProgressThrottlingPauseSeekLikeAndOnCleared() {
+        val controller = FakeFeedController()
+        DramaFeedPlayerRegistry.attachController("ep_1", controller)
+        val handle = DramaFeedPlayerHandle("ep_1")
+        val viewModel = DramaFeedViewModel(sampleEpisodes)
+
+        // 低于 1000ms 阈值不落盘
+        viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 500L, durationMs = 20_000L, isPlaying = true))
+        assertEquals(0L, fakeVideo.getProgress("ep_1"))
+
+        // 达到 1000ms 阈值后落盘
+        viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 1_500L, durationMs = 20_000L, isPlaying = true))
+        assertEquals(1_500L, fakeVideo.getProgress("ep_1"))
+
+        // 点按暂停 -> 恢复播放
+        viewModel.onTogglePlayPause("ep_1", handle)
+        assertEquals(1, controller.pauseCount)
+        assertTrue("ep_1" in viewModel.uiState.value.pausedIds)
+
+        viewModel.onTogglePlayPause("ep_1", handle)
+        assertEquals(1, controller.playCount)
+        assertFalse("ep_1" in viewModel.uiState.value.pausedIds)
+
+        // Seek 与点赞切换
+        viewModel.onSeekTo("ep_1", 9_000L, handle)
+        assertEquals(listOf(9_000L), controller.seeks)
+        assertEquals(9_000L, fakeVideo.getProgress("ep_1"))
+
+        viewModel.onToggleLike("ep_1")
+        assertTrue("ep_1" in viewModel.uiState.value.likedIds)
+        viewModel.onToggleLike("ep_1")
+        assertFalse("ep_1" in viewModel.uiState.value.likedIds)
+
+        // 退出销毁时持久化最后未落盘进度
+        viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 9_400L, durationMs = 20_000L, isPlaying = true))
+        viewModel.flushActiveProgress()
+        assertEquals(9_400L, fakeVideo.getProgress("ep_1"))
+    }
+}

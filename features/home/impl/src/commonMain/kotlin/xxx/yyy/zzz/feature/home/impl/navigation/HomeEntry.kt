@@ -10,9 +10,13 @@ import xxx.yyy.zzz.feature.home.impl.HomeScreen
  *
  * @param onNavigateToDebug 可选的调试控制台跳转回调（Prod 裁剪态传入 null）
  */
-fun EntryProviderScope<NavKey>.homeEntry(onNavigateToDebug: (() -> Unit)? = null) {
+fun EntryProviderScope<NavKey>.homeEntry(
+    onNavigateToDrama: (() -> Unit)? = null,
+    onNavigateToDebug: (() -> Unit)? = null,
+) {
     entry<HomeNavKey> {
         HomeScreen(
+            onNavigateToDrama = onNavigateToDrama,
             onNavigateToDebug = onNavigateToDebug,
         )
     }

@@ -40,6 +40,7 @@ import xxx.yyy.zzz.android.bridge.delegates.AndroidPushDelegate
 import xxx.yyy.zzz.core.push.CorePush
 // [KIT:push:END]
 // [KIT:video:START]
+import xxx.yyy.zzz.android.bridge.delegates.AndroidDramaFeedViewBridge
 import xxx.yyy.zzz.android.bridge.delegates.AndroidVideoDelegate
 import xxx.yyy.zzz.core.video.CoreVideo
 // [KIT:video:END]
@@ -262,6 +263,7 @@ object NativeKitBootstrap {
 
         // [KIT:video:START]
         CoreVideo.doInit()
+        AndroidDramaFeedViewBridge.register()
         // [KIT:video:END]
 
         // [KIT:pag:START]

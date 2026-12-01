@@ -289,6 +289,7 @@ public final class NativeKitBootstrap: Sendable {
 
         // [KIT:video:START]
         CoreVideo.shared.doInit()
+        IosDramaFeedViewBridge.register()
         // [KIT:video:END]
 
         // [KIT:pag:START]
