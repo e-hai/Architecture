@@ -181,6 +181,10 @@ targets:
           - "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)/Shared.framework/Shared"
         basedOnDependencyAnalysis: false
     postBuildScripts:
+      - name: Copy Compose Resources
+        script: |
+          "${SRCROOT}/../scripts/hooks/copy_ios_compose_resources.sh"
+        basedOnDependencyAnalysis: false
       - name: Copy Environment Firebase Plist
         script: |
           "${SRCROOT}/../scripts/hooks/copy_ios_firebase_plist.sh"
