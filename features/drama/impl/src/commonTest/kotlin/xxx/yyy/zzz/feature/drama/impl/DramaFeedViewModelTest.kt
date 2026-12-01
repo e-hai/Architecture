@@ -154,4 +154,51 @@ class DramaFeedViewModelTest {
         viewModel.flushActiveProgress()
         assertEquals(9_400L, fakeVideo.getProgress("ep_1"))
     }
+
+    @Test
+    fun testInitialIndexAndHostPauseResumePreserveBreakpoint() {
+        val controller = FakeFeedController()
+        DramaFeedPlayerRegistry.attachController("detail_2_ep_3", controller)
+        val handle = DramaFeedPlayerHandle("detail_2_ep_3")
+        val viewModel = DramaFeedViewModel(episodes = sampleEpisodes, initialIndex = 2)
+
+        assertEquals(2, viewModel.uiState.value.activeIndex)
+
+        // 切 Tab 前只更新了 600ms（低于节流阈值），onHostPaused 仍应暂停并强制落盘断点
+        viewModel.onProgressUpdate(
+            "ep_3",
+            DramaPlaybackProgress(positionMs = 4_600L, durationMs = 15_000L, isPlaying = true),
+        )
+        viewModel.onHostPaused(handle)
+
+        assertEquals(1, controller.pauseCount)
+        assertEquals(4_600L, fakeVideo.getProgress("ep_3"))
+        assertEquals(4_600L, viewModel.uiState.value.initialPositionsMs["ep_3"])
+
+        // 回到推荐 Tab 后恢复断点并刷新缓存集合
+        fakeVideo.preload("https://example.com/3.mp4")
+        viewModel.onHostResumed()
+        assertEquals(4_600L, viewModel.uiState.value.initialPositionsMs["ep_3"])
+        assertTrue(
+            viewModel.uiState.value.cachedIds
+                .contains("ep_3"),
+        )
+    }
+
+    @Test
+    fun testLoopWrapAroundDoesNotEraseSavedBreakpoint() {
+        val viewModel = DramaFeedViewModel(sampleEpisodes)
+
+        viewModel.onProgressUpdate(
+            "ep_1",
+            DramaPlaybackProgress(positionMs = 8_500L, durationMs = 10_000L, isPlaying = true),
+        )
+        assertEquals(8_500L, fakeVideo.getProgress("ep_1"))
+
+        viewModel.onProgressUpdate(
+            "ep_1",
+            DramaPlaybackProgress(positionMs = 300L, durationMs = 10_000L, isPlaying = true),
+        )
+        assertEquals(8_500L, fakeVideo.getProgress("ep_1"))
+    }
 }

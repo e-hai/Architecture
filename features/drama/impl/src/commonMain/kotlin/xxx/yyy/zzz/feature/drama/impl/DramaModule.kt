@@ -8,6 +8,8 @@ import org.koin.dsl.module
  */
 val dramaModule =
     module {
-        // 使用显式 lambda 保留默认片单参数，避免 Koin viewModelOf 尝试解析 ImmutableList 依赖
-        viewModel { DramaFeedViewModel() }
+        viewModel { params ->
+            val initialIndex = params.getOrNull<Int>() ?: 0
+            DramaFeedViewModel(initialIndex = initialIndex)
+        }
     }

@@ -20,6 +20,7 @@ private final class DramaPlayerHostUIView: UIView {
     private var currentVideoUrl: String = ""
     private var isActivePage: Bool = false
     private var hasAppliedInitialSeek: Bool = false
+    private var pendingInitialSeekMs: Int64 = 0
     private var lastDispatchedPositionMs: Int64 = -1
     private var lastDispatchedPlaying: Bool = false
     private var cancellables = Set<AnyCancellable>()
@@ -54,13 +55,14 @@ private final class DramaPlayerHostUIView: UIView {
             if !isActivePage {
                 isActivePage = true
                 if !hasAppliedInitialSeek, initialMs > 0 {
-                    hasAppliedInitialSeek = true
-                    itemPlayer?.seek(to: Double(initialMs) / 1000.0)
+                    pendingInitialSeekMs = initialMs
                 }
                 itemPlayer?.play()
             }
         } else if isActivePage {
             isActivePage = false
+            hasAppliedInitialSeek = false
+            pendingInitialSeekMs = 0
             itemPlayer?.pause()
             emitProgress(forcePlaying: false)
         }
@@ -96,6 +98,7 @@ private final class DramaPlayerHostUIView: UIView {
         itemPlayer?.pause()
         currentVideoUrl = videoUrl
         hasAppliedInitialSeek = false
+        pendingInitialSeekMs = 0
 
         let stableId = abs(instanceKey.hashValue)
         let feedPlayer = FeedItemPlayer(id: stableId, videoUrl: videoUrl)
@@ -111,6 +114,21 @@ private final class DramaPlayerHostUIView: UIView {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.emitProgress()
+            }
+            .store(in: &cancellables)
+
+        feedPlayer.$hasRenderedFirstFrame
+            .combineLatest(feedPlayer.$durationSec)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] hasRendered, durationSec in
+                guard let self else { return }
+                if self.pendingInitialSeekMs > 0, !self.hasAppliedInitialSeek, hasRendered || durationSec > 0 {
+                    let targetMs = self.pendingInitialSeekMs
+                    self.pendingInitialSeekMs = 0
+                    self.hasAppliedInitialSeek = true
+                    feedPlayer.seek(to: Double(targetMs) / 1000.0)
+                }
+                self.emitProgress()
             }
             .store(in: &cancellables)
 

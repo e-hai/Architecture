@@ -1,13 +1,55 @@
 package xxx.yyy.zzz.shared.debug
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.serialization.modules.PolymorphicModuleBuilder
 import org.koin.core.module.Module
 import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.feature.debug.api.DebugNavKey
+import xxx.yyy.zzz.feature.debug.impl.DebugScreen
 import xxx.yyy.zzz.feature.debug.impl.debugModule
 import xxx.yyy.zzz.feature.debug.impl.navigation.debugEntry
+import kotlin.math.roundToInt
+
+private const val BALL_SIZE_DP = 44
+private const val BALL_HORIZONTAL_MARGIN_DP = 12
+private const val BALL_TOP_MARGIN_DP = 108
+private const val BALL_BOTTOM_MARGIN_DP = 96
+private const val BALL_SURFACE_COLOR = 0xFF1E1E26
+private const val BALL_SURFACE_ALPHA = 0.72f
+private const val BALL_BORDER_ALPHA = 0.45f
 
 /**
  * 调试控制台跨端装配桥接（Debug 面板已启用分支）。
@@ -40,5 +82,94 @@ internal object DebugPanelBridge {
     /** 向 Navigation 3 注册调试控制台页面入口。 */
     fun EntryProviderScope<NavKey>.registerDebugEntry(navigator: Navigator) {
         debugEntry(navigator)
+    }
+
+    /**
+     * 叠在最外层 [NavDisplay] 之上的全局可拖动半透明调试悬浮球及覆盖式面板。
+     * 不拦截页面其他区域的触摸事件；点击悬浮球后覆盖弹出 [DebugScreen]，返回后保持原页面状态不丢。
+     */
+    @Composable
+    fun DebugFloatingOverlay(
+        onOverlayVisibilityChange: (Boolean) -> Unit,
+        modifier: Modifier = Modifier,
+    ) {
+        var isPanelOpen by rememberSaveable { mutableStateOf(false) }
+        val currentVisibilityChange by rememberUpdatedState(onOverlayVisibilityChange)
+
+        LaunchedEffect(isPanelOpen) {
+            currentVisibilityChange(isPanelOpen)
+        }
+
+        NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = isPanelOpen,
+            onBackCompleted = { isPanelOpen = false },
+        )
+
+        if (isPanelOpen) {
+            Surface(
+                modifier = modifier.fillMaxSize().testTag("debug_overlay_surface"),
+            ) {
+                DebugScreen(
+                    onBack = { isPanelOpen = false },
+                    modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                )
+            }
+            return
+        }
+
+        FloatingDebugBallLayer(
+            onOpenDebug = { isPanelOpen = true },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun FloatingDebugBallLayer(
+    onOpenDebug: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val ballSizePx = with(density) { BALL_SIZE_DP.dp.toPx() }
+        val minXPx = with(density) { BALL_HORIZONTAL_MARGIN_DP.dp.toPx() }
+        val minYPx = with(density) { BALL_TOP_MARGIN_DP.dp.toPx() }
+        val bottomMarginPx = with(density) { BALL_BOTTOM_MARGIN_DP.dp.toPx() }
+        val maxXPx = (constraints.maxWidth.toFloat() - ballSizePx - minXPx).coerceAtLeast(minXPx)
+        val maxYPx = (constraints.maxHeight.toFloat() - ballSizePx - bottomMarginPx).coerceAtLeast(minYPx)
+
+        var offsetX by rememberSaveable { mutableFloatStateOf(maxXPx) }
+        var offsetY by rememberSaveable { mutableFloatStateOf(minYPx) }
+
+        Surface(
+            onClick = onOpenDebug,
+            shape = CircleShape,
+            color = Color(BALL_SURFACE_COLOR).copy(alpha = BALL_SURFACE_ALPHA),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = BALL_BORDER_ALPHA)),
+            modifier =
+                Modifier
+                    .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                    .size(BALL_SIZE_DP.dp)
+                    .pointerInput(maxXPx, maxYPx) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            offsetX = (offsetX + dragAmount.x).coerceIn(minXPx, maxXPx)
+                            offsetY = (offsetY + dragAmount.y).coerceIn(minYPx, maxYPx)
+                        }
+                    }.testTag("debug_floating_ball"),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "DBG",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }

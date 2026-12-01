@@ -9,7 +9,9 @@ import xxx.yyy.zzz.core.mmp.CoreMmp
 import xxx.yyy.zzz.core.mmp.DefaultMmpDelegate
 import xxx.yyy.zzz.core.mmp.FakeMmpDelegate
 import xxx.yyy.zzz.core.mmp.MmpDeepLink
-import xxx.yyy.zzz.shared.navigation.defaultStartKey
+import xxx.yyy.zzz.feature.drama.api.FeedNavKey
+import xxx.yyy.zzz.feature.drama.api.MineNavKey
+import xxx.yyy.zzz.feature.drama.api.TheaterNavKey
 // [KIT:mmp:END]
 import xxx.yyy.zzz.core.model.AppConfig
 import xxx.yyy.zzz.core.model.AppEnvironment
@@ -85,8 +87,20 @@ class AppBootstrapTest {
     @Test
     fun testDeepLinkResolutionAndMmpDispatch() {
         assertEquals(
-            defaultStartKey,
+            HomeNavKey,
             resolveDeepLinkNavKey(MmpDeepLink(deepLinkValue = "myapp://home?coupon=VIP50")),
+        )
+        assertEquals(
+            FeedNavKey,
+            resolveDeepLinkNavKey(MmpDeepLink(deepLinkValue = "myapp://feed")),
+        )
+        assertEquals(
+            TheaterNavKey,
+            resolveDeepLinkNavKey(MmpDeepLink(deepLinkValue = "myapp://theater")),
+        )
+        assertEquals(
+            MineNavKey,
+            resolveDeepLinkNavKey(MmpDeepLink(deepLinkValue = "myapp://mine")),
         )
         assertEquals(
             DebugPanelBridge.debugKey,

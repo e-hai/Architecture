@@ -3,6 +3,8 @@
 
 package xxx.yyy.zzz.shared.debug
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.EntryProviderScope
 import kotlinx.serialization.modules.PolymorphicModuleBuilder
 import org.koin.core.module.Module
@@ -35,4 +37,11 @@ internal object DebugPanelBridge {
 
     /** 裁剪态空实现：不注册调试页面入口。 */
     fun EntryProviderScope<NavKey>.registerDebugEntry(navigator: Navigator) = Unit
+
+    /** 裁剪态空实现：Prod 包不渲染全局调试悬浮球。 */
+    @Composable
+    fun DebugFloatingOverlay(
+        onOverlayVisibilityChange: (Boolean) -> Unit,
+        modifier: Modifier = Modifier,
+    ) = Unit
 }

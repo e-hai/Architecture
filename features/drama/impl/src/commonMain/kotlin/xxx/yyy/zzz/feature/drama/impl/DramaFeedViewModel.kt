@@ -18,6 +18,7 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import kotlin.math.abs
 
 private const val PROGRESS_SAVE_THRESHOLD_MS = 1000L
+private const val LOOP_WRAP_GUARD_MS = 3_100L
 
 /**
  * 短剧竖滑 Feed 状态管理器。
@@ -25,18 +26,25 @@ private const val PROGRESS_SAVE_THRESHOLD_MS = 1000L
  */
 class DramaFeedViewModel(
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
+    initialIndex: Int = 0,
 ) : ViewModel() {
+    private val safeStartIndex: Int =
+        if (episodes.isEmpty()) 0 else initialIndex.coerceIn(0, episodes.lastIndex)
     private val lastSavedPositionsMs = mutableMapOf<String, Long>()
-    private val mutableUiState = MutableStateFlow(buildInitialState(episodes))
+    private val mutableUiState = MutableStateFlow(buildInitialState(episodes, safeStartIndex))
 
     val uiState: StateFlow<DramaFeedUiState> = mutableUiState.asStateFlow()
 
     init {
         if (episodes.isNotEmpty()) {
-            val first = episodes.first()
-            val nextUrl = episodes.getOrNull(1)?.videoUrl
-            CoreVideo.preloadBidirectional(prevUrl = null, nextUrl = nextUrl)
-            CoreLog.i(LogTags.VIDEO, "DramaFeed init ep=${first.id}, nextUrl=$nextUrl")
+            val current = episodes[safeStartIndex]
+            val prevUrl = episodes.getOrNull(safeStartIndex - 1)?.videoUrl
+            val nextUrl = episodes.getOrNull(safeStartIndex + 1)?.videoUrl
+            CoreVideo.preloadBidirectional(prevUrl = prevUrl, nextUrl = nextUrl)
+            CoreLog.i(
+                LogTags.VIDEO,
+                "DramaFeed init index=$safeStartIndex ep=${current.id}, nextUrl=$nextUrl",
+            )
         }
     }
 
@@ -58,7 +66,7 @@ class DramaFeedViewModel(
         val nextUrl = episodes.getOrNull(index + 1)?.videoUrl
         CoreVideo.preloadBidirectional(prevUrl = prevUrl, nextUrl = nextUrl)
 
-        val restoredPosMs = CoreVideo.getProgress(target.id).coerceAtLeast(0L)
+        val restoredPosMs = resolveBestSavedProgressMs(target.id, currentState)
         val cachedSnapshot = computeCachedEpisodeIds(episodes)
 
         mutableUiState.update { state ->
@@ -81,6 +89,53 @@ class DramaFeedViewModel(
     }
 
     /**
+     * 宿主离屏（切换 Tab 或被全屏浮层遮挡）时立即暂停播放并落盘当前最新断点。
+     */
+    fun onHostPaused(activeHandle: DramaFeedPlayerHandle?) {
+        val currentState = mutableUiState.value
+        val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
+        activeHandle?.pause()
+        val latestPosMs = resolveBestSavedProgressMs(activeEpisode.id, currentState)
+        persistProgressSnapshot(activeEpisode.id, currentState.progressMap[activeEpisode.id])
+        if (latestPosMs > 0L) {
+            mutableUiState.update { state ->
+                state.copy(
+                    initialPositionsMs = (state.initialPositionsMs + (activeEpisode.id to latestPosMs)).toImmutableMap(),
+                )
+            }
+        }
+        CoreLog.i(
+            LogTags.VIDEO,
+            "DramaFeed host paused ep=${activeEpisode.id}, savedPos=${latestPosMs}ms",
+        )
+    }
+
+    /**
+     * 宿主回到前台（切回推荐 Tab 或关闭遮挡浮层）时刷新缓存标记并同步续播断点。
+     */
+    fun onHostResumed() {
+        val currentState = mutableUiState.value
+        val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
+        val restoredPosMs = resolveBestSavedProgressMs(activeEpisode.id, currentState)
+        val cachedSnapshot = computeCachedEpisodeIds(currentState.episodes)
+        mutableUiState.update { state ->
+            state.copy(
+                cachedIds = cachedSnapshot,
+                initialPositionsMs =
+                    if (restoredPosMs > 0L) {
+                        (state.initialPositionsMs + (activeEpisode.id to restoredPosMs)).toImmutableMap()
+                    } else {
+                        state.initialPositionsMs
+                    },
+            )
+        }
+        CoreLog.i(
+            LogTags.VIDEO,
+            "DramaFeed host resumed ep=${activeEpisode.id}, restoredPos=${restoredPosMs}ms",
+        )
+    }
+
+    /**
      * 接收播放器进度回调并按节流阈值持久化断点至 [CoreVideo]。
      */
     fun onProgressUpdate(
@@ -98,8 +153,12 @@ class DramaFeedViewModel(
                     },
             )
         }
-        val lastSaved = lastSavedPositionsMs[episodeId] ?: 0L
-        if (progress.positionMs > 0L && abs(progress.positionMs - lastSaved) >= PROGRESS_SAVE_THRESHOLD_MS) {
+        val lastSaved = maxOf(lastSavedPositionsMs[episodeId] ?: 0L, CoreVideo.getProgress(episodeId).coerceAtLeast(0L))
+        val isLoopWrapAround = lastSaved > LOOP_WRAP_GUARD_MS && progress.positionMs < LOOP_WRAP_GUARD_MS
+        if (!isLoopWrapAround &&
+            progress.positionMs > 0L &&
+            abs(progress.positionMs - lastSaved) >= PROGRESS_SAVE_THRESHOLD_MS
+        ) {
             lastSavedPositionsMs[episodeId] = progress.positionMs
             CoreVideo.saveProgress(
                 videoId = episodeId,
@@ -154,7 +213,10 @@ class DramaFeedViewModel(
             durationMs = prevProgress.durationMs,
         )
         mutableUiState.update { state ->
-            state.copy(progressMap = (state.progressMap + (episodeId to updatedProgress)).toImmutableMap())
+            state.copy(
+                progressMap = (state.progressMap + (episodeId to updatedProgress)).toImmutableMap(),
+                initialPositionsMs = (state.initialPositionsMs + (episodeId to safeTargetMs)).toImmutableMap(),
+            )
         }
     }
 
@@ -186,12 +248,26 @@ class DramaFeedViewModel(
         }
     }
 
+    private fun resolveBestSavedProgressMs(
+        episodeId: String,
+        state: DramaFeedUiState,
+    ): Long {
+        val inMemory = state.progressMap[episodeId]?.positionMs ?: 0L
+        val stored = CoreVideo.getProgress(episodeId).coerceAtLeast(0L)
+        return maxOf(inMemory, stored)
+    }
+
     private fun persistProgressSnapshot(
         episodeId: String,
         progress: DramaPlaybackProgress?,
     ) {
-        val posMs = progress?.positionMs ?: return
-        if (posMs <= 0L) return
+        val posMs = progress?.positionMs?.takeIf { it > 0L } ?: return
+        val existingSaved =
+            maxOf(
+                lastSavedPositionsMs[episodeId] ?: 0L,
+                CoreVideo.getProgress(episodeId).coerceAtLeast(0L),
+            )
+        if (existingSaved > LOOP_WRAP_GUARD_MS && posMs < LOOP_WRAP_GUARD_MS) return
         lastSavedPositionsMs[episodeId] = posMs
         CoreVideo.saveProgress(
             videoId = episodeId,
@@ -200,18 +276,21 @@ class DramaFeedViewModel(
         )
     }
 
-    private fun buildInitialState(episodes: ImmutableList<DramaEpisode>): DramaFeedUiState {
-        val first = episodes.firstOrNull()
-        val firstSavedPos = first?.let { CoreVideo.getProgress(it.id).coerceAtLeast(0L) } ?: 0L
+    private fun buildInitialState(
+        episodes: ImmutableList<DramaEpisode>,
+        startIndex: Int,
+    ): DramaFeedUiState {
+        val startEpisode = episodes.getOrNull(startIndex)
+        val savedPos = startEpisode?.let { CoreVideo.getProgress(it.id).coerceAtLeast(0L) } ?: 0L
         val initialPosMap =
-            if (first != null && firstSavedPos > 0L) {
-                persistentMapOf(first.id to firstSavedPos)
+            if (startEpisode != null && savedPos > 0L) {
+                persistentMapOf(startEpisode.id to savedPos)
             } else {
                 persistentMapOf()
             }
         return DramaFeedUiState(
             episodes = episodes,
-            activeIndex = 0,
+            activeIndex = startIndex,
             cachedIds = computeCachedEpisodeIds(episodes),
             initialPositionsMs = initialPosMap,
         )

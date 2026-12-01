@@ -1,3 +1,5 @@
+@file:Suppress("LongParameterList")
+
 package xxx.yyy.zzz.feature.drama.impl
 
 import androidx.compose.foundation.background
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 import xxx.yyy.zzz.core.video.DramaFeedMicroProgressBar
 import xxx.yyy.zzz.core.video.DramaFeedPlayer
 import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
@@ -57,29 +61,41 @@ private const val TENTH_MOD = 10
 private const val HUNDRED_DIVISOR = 100
 
 /**
- * 短剧竖滑 Feed 全屏页面（P0 骨架）。
- * 集成 `VerticalPager` 上下滑切集、双端原生播放器、右侧信息栏与底部微型拖拽进度条。
+ * 短剧竖滑 Feed 全屏页面。
+ * 集成 `VerticalPager` 上下滑切集、双端原生播放器、右侧信息栏、底部微型拖拽进度条与切 Tab 自动暂停/续播。
  *
  * @param onBack 返回上一页回调
  * @param modifier Compose 布局修饰符
+ * @param initialEpisodeIndex 起始定位的剧集索引（从 0 开始）
+ * @param showBackButton 是否显示左上角返回按钮（首页推荐 Tab 为 false，剧场压栈详情页为 true）
+ * @param instanceKeyPrefix 播放器实例前缀，区分首页推荐与剧场详情堆栈
+ * @param isPlaybackAllowed 当前是否允许播放（被顶层浮层遮挡时自动暂停并保存断点）
  * @param viewModel 短剧 Feed 状态管理 ViewModel
  */
 @Composable
 fun DramaFeedScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: DramaFeedViewModel = koinViewModel(),
+    initialEpisodeIndex: Int = 0,
+    showBackButton: Boolean = true,
+    instanceKeyPrefix: String = "feed",
+    isPlaybackAllowed: Boolean = true,
+    viewModel: DramaFeedViewModel = koinViewModel(parameters = { parametersOf(initialEpisodeIndex) }),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = uiState.activeIndex) { uiState.episodes.size }
 
-    LaunchedEffect(pagerState, uiState.episodes.size) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { settled ->
-                viewModel.onPageSettled(settled)
-            }
-    }
+    DramaFeedLifecycleEffects(
+        pagerState = pagerState,
+        episodeCount = uiState.episodes.size,
+        activeIndex = uiState.activeIndex,
+        activeEpisodeId = uiState.episodes.getOrNull(uiState.activeIndex)?.id,
+        instanceKeyPrefix = instanceKeyPrefix,
+        isPlaybackAllowed = isPlaybackAllowed,
+        onPageSettle = viewModel::onPageSettled,
+        onHostResume = viewModel::onHostResumed,
+        onHostPause = viewModel::onHostPaused,
+    )
 
     Box(
         modifier = modifier.fillMaxSize().background(Color.Black),
@@ -90,15 +106,8 @@ fun DramaFeedScreen(
             modifier = Modifier.fillMaxSize().testTag("drama_feed_pager"),
         ) { pageIndex ->
             val episode = uiState.episodes[pageIndex]
-            val handle = rememberDramaFeedPlayerHandle(episode.id)
-            val progress = uiState.progressMap[episode.id] ?: DramaPlaybackProgress()
-            val isPaused = episode.id in uiState.pausedIds
-            val isLiked = episode.id in uiState.likedIds
-            val isCached = episode.id in uiState.cachedIds
-            val initialPosMs = uiState.initialPositionsMs[episode.id] ?: 0L
-
-            val nextUrl = uiState.episodes.getOrNull(pageIndex + 1)?.videoUrl
-            val prevUrl = uiState.episodes.getOrNull(pageIndex - 1)?.videoUrl
+            val instanceKey = "${instanceKeyPrefix}_${episode.id}"
+            val handle = rememberDramaFeedPlayerHandle(instanceKey)
             val pageActions =
                 remember(episode.id, handle, onBack) {
                     DramaPageActions(
@@ -112,17 +121,66 @@ fun DramaFeedScreen(
 
             DramaFeedPage(
                 episode = episode,
-                isActive = pageIndex == uiState.activeIndex,
-                isPaused = isPaused,
-                isLiked = isLiked,
-                isCached = isCached,
-                progress = progress,
-                initialPositionMs = initialPosMs,
+                instanceKey = instanceKey,
+                isActive = pageIndex == uiState.activeIndex && isPlaybackAllowed,
+                isPaused = episode.id in uiState.pausedIds,
+                isLiked = episode.id in uiState.likedIds,
+                isCached = episode.id in uiState.cachedIds,
+                showBackButton = showBackButton,
+                progress = uiState.progressMap[episode.id] ?: DramaPlaybackProgress(),
+                initialPositionMs = uiState.initialPositionsMs[episode.id] ?: 0L,
                 handle = handle,
-                prevVideoUrl = prevUrl,
-                nextVideoUrl = nextUrl,
+                prevVideoUrl = uiState.episodes.getOrNull(pageIndex - 1)?.videoUrl,
+                nextVideoUrl = uiState.episodes.getOrNull(pageIndex + 1)?.videoUrl,
                 actions = pageActions,
             )
+        }
+    }
+}
+
+@Composable
+private fun DramaFeedLifecycleEffects(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    episodeCount: Int,
+    activeIndex: Int,
+    activeEpisodeId: String?,
+    instanceKeyPrefix: String,
+    isPlaybackAllowed: Boolean,
+    onPageSettle: (Int) -> Unit,
+    onHostResume: () -> Unit,
+    onHostPause: (DramaFeedPlayerHandle?) -> Unit,
+) {
+    val latestOnPageSettle by androidx.compose.runtime.rememberUpdatedState(onPageSettle)
+    val latestOnHostResume by androidx.compose.runtime.rememberUpdatedState(onHostResume)
+    val latestOnHostPause by androidx.compose.runtime.rememberUpdatedState(onHostPause)
+    val latestActiveEpisodeId by androidx.compose.runtime.rememberUpdatedState(activeEpisodeId)
+
+    LaunchedEffect(pagerState, episodeCount) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { settled ->
+                latestOnPageSettle(settled)
+            }
+    }
+
+    LaunchedEffect(Unit) {
+        latestOnHostResume()
+    }
+
+    LaunchedEffect(isPlaybackAllowed, activeIndex) {
+        val epId = latestActiveEpisodeId ?: return@LaunchedEffect
+        val handle = DramaFeedPlayerHandle("${instanceKeyPrefix}_$epId")
+        if (isPlaybackAllowed) {
+            latestOnHostResume()
+        } else {
+            latestOnHostPause(handle)
+        }
+    }
+
+    DisposableEffect(instanceKeyPrefix) {
+        onDispose {
+            val handle = latestActiveEpisodeId?.let { DramaFeedPlayerHandle("${instanceKeyPrefix}_$it") }
+            latestOnHostPause(handle)
         }
     }
 }
@@ -135,14 +193,15 @@ private data class DramaPageActions(
     val onSeekTo: (Long) -> Unit,
 )
 
-@Suppress("LongParameterList")
 @Composable
 private fun DramaFeedPage(
     episode: DramaEpisode,
+    instanceKey: String,
     isActive: Boolean,
     isPaused: Boolean,
     isLiked: Boolean,
     isCached: Boolean,
+    showBackButton: Boolean,
     progress: DramaPlaybackProgress,
     initialPositionMs: Long,
     handle: DramaFeedPlayerHandle,
@@ -161,7 +220,7 @@ private fun DramaFeedPage(
             videoUrl = episode.videoUrl,
             onProgress = actions.onProgress,
             modifier = Modifier.fillMaxSize(),
-            instanceKey = episode.id,
+            instanceKey = instanceKey,
             isActive = isActive,
             initialPositionMs = initialPositionMs,
         )
@@ -175,6 +234,7 @@ private fun DramaFeedPage(
         DramaTopOverlay(
             episode = episode,
             isCached = isCached,
+            showBackButton = showBackButton,
             onBack = actions.onBack,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -182,12 +242,15 @@ private fun DramaFeedPage(
         DramaRightActionRail(
             episode = episode,
             isLiked = isLiked,
+            applyBottomInsets = showBackButton,
             onToggleLike = actions.onToggleLike,
             modifier = Modifier.align(Alignment.BottomEnd),
         )
 
         DramaBottomInfoOverlay(
             episode = episode,
+            instanceKey = instanceKey,
+            applyBottomInsets = showBackButton,
             progress = progress,
             onSeekTo = actions.onSeekTo,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -238,6 +301,7 @@ private fun DramaTapGestureLayer(
 private fun DramaTopOverlay(
     episode: DramaEpisode,
     isCached: Boolean,
+    showBackButton: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -247,21 +311,23 @@ private fun DramaTopOverlay(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (showBackButton) Arrangement.SpaceBetween else Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
-            shape = CircleShape,
-            modifier = Modifier.testTag("drama_back_button").clickable(onClick = onBack),
-        ) {
-            Text(
-                text = "← 返回",
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+        if (showBackButton) {
+            Surface(
+                color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
+                shape = CircleShape,
+                modifier = Modifier.testTag("drama_back_button").clickable(onClick = onBack),
+            ) {
+                Text(
+                    text = "← 返回",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -302,15 +368,14 @@ private fun DramaTopOverlay(
 private fun DramaRightActionRail(
     episode: DramaEpisode,
     isLiked: Boolean,
+    applyBottomInsets: Boolean,
     onToggleLike: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val displayedLikes = episode.metrics.likeCount + if (isLiked) 1 else 0
+    val insetsModifier = if (applyBottomInsets) modifier.navigationBarsPadding() else modifier
     Column(
-        modifier =
-            modifier
-                .navigationBarsPadding()
-                .padding(end = 14.dp, bottom = 76.dp),
+        modifier = insetsModifier.padding(end = 14.dp, bottom = 76.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -374,20 +439,23 @@ private fun DramaActionItem(
 @Composable
 private fun DramaBottomInfoOverlay(
     episode: DramaEpisode,
+    instanceKey: String,
+    applyBottomInsets: Boolean,
     progress: DramaPlaybackProgress,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val insetsModifier =
+        modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = BOTTOM_SCRIM_ALPHA)),
+                ),
+            ).let { base -> if (applyBottomInsets) base.navigationBarsPadding() else base }
+
     Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = BOTTOM_SCRIM_ALPHA)),
-                    ),
-                ).navigationBarsPadding()
-                .padding(top = 24.dp),
+        modifier = insetsModifier.padding(top = 24.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 84.dp, bottom = 8.dp),
@@ -416,7 +484,7 @@ private fun DramaBottomInfoOverlay(
             durationMs = progress.durationMs,
             onSeekTo = onSeekTo,
             modifier = Modifier.fillMaxWidth().height(36.dp).testTag("drama_micro_progress_${episode.id}"),
-            instanceKey = episode.id,
+            instanceKey = instanceKey,
         )
     }
 }

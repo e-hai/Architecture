@@ -24,18 +24,28 @@ import xxx.yyy.zzz.feature.home.api.HomeNavKey
 import xxx.yyy.zzz.feature.home.impl.navigation.homeEntry
 // [FEATURE:home:END]
 // [FEATURE:drama:START]
+import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
+import xxx.yyy.zzz.feature.drama.api.FeedNavKey
+import xxx.yyy.zzz.feature.drama.api.MineNavKey
+import xxx.yyy.zzz.feature.drama.api.MineSectionNavKey
+import xxx.yyy.zzz.feature.drama.api.TheaterNavKey
 import xxx.yyy.zzz.feature.drama.impl.navigation.dramaEntry
 // [FEATURE:drama:END]
 // [FEATURE_IMPORTS_END]
 
 // [START_ROUTE_START]
 
-/** 默认应用起始根路由 */
-val defaultStartKey: NavKey = HomeNavKey
+/** 默认应用起始根路由（推荐 Tab） */
+val defaultStartKey: NavKey = FeedNavKey
 
-/** 默认顶级导航根路由集合 */
-val defaultTopLevelKeys: ImmutableSet<NavKey> = persistentSetOf(HomeNavKey)
+/** 默认顶级导航 3 Tab 根路由集合（推荐、剧场、我的） */
+val defaultTopLevelKeys: ImmutableSet<NavKey> =
+    persistentSetOf(
+        FeedNavKey,
+        TheaterNavKey,
+        MineNavKey,
+    )
 // [START_ROUTE_END]
 
 /**
@@ -52,6 +62,11 @@ val appSavedStateConfiguration: SavedStateConfiguration =
                     subclass(HomeNavKey::class, HomeNavKey.serializer())
                     // [FEATURE:home:END]
                     // [FEATURE:drama:START]
+                    subclass(FeedNavKey::class, FeedNavKey.serializer())
+                    subclass(TheaterNavKey::class, TheaterNavKey.serializer())
+                    subclass(MineNavKey::class, MineNavKey.serializer())
+                    subclass(DramaDetailNavKey::class, DramaDetailNavKey.serializer())
+                    subclass(MineSectionNavKey::class, MineSectionNavKey.serializer())
                     subclass(DramaNavKey::class, DramaNavKey.serializer())
                     // [FEATURE:drama:END]
                     // [FEATURE_NAV_SERIALIZERS_END]
@@ -69,9 +84,10 @@ val appSavedStateConfiguration: SavedStateConfiguration =
 fun AppNavGraph(
     navigator: Navigator,
     modifier: Modifier = Modifier,
+    isPlaybackAllowed: Boolean = true,
 ) {
     val provider =
-        remember(navigator) {
+        remember(navigator, isPlaybackAllowed) {
             entryProvider<NavKey>(
                 fallback = { unknownKey ->
                     NavEntry(unknownKey) {
@@ -86,12 +102,15 @@ fun AppNavGraph(
                 // [FEATURE_NAV_CASES_START]
                 // [FEATURE:home:START]
                 homeEntry(
-                    onNavigateToDrama = { navigator.navigate(DramaNavKey) },
+                    onNavigateToDrama = { navigator.navigate(FeedNavKey) },
                     onNavigateToDebug = DebugPanelBridge.createNavigateAction(navigator),
                 )
                 // [FEATURE:home:END]
                 // [FEATURE:drama:START]
-                dramaEntry(navigator = navigator)
+                dramaEntry(
+                    navigator = navigator,
+                    isPlaybackAllowed = isPlaybackAllowed,
+                )
                 // [FEATURE:drama:END]
                 // [FEATURE_NAV_CASES_END]
 

@@ -1,7 +1,6 @@
 package xxx.yyy.zzz.android.bridge.delegates
 
 import android.content.Context
-import android.content.ContextWrapper
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
@@ -37,6 +36,7 @@ internal object AndroidDramaFeedViewBridge {
     private val attachedKeys = mutableSetOf<String>()
     private val resumedKeys = mutableSetOf<String>()
 
+    private val sharedLifecycleOwner = FallbackLifecycleOwner()
     private var playerManager: FeedPlayerManager? = null
     private var activeInstanceKey: String? = null
     private var activeVideoUrl: String? = null
@@ -187,7 +187,7 @@ internal object AndroidDramaFeedViewBridge {
         val existing = playerManager
         if (existing != null) return existing
 
-        val lifecycleOwner = findLifecycleOwner(context) ?: FallbackLifecycleOwner()
+        val appContext = context.applicationContext ?: context
         val listener =
             object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -208,8 +208,8 @@ internal object AndroidDramaFeedViewBridge {
 
         val created =
             FeedPlayerManager(
-                lifecycleOwner = lifecycleOwner,
-                context = context,
+                lifecycleOwner = sharedLifecycleOwner,
+                context = appContext,
                 loop = true,
                 listener = listener,
             )
@@ -235,11 +235,18 @@ internal object AndroidDramaFeedViewBridge {
         isBuffering = true
 
         manager.playVideoFromCoverView(coverView, videoUrl)
+        if (pendingSeekMs > 0L && manager.exoPlayer?.playbackState == Player.STATE_READY) {
+            val seekTarget = pendingSeekMs
+            pendingSeekMs = 0L
+            manager.seekTo(seekTarget)
+            CoreLog.d(LogTags.VIDEO, "AndroidFeed immediate seekTo=${seekTarget}ms")
+        }
         startPolling()
         CoreLog.i(LogTags.VIDEO, "AndroidFeed activated: key=$instanceKey, initialPos=$pendingSeekMs")
     }
 
     private fun deactivatePage(instanceKey: String) {
+        resumedKeys.remove(instanceKey)
         if (activeInstanceKey == instanceKey) {
             playerManager?.pause()
             stopPolling()
@@ -262,12 +269,13 @@ internal object AndroidDramaFeedViewBridge {
             activeVideoUrl = null
             activeCoverView = null
         }
+        coverView.playerView.player = null
         coverView.resetPlayerState()
 
         if (attachedKeys.isEmpty()) {
-            playerManager?.releasePlayer()
-            playerManager = null
-            CoreLog.d(LogTags.VIDEO, "AndroidDramaFeedViewBridge released shared FeedPlayerManager.")
+            playerManager?.pause()
+            stopPolling()
+            CoreLog.d(LogTags.VIDEO, "AndroidDramaFeedViewBridge paused warm FeedPlayerManager.")
         }
     }
 
@@ -296,13 +304,6 @@ internal object AndroidDramaFeedViewBridge {
             )
         DramaFeedPlayerRegistry.dispatchProgress(key, progress)
     }
-
-    private tailrec fun findLifecycleOwner(context: Context): LifecycleOwner? =
-        when (context) {
-            is LifecycleOwner -> context
-            is ContextWrapper -> findLifecycleOwner(context.baseContext)
-            else -> null
-        }
 
     private class FallbackLifecycleOwner : LifecycleOwner {
         private val registry =

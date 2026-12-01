@@ -4,7 +4,60 @@ import kotlinx.serialization.Serializable
 import xxx.yyy.zzz.core.navigation.NavKey
 
 /**
- * 短剧竖滑 Feed 页面路由键。
+ * 兼容保留的短剧 Feed 独立全屏路由键。
  */
 @Serializable
 data object DramaNavKey : NavKey
+
+/**
+ * 底部导航栏「推荐」Tab 根路由（短剧竖滑 Feed）。
+ */
+@Serializable
+data object FeedNavKey : NavKey
+
+/**
+ * 底部导航栏「剧场」Tab 根路由（选集网格列表）。
+ */
+@Serializable
+data object TheaterNavKey : NavKey
+
+/**
+ * 底部导航栏「我的」Tab 根路由（观看历史、收藏与设置入口）。
+ */
+@Serializable
+data object MineNavKey : NavKey
+
+/**
+ * 从剧场或观看历史压栈进入指定剧集的沉浸式播放页路由。
+ *
+ * @property initialEpisodeIndex 起始定位的剧集索引（从 0 开始）
+ */
+@Serializable
+data class DramaDetailNavKey(
+    val initialEpisodeIndex: Int = 0,
+) : NavKey
+
+/**
+ * 「我的」Tab 下二级占位页面类型。
+ */
+@Serializable
+enum class MineSection {
+    /** 观看历史 */
+    HISTORY,
+
+    /** 我的收藏 */
+    FAVORITES,
+
+    /** 应用设置 */
+    SETTINGS,
+}
+
+/**
+ * 「我的」Tab 压栈进入的二级功能页路由。
+ *
+ * @property section 对应功能分区标识
+ */
+@Serializable
+data class MineSectionNavKey(
+    val section: MineSection,
+) : NavKey

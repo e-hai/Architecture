@@ -24,6 +24,7 @@ data class DramaMetrics(
  * @property synopsis 本集简介
  * @property videoUrl 视频播放地址
  * @property metrics 互动计数指标
+ * @property durationMs 预估或参考视频总时长（毫秒）
  */
 data class DramaEpisode(
     val id: String,
@@ -34,4 +35,5 @@ data class DramaEpisode(
     val synopsis: String,
     val videoUrl: String,
     val metrics: DramaMetrics = DramaMetrics(),
+    val durationMs: Long = 0L,
 )

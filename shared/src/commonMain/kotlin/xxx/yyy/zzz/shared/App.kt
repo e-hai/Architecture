@@ -2,12 +2,21 @@
 
 package xxx.yyy.zzz.shared
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 // [KIT:mmp:START]
 import androidx.compose.runtime.DisposableEffect
@@ -19,14 +28,22 @@ import xxx.yyy.zzz.core.mmp.CoreMmp
 import xxx.yyy.zzz.core.mmp.MmpDeepLink
 import xxx.yyy.zzz.shared.debug.DebugPanelBridge
 // [KIT:mmp:END]
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableSet
 import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.core.navigation.rememberNavigationState
 import xxx.yyy.zzz.core.ui.MyProjectTheme
+import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
+import xxx.yyy.zzz.feature.drama.api.FeedNavKey
+import xxx.yyy.zzz.feature.drama.api.MineNavKey
+import xxx.yyy.zzz.feature.drama.api.TheaterNavKey
+import xxx.yyy.zzz.feature.home.api.HomeNavKey
 import xxx.yyy.zzz.shared.di.AppBootstrap
 import xxx.yyy.zzz.shared.navigation.AppNavGraph
 import xxx.yyy.zzz.shared.navigation.appSavedStateConfiguration
@@ -34,9 +51,27 @@ import xxx.yyy.zzz.shared.navigation.defaultStartKey
 import xxx.yyy.zzz.shared.navigation.defaultTopLevelKeys
 import xxx.yyy.zzz.shared.performance.StartupPerformanceTracker
 
+private const val DARK_NAV_BAR_BG = 0xFF101014
+private const val DARK_NAV_BAR_INDICATOR = 0xFF282832
+private const val DARK_NAV_BAR_UNSELECTED_ALPHA = 0.65f
+
+private data class DramaTabItem(
+    val key: NavKey,
+    val label: String,
+    val iconGlyph: String,
+    val testTag: String,
+)
+
+private val primaryTabs: List<DramaTabItem> =
+    listOf(
+        DramaTabItem(key = FeedNavKey, label = "推荐", iconGlyph = "▶", testTag = "tab_feed"),
+        DramaTabItem(key = TheaterNavKey, label = "剧场", iconGlyph = "▦", testTag = "tab_theater"),
+        DramaTabItem(key = MineNavKey, label = "我的", iconGlyph = "◎", testTag = "tab_mine"),
+    )
+
 /**
  * 跨平台应用 Compose 根入口视图。
- * 与具体业务 Feature 解耦，起始路由通过 [defaultStartKey] 统一装配。
+ * 承载 3 Tab 底部导航骨架、`NavDisplay` 页面容器与最外层 Debug 悬浮球覆盖层。
  */
 @Composable
 fun App(
@@ -53,46 +88,144 @@ fun App(
     LaunchedEffect(Unit) {
         StartupPerformanceTracker.markFirstFrameRendered()
     }
+    var isDebugOverlayOpen by remember { mutableStateOf(false) }
+
     MyProjectTheme {
-        Scaffold(
-            modifier = modifier.fillMaxSize(),
-            contentWindowInsets = WindowInsets.safeDrawing,
-        ) { innerPadding ->
-            val navState =
-                rememberNavigationState(
-                    startKey = startKey,
-                    topLevelKeys = topLevelKeys,
-                    savedStateConfiguration = appSavedStateConfiguration,
+        val navState =
+            rememberNavigationState(
+                startKey = startKey,
+                topLevelKeys = topLevelKeys,
+                savedStateConfiguration = appSavedStateConfiguration,
+            )
+        val navigator = remember(navState) { Navigator(navState) }
+        // [KIT:mmp:START]
+        AppDeepLinkEffect(navigator = navigator)
+        // [KIT:mmp:END]
+
+        Box(modifier = modifier.fillMaxSize()) {
+            AppMainScaffold(
+                navigator = navigator,
+                isPlaybackAllowed = !isDebugOverlayOpen,
+            )
+
+            DebugPanelBridge.DebugFloatingOverlay(
+                onOverlayVisibilityChange = { visible -> isDebugOverlayOpen = visible },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppMainScaffold(
+    navigator: Navigator,
+    isPlaybackAllowed: Boolean,
+) {
+    val currentKey = navigator.state.currentKey
+    val showBottomBar =
+        currentKey !is DramaDetailNavKey &&
+            currentKey != DramaNavKey &&
+            !DebugPanelBridge.isDebugKey(currentKey)
+    val useDarkNavBar = navigator.state.currentTopLevelKey == FeedNavKey
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = {
+            if (showBottomBar) {
+                AppBottomNavigationBar(
+                    currentTopLevelKey = navigator.state.currentTopLevelKey,
+                    darkTheme = useDarkNavBar,
+                    onSelectTab = { tabKey -> navigator.navigate(tabKey) },
                 )
-            val navigator = remember(navState) { Navigator(navState) }
-            // [KIT:mmp:START]
-            val deepLinkScope = rememberCoroutineScope()
-            DisposableEffect(navigator, deepLinkScope) {
-                CoreMmp.setDeepLinkListener { deepLink ->
-                    CoreLog.i(
-                        LogTags.MMP,
-                        "收到 DeepLink 分发: value=${deepLink.deepLinkValue}, isDeferred=${deepLink.isDeferred}",
-                    )
-                    resolveDeepLinkNavKey(deepLink)?.let { targetKey ->
-                        deepLinkScope.launch {
-                            navigator.navigate(targetKey)
-                        }
-                    }
+            }
+        },
+    ) { innerPadding ->
+        val contentModifier =
+            when {
+                currentKey is DramaDetailNavKey || currentKey == DramaNavKey -> {
+                    Modifier.fillMaxSize()
                 }
-                onDispose {
-                    CoreMmp.setDeepLinkListener(null)
+
+                currentKey == FeedNavKey -> {
+                    Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding())
+                }
+
+                else -> {
+                    Modifier.fillMaxSize().padding(innerPadding)
                 }
             }
-            // [KIT:mmp:END]
-            val isImmersiveDrama = navigator.state.currentKey is DramaNavKey
-            AppNavGraph(
-                navigator = navigator,
-                modifier =
-                    if (isImmersiveDrama) {
-                        Modifier.fillMaxSize()
-                    } else {
-                        Modifier.fillMaxSize().padding(innerPadding)
-                    },
+
+        AppNavGraph(
+            navigator = navigator,
+            modifier = contentModifier,
+            isPlaybackAllowed = isPlaybackAllowed,
+        )
+    }
+}
+
+// [KIT:mmp:START]
+
+@Composable
+private fun AppDeepLinkEffect(navigator: Navigator) {
+    val deepLinkScope = rememberCoroutineScope()
+    DisposableEffect(navigator, deepLinkScope) {
+        CoreMmp.setDeepLinkListener { deepLink ->
+            CoreLog.i(
+                LogTags.MMP,
+                "收到 DeepLink 分发: value=${deepLink.deepLinkValue}, isDeferred=${deepLink.isDeferred}",
+            )
+            resolveDeepLinkNavKey(deepLink)?.let { targetKey ->
+                deepLinkScope.launch {
+                    navigator.navigate(targetKey)
+                }
+            }
+        }
+        onDispose {
+            CoreMmp.setDeepLinkListener(null)
+        }
+    }
+}
+// [KIT:mmp:END]
+
+@Composable
+private fun AppBottomNavigationBar(
+    currentTopLevelKey: NavKey,
+    darkTheme: Boolean,
+    onSelectTab: (NavKey) -> Unit,
+) {
+    val containerColor =
+        if (darkTheme) Color(DARK_NAV_BAR_BG) else androidx.compose.material3.MaterialTheme.colorScheme.surface
+    NavigationBar(
+        containerColor = containerColor,
+        modifier = Modifier.testTag("drama_bottom_nav_bar"),
+    ) {
+        primaryTabs.forEach { tab ->
+            val selected = currentTopLevelKey == tab.key
+            val itemColors =
+                if (darkTheme) {
+                    NavigationBarItemDefaults.colors(
+                        selectedIconColor = Color.White,
+                        selectedTextColor = Color.White,
+                        indicatorColor = Color(DARK_NAV_BAR_INDICATOR),
+                        unselectedIconColor = Color.White.copy(alpha = DARK_NAV_BAR_UNSELECTED_ALPHA),
+                        unselectedTextColor = Color.White.copy(alpha = DARK_NAV_BAR_UNSELECTED_ALPHA),
+                    )
+                } else {
+                    NavigationBarItemDefaults.colors()
+                }
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelectTab(tab.key) },
+                icon = {
+                    Text(
+                        text = tab.iconGlyph,
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    )
+                },
+                label = { Text(text = tab.label) },
+                colors = itemColors,
+                modifier = Modifier.testTag(tab.testTag),
             )
         }
     }
@@ -129,8 +262,10 @@ internal fun extractDeepLinkRouteToken(deepLink: MmpDeepLink): String? {
  */
 internal fun resolveDeepLinkNavKey(deepLink: MmpDeepLink): NavKey? =
     when (extractDeepLinkRouteToken(deepLink)) {
-        "home" -> defaultStartKey
-        "drama" -> DramaNavKey
+        "home" -> HomeNavKey
+        "feed", "drama" -> FeedNavKey
+        "theater" -> TheaterNavKey
+        "mine" -> MineNavKey
         "debug" -> DebugPanelBridge.debugKey
         else -> null
     }
