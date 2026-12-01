@@ -3,6 +3,7 @@ package xxx.yyy.zzz.android.bridge.delegates
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +12,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import com.kit.video.feed.FeedCoverPlayerView
 import com.kit.video.feed.FeedMicroProgressBar
 import com.kit.video.feed.FeedPlayerManager
@@ -25,6 +29,33 @@ import xxx.yyy.zzz.core.video.DramaFeedViewTypes
 import xxx.yyy.zzz.core.video.DramaPlaybackProgress
 
 private const val PROGRESS_POLL_INTERVAL_MS = 200L
+private const val ULTRA_WIDE_FIT_ASPECT_THRESHOLD = 2.4f
+
+/**
+ * 根据视频实际宽高比选择短剧播放填充模式：
+ * 9:16 竖屏及常规 16:9/4:3/1:1 视频采用等比裁剪铺满（`RESIZE_MODE_ZOOM`，对齐 iOS `resizeAspectFill`）；
+ * 超过 2.4:1 的超宽幅或未知分辨率回退为 `RESIZE_MODE_FIT`，避免过度裁切或拉伸变形。
+ */
+@OptIn(UnstableApi::class)
+internal fun resolveFeedResizeMode(
+    videoWidth: Int,
+    videoHeight: Int,
+    pixelWidthHeightRatio: Float = 1f,
+): Int {
+    val hasValidSize = videoWidth > 0 && videoHeight > 0
+    val safePixelRatio = if (pixelWidthHeightRatio > 0f) pixelWidthHeightRatio else 1f
+    val aspectRatio =
+        if (hasValidSize) {
+            (videoWidth.toFloat() * safePixelRatio) / videoHeight.toFloat()
+        } else {
+            ULTRA_WIDE_FIT_ASPECT_THRESHOLD + 1f
+        }
+    return if (hasValidSize && aspectRatio <= ULTRA_WIDE_FIT_ASPECT_THRESHOLD) {
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    } else {
+        AspectRatioFrameLayout.RESIZE_MODE_FIT
+    }
+}
 
 /**
  * Android 短剧竖滑 Feed 原生视图桥接器。
@@ -63,7 +94,13 @@ internal object AndroidDramaFeedViewBridge {
 
     private fun registerFeedPlayerFactory() {
         NativeViewRegistry.register(DramaFeedViewTypes.FEED_PLAYER) { context, request ->
-            val coverView = FeedCoverPlayerView(context)
+            val coverView =
+                FeedCoverPlayerView(context).apply {
+                    clipChildren = true
+                    clipToPadding = true
+                    clipToOutline = true
+                    applyPlayerResizeMode(this, AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+                }
             var currentRequest = request
             var lastActiveState: Boolean? = null
 
@@ -204,6 +241,19 @@ internal object AndroidDramaFeedViewBridge {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     dispatchCurrentProgress()
                 }
+
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    val coverView = activeCoverView ?: return
+                    if (videoSize.width > 0 && videoSize.height > 0) {
+                        val mode =
+                            resolveFeedResizeMode(
+                                videoWidth = videoSize.width,
+                                videoHeight = videoSize.height,
+                                pixelWidthHeightRatio = videoSize.pixelWidthHeightRatio,
+                            )
+                        applyPlayerResizeMode(coverView, mode)
+                    }
+                }
             }
 
         val created =
@@ -235,6 +285,18 @@ internal object AndroidDramaFeedViewBridge {
         isBuffering = true
 
         manager.playVideoFromCoverView(coverView, videoUrl)
+        val currentSize = manager.exoPlayer?.videoSize
+        val resizeMode =
+            if (currentSize != null && currentSize.width > 0 && currentSize.height > 0) {
+                resolveFeedResizeMode(
+                    videoWidth = currentSize.width,
+                    videoHeight = currentSize.height,
+                    pixelWidthHeightRatio = currentSize.pixelWidthHeightRatio,
+                )
+            } else {
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            }
+        applyPlayerResizeMode(coverView, resizeMode)
         if (pendingSeekMs > 0L && manager.exoPlayer?.playbackState == Player.STATE_READY) {
             val seekTarget = pendingSeekMs
             pendingSeekMs = 0L
@@ -303,6 +365,14 @@ internal object AndroidDramaFeedViewBridge {
                 isBuffering = isBuffering,
             )
         DramaFeedPlayerRegistry.dispatchProgress(key, progress)
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applyPlayerResizeMode(
+        coverView: FeedCoverPlayerView,
+        resizeMode: Int,
+    ) {
+        coverView.playerView.resizeMode = resizeMode
     }
 
     private class FallbackLifecycleOwner : LifecycleOwner {

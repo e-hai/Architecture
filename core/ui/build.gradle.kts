@@ -12,6 +12,9 @@ kotlin {
         commonMain.dependencies {
             api(libs.kotlinx.collections.immutable)
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.core.ktx)
+        }
     }
 }
 

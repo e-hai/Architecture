@@ -4,10 +4,15 @@ package xxx.yyy.zzz.shared
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
@@ -38,6 +43,7 @@ import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.core.navigation.rememberNavigationState
 import xxx.yyy.zzz.core.ui.MyProjectTheme
+import xxx.yyy.zzz.core.ui.SystemBarsImmersiveEffect
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
@@ -126,6 +132,9 @@ private fun AppMainScaffold(
             currentKey != DramaNavKey &&
             !DebugPanelBridge.isDebugKey(currentKey)
     val useDarkNavBar = navigator.state.currentTopLevelKey == FeedNavKey
+    val isFullscreenPlayerKey =
+        currentKey == FeedNavKey || currentKey is DramaDetailNavKey || currentKey == DramaNavKey
+    SystemBarsImmersiveEffect(isImmersive = isPlaybackAllowed && isFullscreenPlayerKey)
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -195,8 +204,13 @@ private fun AppBottomNavigationBar(
 ) {
     val containerColor =
         if (darkTheme) Color(DARK_NAV_BAR_BG) else androidx.compose.material3.MaterialTheme.colorScheme.surface
+    val safeBottomInsets =
+        NavigationBarDefaults.windowInsets.union(
+            WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
+        )
     NavigationBar(
         containerColor = containerColor,
+        windowInsets = safeBottomInsets,
         modifier = Modifier.testTag("drama_bottom_nav_bar"),
     ) {
         primaryTabs.forEach { tab ->

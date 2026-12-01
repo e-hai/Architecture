@@ -10,13 +10,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -219,7 +227,7 @@ private fun DramaFeedPage(
         DramaFeedPlayer(
             videoUrl = episode.videoUrl,
             onProgress = actions.onProgress,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().clipToBounds(),
             instanceKey = instanceKey,
             isActive = isActive,
             initialPositionMs = initialPositionMs,
@@ -309,7 +317,7 @@ private fun DramaTopOverlay(
         modifier =
             modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = if (showBackButton) Arrangement.SpaceBetween else Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
@@ -373,7 +381,11 @@ private fun DramaRightActionRail(
     modifier: Modifier = Modifier,
 ) {
     val displayedLikes = episode.metrics.likeCount + if (isLiked) 1 else 0
-    val insetsModifier = if (applyBottomInsets) modifier.navigationBarsPadding() else modifier
+    val bottomSafeInsets =
+        WindowInsets.navigationBars.union(
+            WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
+        )
+    val insetsModifier = if (applyBottomInsets) modifier.windowInsetsPadding(bottomSafeInsets) else modifier
     Column(
         modifier = insetsModifier.padding(end = 14.dp, bottom = 76.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -445,6 +457,10 @@ private fun DramaBottomInfoOverlay(
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bottomSafeInsets =
+        WindowInsets.navigationBars.union(
+            WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
+        )
     val insetsModifier =
         modifier
             .fillMaxWidth()
@@ -452,7 +468,7 @@ private fun DramaBottomInfoOverlay(
                 Brush.verticalGradient(
                     colors = listOf(Color.Transparent, Color.Black.copy(alpha = BOTTOM_SCRIM_ALPHA)),
                 ),
-            ).let { base -> if (applyBottomInsets) base.navigationBarsPadding() else base }
+            ).let { base -> if (applyBottomInsets) base.windowInsetsPadding(bottomSafeInsets) else base }
 
     Column(
         modifier = insetsModifier.padding(top = 24.dp),
