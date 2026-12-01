@@ -1,10 +1,13 @@
 package xxx.yyy.zzz.core.navigation
 
+import androidx.compose.runtime.Stable
+
 /**
  * 跨平台导航控制器，响应路由跳转与页面回退。
  *
  * @property state 导航状态对象
  */
+@Stable
 class Navigator(
     val state: NavigationState,
 ) {
@@ -22,25 +25,14 @@ class Navigator(
     }
 
     /**
-     * 页面回退。
+     * 页面回退；已在应用根页时保持安全幂等。
      */
     fun goBack() {
         if (state.isAtRoot) return
 
-        when (state.currentKey) {
-            state.startKey -> {
-                if (state.topLevelStack.size > 1) {
-                    state.topLevelStack.removeLastOrNull()
-                }
-            }
-
-            state.currentTopLevelKey -> {
-                state.topLevelStack.removeLastOrNull()
-            }
-
-            else -> {
-                state.currentSubStack.removeLastOrNull()
-            }
+        when {
+            !state.isAtTopLevel -> state.currentSubStack.removeLastOrNull()
+            state.topLevelStack.size > 1 -> state.topLevelStack.removeLastOrNull()
         }
     }
 

@@ -3,8 +3,8 @@
 
 package xxx.yyy.zzz.shared.debug
 
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.navigation3.runtime.EntryProviderScope
+import kotlinx.serialization.modules.PolymorphicModuleBuilder
 import org.koin.core.module.Module
 import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
@@ -30,10 +30,9 @@ internal object DebugPanelBridge {
     /** 判断给定路由键是否为调试控制台路由（裁剪态恒为 false）。 */
     fun isDebugKey(key: NavKey): Boolean = false
 
-    /** 空占位目标呈现函数。 */
-    @Composable
-    fun DebugDestination(
-        navigator: Navigator,
-        modifier: Modifier = Modifier,
-    ) = Unit
+    /** 裁剪态空实现：不注册调试路由多态序列化。 */
+    fun PolymorphicModuleBuilder<NavKey>.registerDebugNavKey() = Unit
+
+    /** 裁剪态空实现：不注册调试页面入口。 */
+    fun EntryProviderScope<NavKey>.registerDebugEntry(navigator: Navigator) = Unit
 }

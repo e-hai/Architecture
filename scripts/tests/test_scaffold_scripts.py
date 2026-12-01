@@ -93,6 +93,12 @@ class ScaffoldScriptsRegressionTest(unittest.TestCase):
                     / "features/billing/impl/src/commonMain/kotlin/xxx/yyy/zzz/feature/billing/impl/BillingRepository.kt"
                 ).is_file(),
             )
+            self.assertTrue(
+                (
+                    repo_dir
+                    / "features/billing/impl/src/commonMain/kotlin/xxx/yyy/zzz/feature/billing/impl/navigation/BillingEntry.kt"
+                ).is_file(),
+            )
 
             settings = (repo_dir / "settings.gradle.kts").read_text(encoding="utf-8")
             shared_gradle = (repo_dir / "shared/build.gradle.kts").read_text(encoding="utf-8")
@@ -109,7 +115,8 @@ class ScaffoldScriptsRegressionTest(unittest.TestCase):
             self.assertIn('project(":features:billing:api")', shared_gradle)
             self.assertIn("billingModule", bootstrap)
             self.assertIn("BillingNavKey", nav_graph)
-            self.assertIn("BillingScreen", nav_graph)
+            self.assertIn("billingEntry", nav_graph)
+            self.assertIn("subclass(BillingNavKey::class", nav_graph)
 
             run_script(repo_dir, ["./kmp", "feature", "remove", "billing"])
 
@@ -131,6 +138,13 @@ class ScaffoldScriptsRegressionTest(unittest.TestCase):
             )
             self.assertNotIn(
                 "BillingNavKey",
+                (
+                    repo_dir
+                    / "shared/src/commonMain/kotlin/xxx/yyy/zzz/shared/navigation/AppNavGraph.kt"
+                ).read_text(encoding="utf-8"),
+            )
+            self.assertNotIn(
+                "billingEntry",
                 (
                     repo_dir
                     / "shared/src/commonMain/kotlin/xxx/yyy/zzz/shared/navigation/AppNavGraph.kt"

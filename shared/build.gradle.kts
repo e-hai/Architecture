@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.myproject.kmp.library)
     alias(libs.plugins.myproject.kmp.compose)
     alias(libs.plugins.myproject.koin)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {

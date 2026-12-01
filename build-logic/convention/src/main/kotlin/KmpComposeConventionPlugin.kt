@@ -4,7 +4,6 @@ import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionAware
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
-import org.jetbrains.compose.ComposeExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import project.libsCatalog
 
@@ -29,14 +28,13 @@ class KmpComposeConventionPlugin : Plugin<Project> {
                 }
             }
 
-            val compose = extensions.getByType<ComposeExtension>().dependencies
             extensions.getByType<KotlinMultiplatformExtension>().apply {
                 sourceSets.getByName("commonMain").dependencies {
-                    implementation(compose.runtime)
-                    implementation(compose.foundation)
-                    implementation(compose.material3)
-                    implementation(compose.ui)
-                    implementation(compose.components.resources)
+                    implementation(libsCatalog.findLibrary("compose-runtime").get())
+                    implementation(libsCatalog.findLibrary("compose-foundation").get())
+                    implementation(libsCatalog.findLibrary("compose-material3").get())
+                    implementation(libsCatalog.findLibrary("compose-ui").get())
+                    implementation(libsCatalog.findLibrary("compose-components-resources").get())
                     implementation(libsCatalog.findLibrary("androidx-lifecycle-viewmodel").get())
                     implementation(libsCatalog.findLibrary("androidx-lifecycle-runtime-compose").get())
                     implementation(libsCatalog.findLibrary("koin-compose").get())

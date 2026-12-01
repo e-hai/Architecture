@@ -42,7 +42,6 @@ import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import xxx.yyy.zzz.core.log.CoreLog
 import xxx.yyy.zzz.core.model.AppConfig
-import xxx.yyy.zzz.core.navigation.BackHandler
 import xxx.yyy.zzz.core.ui.generated.resources.Res
 import xxx.yyy.zzz.core.ui.generated.resources.back
 import xxx.yyy.zzz.core.ui.generated.resources.clear_log
@@ -67,8 +66,6 @@ fun DebugScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onBack)
-
     val koin = getKoin()
     val appConfig: AppConfig = koinInject()
     val sectionsByCategory =

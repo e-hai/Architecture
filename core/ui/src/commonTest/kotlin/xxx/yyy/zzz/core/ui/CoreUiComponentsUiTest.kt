@@ -8,7 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import xxx.yyy.zzz.core.ui.nativehost.NativeViewHost
 import xxx.yyy.zzz.core.ui.nativehost.NativeViewRegistry
 import xxx.yyy.zzz.core.ui.nativehost.NativeViewRequest

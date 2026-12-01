@@ -1,15 +1,13 @@
 package xxx.yyy.zzz.shared.debug
 
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.navigation3.runtime.EntryProviderScope
+import kotlinx.serialization.modules.PolymorphicModuleBuilder
 import org.koin.core.module.Module
-import xxx.yyy.zzz.core.log.CoreLog
-import xxx.yyy.zzz.core.log.LogTags
 import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.feature.debug.api.DebugNavKey
-import xxx.yyy.zzz.feature.debug.impl.DebugScreen
 import xxx.yyy.zzz.feature.debug.impl.debugModule
+import xxx.yyy.zzz.feature.debug.impl.navigation.debugEntry
 
 /**
  * 调试控制台跨端装配桥接（Debug 面板已启用分支）。
@@ -34,18 +32,13 @@ internal object DebugPanelBridge {
     /** 判断给定路由键是否为调试控制台路由。 */
     fun isDebugKey(key: NavKey): Boolean = key is DebugNavKey
 
-    /** 呈现调试控制台页面。 */
-    @Composable
-    fun DebugDestination(
-        navigator: Navigator,
-        modifier: Modifier = Modifier,
-    ) {
-        DebugScreen(
-            onBack = {
-                CoreLog.d(LogTags.NAV, "Go back from Debug")
-                navigator.goBack()
-            },
-            modifier = modifier,
-        )
+    /** 向跨平台导航状态序列器注册调试控制台路由键。 */
+    fun PolymorphicModuleBuilder<NavKey>.registerDebugNavKey() {
+        subclass(DebugNavKey::class, DebugNavKey.serializer())
+    }
+
+    /** 向 Navigation 3 注册调试控制台页面入口。 */
+    fun EntryProviderScope<NavKey>.registerDebugEntry(navigator: Navigator) {
+        debugEntry(navigator)
     }
 }
