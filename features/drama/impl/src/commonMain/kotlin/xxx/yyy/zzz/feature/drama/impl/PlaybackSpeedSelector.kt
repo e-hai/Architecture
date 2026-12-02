@@ -1,5 +1,12 @@
 package xxx.yyy.zzz.feature.drama.impl
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,22 +25,28 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import xxx.yyy.zzz.core.ui.DramaColors
+import xxx.yyy.zzz.core.ui.DramaMotion
+import xxx.yyy.zzz.core.ui.DramaShapes
+import xxx.yyy.zzz.core.ui.DramaSpacing
+import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
 import kotlin.math.abs
 
@@ -43,20 +56,11 @@ private const val SPEED_150: Float = 1.5f
 private const val SPEED_200: Float = 2.0f
 private const val SPEED_EPSILON: Float = 0.01f
 
-private const val CAPSULE_DEFAULT_BG_ALPHA = 0.48f
-private const val CAPSULE_ACTIVE_BG_ALPHA = 0.85f
-private const val CAPSULE_ACTIVE_COLOR = 0xFFFF3868
-private const val PANEL_BG_COLOR = 0xFF1A1A22
-private const val PANEL_BG_ALPHA = 0.94f
-private const val PANEL_BORDER_ALPHA = 0.16f
 private const val PANEL_WIDTH_DP = 148
 private const val PANEL_TOP_OFFSET_DP = 68
 private const val PANEL_END_OFFSET_DP = 72
-private const val PANEL_CORNER_DP = 14
-private const val CAPSULE_CORNER_DP = 12
-private const val OPTION_CORNER_DP = 8
-private const val CAPSULE_FONT_SP = 12
-private const val OPTION_FONT_SP = 13
+private const val CAPSULE_VERTICAL_PADDING_DP = 6
+private const val OPTION_HORIZONTAL_PADDING_DP = 10
 
 internal val PLAYBACK_SPEED_OPTIONS: ImmutableList<Float> =
     persistentListOf(DEFAULT_PLAYBACK_SPEED, SPEED_125, SPEED_150, SPEED_200)
@@ -92,12 +96,10 @@ internal fun PlaybackSpeedCapsule(
 ) {
     val normalized = sanitizePlaybackSpeed(playbackSpeed)
     val isAccelerated = abs(normalized - DEFAULT_PLAYBACK_SPEED) > SPEED_EPSILON
-    val containerColor =
-        if (isAccelerated) {
-            Color(CAPSULE_ACTIVE_COLOR).copy(alpha = CAPSULE_ACTIVE_BG_ALPHA)
-        } else {
-            Color.Black.copy(alpha = CAPSULE_DEFAULT_BG_ALPHA)
-        }
+    val containerColor by animateColorAsState(
+        targetValue = if (isAccelerated) DramaColors.CardSurfaceElevated else DramaColors.OverlayGlassTranslucent,
+        animationSpec = tween(durationMillis = DramaMotion.DURATION_FAST_MS, easing = DramaMotion.Easing),
+    )
 
     Box(
         modifier =
@@ -111,23 +113,24 @@ internal fun PlaybackSpeedCapsule(
     ) {
         Surface(
             color = containerColor,
-            shape = RoundedCornerShape(CAPSULE_CORNER_DP.dp),
+            shape = DramaShapes.Pill,
+            border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
         ) {
             Text(
                 text = formatPlaybackSpeed(normalized),
-                color = Color.White,
-                fontSize = CAPSULE_FONT_SP.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = DramaColors.TextPrimary,
+                fontSize = DramaTypeTokens.ChipSize,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = CAPSULE_VERTICAL_PADDING_DP.dp),
             )
         }
     }
 }
 
 /**
- * 右上角四档倍速悬浮选择小面板（`1.0x` / `1.25x` / `1.5x` / `2.0x`），当前生效档位高亮并打勾，
+ * 右上角四档倍速悬浮选择小面板（`1.0x` / `1.25x` / `1.5x` / `2.0x`），当前生效档位以中性抬升底色高亮并打勾，
  * 通过右侧安全留距避开顶层 `DBG` 悬浮球与左下角选集入口。
  */
 @Composable
@@ -152,9 +155,9 @@ internal fun PlaybackSpeedPanel(
                 ),
     ) {
         Surface(
-            color = Color(PANEL_BG_COLOR).copy(alpha = PANEL_BG_ALPHA),
-            shape = RoundedCornerShape(PANEL_CORNER_DP.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = PANEL_BORDER_ALPHA)),
+            color = DramaColors.PanelSurfaceTranslucent,
+            shape = DramaShapes.Large,
+            border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
             modifier =
                 Modifier
                     .align(Alignment.TopEnd)
@@ -164,8 +167,8 @@ internal fun PlaybackSpeedPanel(
                     .testTag("drama_speed_panel"),
         ) {
             Column(
-                modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(DramaSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
             ) {
                 PLAYBACK_SPEED_OPTIONS.forEach { option ->
                     val isSelected = abs(option - normalizedCurrent) <= SPEED_EPSILON
@@ -186,10 +189,9 @@ private fun PlaybackSpeedOptionRow(
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {
-    val accent = Color(CAPSULE_ACTIVE_COLOR)
     Surface(
-        color = if (isSelected) accent.copy(alpha = 0.2f) else Color.Transparent,
-        shape = RoundedCornerShape(OPTION_CORNER_DP.dp),
+        color = if (isSelected) DramaColors.CardSurfaceElevated else Color.Transparent,
+        shape = DramaShapes.Small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -200,21 +202,21 @@ private fun PlaybackSpeedOptionRow(
                 .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = OPTION_HORIZONTAL_PADDING_DP.dp, vertical = DramaSpacing.Sm),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = label,
-                color = if (isSelected) accent else Color.White,
-                fontSize = OPTION_FONT_SP.sp,
+                color = if (isSelected) DramaColors.TextPrimary else DramaColors.TextSecondary,
+                fontSize = DramaTypeTokens.BodySize,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             )
             if (isSelected) {
                 Text(
                     text = "✓",
-                    color = accent,
-                    fontSize = OPTION_FONT_SP.sp,
+                    color = DramaColors.TextPrimary,
+                    fontSize = DramaTypeTokens.BodySize,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.testTag("drama_speed_check_$label"),
                 )
@@ -239,7 +241,25 @@ internal fun DramaFeedOverlays(
     onDismissSpeedPanel: () -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
-    if (isSpeedPanelOpen) {
+    val panelTween = tween<Float>(durationMillis = DramaMotion.DURATION_STANDARD_MS, easing = DramaMotion.Easing)
+    val panelOrigin = TransformOrigin(1f, 0f)
+    AnimatedVisibility(
+        visible = isSpeedPanelOpen,
+        enter =
+            fadeIn(panelTween) +
+                scaleIn(
+                    animationSpec = panelTween,
+                    initialScale = DramaMotion.SCALE_ENTER,
+                    transformOrigin = panelOrigin,
+                ),
+        exit =
+            fadeOut(panelTween) +
+                scaleOut(
+                    animationSpec = panelTween,
+                    targetScale = DramaMotion.SCALE_ENTER,
+                    transformOrigin = panelOrigin,
+                ),
+    ) {
         PlaybackSpeedPanel(
             currentSpeed = uiState.playbackSpeed,
             onSelectSpeed = { selected ->
@@ -257,7 +277,12 @@ internal fun DramaFeedOverlays(
                 onDismissEpisodePicker()
                 if (targetIndex in uiState.episodes.indices && targetIndex != uiState.activeIndex) {
                     onSwitchToIndex(targetIndex)
-                    coroutineScope.launch { pagerState.scrollToPage(targetIndex) }
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(
+                            page = targetIndex,
+                            animationSpec = tween(durationMillis = DramaMotion.DURATION_STANDARD_MS, easing = DramaMotion.Easing),
+                        )
+                    }
                 }
             },
             onDismiss = onDismissEpisodePicker,

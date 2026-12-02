@@ -1,5 +1,6 @@
 package xxx.yyy.zzz.feature.drama.impl
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,26 +39,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
+import xxx.yyy.zzz.core.ui.DramaShapes
+import xxx.yyy.zzz.core.ui.DramaSpacing
+import xxx.yyy.zzz.core.ui.DramaStatusChip
+import xxx.yyy.zzz.core.ui.DramaStatusTone
+import xxx.yyy.zzz.core.ui.DramaStrokes
 import xxx.yyy.zzz.core.video.CoreVideo
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val GRID_COLUMNS = 2
 private const val POSTER_ASPECT_RATIO = 0.78f
 private const val PERCENT_MAX = 100
-private const val CACHED_BADGE_COLOR = 0xFF2E7D32
-private const val UNCACHED_BADGE_ALPHA = 0.56f
-private const val PROGRESS_BADGE_COLOR = 0xFF1565C0
 private const val SUBTITLE_WHITE_ALPHA = 0.86f
-private const val CARD_CORNER_DP = 14
-private const val BADGE_CORNER_DP = 8
 
 private val posterPalettes: List<Pair<Color, Color>> =
     listOf(
-        Color(0xFF1A237E) to Color(0xFF4A148C),
-        Color(0xFF004D40) to Color(0xFF01579B),
-        Color(0xFF880E4F) to Color(0xFF311B92),
-        Color(0xFFBF360C) to Color(0xFF4E342E),
-        Color(0xFF263238) to Color(0xFF1B5E20),
+        Color(0xFF1E2433) to Color(0xFF121620),
+        Color(0xFF22243A) to Color(0xFF141624),
+        Color(0xFF2D2134) to Color(0xFF19131F),
+        Color(0xFF1A2C30) to Color(0xFF101B1E),
+        Color(0xFF28262A) to Color(0xFF161518),
     )
 
 /**
@@ -83,8 +84,8 @@ fun TheaterScreen(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
         ) {
             Text(
                 text = "剧场选集 · 《星夜契约》",
@@ -130,8 +131,9 @@ private fun TheaterEpisodeCard(
     onClick: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(CARD_CORNER_DP.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = DramaShapes.Medium,
+        border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -163,26 +165,30 @@ private fun TheaterCardPoster(
                 .fillMaxWidth()
                 .aspectRatio(POSTER_ASPECT_RATIO)
                 .background(Brush.verticalGradient(listOf(palette.first, palette.second)))
-                .padding(10.dp),
+                .padding(DramaSpacing.Md),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().align(Alignment.TopStart),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TheaterPosterTag(text = "第 ${episode.episodeNumber} 集", containerColor = Color.Black.copy(alpha = UNCACHED_BADGE_ALPHA))
-            TheaterPosterTag(
-                text = if (isCached) "已缓存" else "未缓存",
-                containerColor = if (isCached) Color(CACHED_BADGE_COLOR) else Color.Black.copy(alpha = UNCACHED_BADGE_ALPHA),
+            DramaStatusChip(
+                label = "第 ${episode.episodeNumber} 集",
+                tone = DramaStatusTone.NEUTRAL,
+            )
+            DramaStatusChip(
+                label = if (isCached) "已缓存" else "未缓存",
+                tone = if (isCached) DramaStatusTone.CACHED else DramaStatusTone.NEUTRAL,
+                showDot = isCached,
             )
         }
 
         Column(
             modifier = Modifier.align(Alignment.BottomStart),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
         ) {
             if (progressPercent > 0) {
-                TheaterPosterTag(text = "已看 $progressPercent%", containerColor = Color(PROGRESS_BADGE_COLOR))
+                DramaStatusChip(label = "已看 $progressPercent%", tone = DramaStatusTone.NEUTRAL)
             }
             Text(
                 text = "EP ${episode.episodeNumber}",
@@ -203,28 +209,9 @@ private fun TheaterCardPoster(
 }
 
 @Composable
-private fun TheaterPosterTag(
-    text: String,
-    containerColor: Color,
-) {
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(BADGE_CORNER_DP.dp),
-    ) {
-        Text(
-            text = text,
-            color = Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-        )
-    }
-}
-
-@Composable
 private fun TheaterCardMeta(episode: DramaEpisode) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Md),
     ) {
         Text(
             text = episode.synopsis,
@@ -233,7 +220,7 @@ private fun TheaterCardMeta(episode: DramaEpisode) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(DramaSpacing.Xs))
         Text(
             text = episode.dramaTitle,
             style = MaterialTheme.typography.labelSmall,

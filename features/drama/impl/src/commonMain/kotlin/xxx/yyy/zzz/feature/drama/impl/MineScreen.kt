@@ -1,5 +1,6 @@
 package xxx.yyy.zzz.feature.drama.impl
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,12 +35,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import xxx.yyy.zzz.core.ui.DramaShapes
+import xxx.yyy.zzz.core.ui.DramaSpacing
+import xxx.yyy.zzz.core.ui.DramaStrokes
 import xxx.yyy.zzz.core.video.CoreVideo
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import xxx.yyy.zzz.feature.drama.api.MineSection
 
 private const val PROGRESS_PERCENT_DIVISOR = 100f
-private const val ENTRY_CARD_CORNER_DP = 14
 private const val MS_PER_SECOND = 1000L
 
 private data class WatchedEpisodeRecord(
@@ -213,7 +216,8 @@ private fun WatchHistorySummaryCard(
     onContinueWatch: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(ENTRY_CARD_CORNER_DP.dp),
+        shape = DramaShapes.Medium,
+        border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onContinueWatch),
     ) {
@@ -276,7 +280,8 @@ private fun MineEntryCard(
     onClick: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(ENTRY_CARD_CORNER_DP.dp),
+        shape = DramaShapes.Medium,
+        border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().testTag(testTag).clickable(onClick = onClick),
     ) {
         Row(
@@ -300,7 +305,7 @@ private fun MineEntryCard(
                 )
             }
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = DramaShapes.Pill,
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Text(
@@ -328,18 +333,20 @@ private fun HistoryDetailContent(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(DramaSpacing.Lg),
+        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Md),
         modifier = Modifier.fillMaxSize(),
     ) {
         itemsIndexed(watchedRecords, key = { _, record -> record.episode.id }) { _, record ->
             Card(
-                shape = RoundedCornerShape(ENTRY_CARD_CORNER_DP.dp),
+                shape = DramaShapes.Medium,
+                border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
                 modifier = Modifier.fillMaxWidth().clickable { onOpenEpisode(record.index) },
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
+                    verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
                 ) {
                     Text(
                         text = "${record.episode.dramaTitle} · ${record.episode.episodeTitle}",

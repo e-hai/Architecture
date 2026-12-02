@@ -1,6 +1,7 @@
 package xxx.yyy.zzz.feature.drama.impl
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,10 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -26,30 +27,28 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
+import xxx.yyy.zzz.core.ui.DramaColors
+import xxx.yyy.zzz.core.ui.DramaShapes
+import xxx.yyy.zzz.core.ui.DramaSpacing
+import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val PICKER_GRID_COLUMNS = 5
-private const val SHEET_BG_COLOR = 0xFF1A1A22
-private const val CELL_BG_COLOR = 0xFF282834
-private const val ACTIVE_ACCENT_COLOR = 0xFFFF3868
-private const val ACTIVE_CELL_BG_ALPHA = 0.22f
-private const val WATCHED_BADGE_COLOR = 0xFF1565C0
-private const val SUBTLE_WHITE_ALPHA = 0.72f
-private const val CELL_BORDER_WIDTH_DP = 2
-private const val CELL_CORNER_DP = 10
 private const val CELL_HEIGHT_DP = 64
 private const val BADGE_FONT_SIZE_SP = 8
 private const val BADGE_LINE_HEIGHT_SP = 10
 private const val NUMBER_FONT_SIZE_SP = 16
 private const val NUMBER_LINE_HEIGHT_SP = 18
-private const val ACTIVE_LABEL_LINE_HEIGHT_SP = 11
+private const val WATCHED_DOT_DP = 4
+private const val CLOSE_VERTICAL_PADDING_DP = 6
+private const val NUMBER_OFFSET_WITH_BADGE_DP = 6
 private const val GRID_MIN_HEIGHT_DP = 160
 private const val GRID_MAX_HEIGHT_DP = 320
 
@@ -79,12 +78,12 @@ internal fun EpisodePickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(SHEET_BG_COLOR),
-        contentColor = Color.White,
+        containerColor = DramaColors.PanelSurface,
+        contentColor = DramaColors.TextPrimary,
         modifier = modifier.testTag("episode_picker_sheet"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = DramaSpacing.Lg, vertical = DramaSpacing.Sm),
         ) {
             EpisodePickerHeader(
                 dramaTitle = currentEpisode?.dramaTitle.orEmpty(),
@@ -93,13 +92,13 @@ internal fun EpisodePickerSheet(
                 onDismiss = onDismiss,
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(DramaSpacing.Lg))
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(PICKER_GRID_COLUMNS),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = DramaSpacing.Xl),
+                horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -135,20 +134,20 @@ private fun EpisodePickerHeader(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
         ) {
             Text(
                 text = "《$dramaTitle》 · 选集",
-                color = Color.White,
-                fontSize = 16.sp,
+                color = DramaColors.TextPrimary,
+                fontSize = DramaTypeTokens.SheetTitleSize,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "第 $episodeNumber/$totalEpisodes 集",
-                color = Color.White.copy(alpha = SUBTLE_WHITE_ALPHA),
-                fontSize = 12.sp,
+                color = DramaColors.TextSecondary,
+                fontSize = DramaTypeTokens.ChipSize,
                 modifier = Modifier.testTag("episode_picker_progress_label"),
             )
         }
@@ -164,16 +163,18 @@ private fun EpisodePickerHeader(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                color = Color(CELL_BG_COLOR),
-                shape = RoundedCornerShape(14.dp),
+                color = DramaColors.CardSurface,
+                shape = DramaShapes.Pill,
+                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
             ) {
                 Text(
                     text = "关闭",
-                    color = Color.White,
-                    fontSize = 12.sp,
+                    color = DramaColors.TextPrimary,
+                    fontSize = DramaTypeTokens.ChipSize,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = CLOSE_VERTICAL_PADDING_DP.dp),
                 )
             }
         }
@@ -187,13 +188,16 @@ private fun EpisodePickerCell(
     isWatched: Boolean,
     onClick: () -> Unit,
 ) {
-    val accent = Color(ACTIVE_ACCENT_COLOR)
-    val containerColor =
-        if (isSelected) accent.copy(alpha = ACTIVE_CELL_BG_ALPHA) else Color(CELL_BG_COLOR)
-    val borderStroke = if (isSelected) BorderStroke(CELL_BORDER_WIDTH_DP.dp, accent) else null
+    val containerColor = if (isSelected) DramaColors.AccentSurfaceTint else DramaColors.CardSurface
+    val borderStroke =
+        if (isSelected) {
+            BorderStroke(DramaStrokes.Active, DramaColors.AccentBrand)
+        } else {
+            BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle)
+        }
 
     Surface(
-        shape = RoundedCornerShape(CELL_CORNER_DP.dp),
+        shape = DramaShapes.Medium,
         color = containerColor,
         border = borderStroke,
         modifier =
@@ -203,7 +207,7 @@ private fun EpisodePickerCell(
                 .testTag("episode_picker_item_${episode.episodeNumber}")
                 .clickable(onClick = onClick),
     ) {
-        Box(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+        Box(modifier = Modifier.fillMaxSize().padding(DramaSpacing.Xs)) {
             if (isWatched) {
                 EpisodeWatchedBadge(
                     episodeNumber = episode.episodeNumber,
@@ -215,12 +219,12 @@ private fun EpisodePickerCell(
                 modifier =
                     Modifier
                         .align(Alignment.Center)
-                        .padding(top = if (isWatched) 6.dp else 0.dp),
+                        .padding(top = if (isWatched) NUMBER_OFFSET_WITH_BADGE_DP.dp else 0.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = "${episode.episodeNumber}",
-                    color = if (isSelected) accent else Color.White,
+                    color = if (isSelected) DramaColors.AccentBrand else DramaColors.TextPrimary,
                     fontSize = NUMBER_FONT_SIZE_SP.sp,
                     lineHeight = NUMBER_LINE_HEIGHT_SP.sp,
                     fontWeight = FontWeight.Bold,
@@ -228,9 +232,9 @@ private fun EpisodePickerCell(
                 if (isSelected) {
                     Text(
                         text = "播放中",
-                        color = accent,
-                        fontSize = BADGE_FONT_SIZE_SP.sp,
-                        lineHeight = ACTIVE_LABEL_LINE_HEIGHT_SP.sp,
+                        color = DramaColors.AccentBrand,
+                        fontSize = DramaTypeTokens.MicroBadgeSize,
+                        lineHeight = DramaTypeTokens.MicroBadgeLineHeight,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -245,17 +249,29 @@ private fun EpisodeWatchedBadge(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(4.dp),
-        color = Color(WATCHED_BADGE_COLOR),
+        shape = DramaShapes.Small,
+        color = DramaColors.CardSurfaceElevated,
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
         modifier = modifier.testTag("episode_picker_watched_$episodeNumber"),
     ) {
-        Text(
-            text = "已看",
-            color = Color.White,
-            fontSize = BADGE_FONT_SIZE_SP.sp,
-            lineHeight = BADGE_LINE_HEIGHT_SP.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = DramaSpacing.Xs, vertical = 1.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(WATCHED_DOT_DP.dp)
+                        .background(DramaColors.StatusCachedDot, DramaShapes.Pill),
+            )
+            Text(
+                text = "已看",
+                color = DramaColors.TextSecondary,
+                fontSize = BADGE_FONT_SIZE_SP.sp,
+                lineHeight = BADGE_LINE_HEIGHT_SP.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }

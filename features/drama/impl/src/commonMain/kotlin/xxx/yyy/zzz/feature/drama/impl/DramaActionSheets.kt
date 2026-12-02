@@ -31,23 +31,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import xxx.yyy.zzz.core.ui.DramaColors
+import xxx.yyy.zzz.core.ui.DramaShapes
+import xxx.yyy.zzz.core.ui.DramaSpacing
+import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
-private const val ACTION_SHEET_BG_COLOR = 0xFF1A1A22
-private const val ACTION_CARD_BG_COLOR = 0xFF282834
-private const val ACTION_ACCENT_COLOR = 0xFFFF3868
-private const val ACTION_SUBTLE_ALPHA = 0.72f
-private const val ACTION_ACTIVE_BG_ALPHA = 0.22f
-private const val ACTION_CLOSE_CORNER_DP = 14
-private const val ACTION_CARD_CORNER_DP = 10
-private const val ACTION_BUTTON_CORNER_DP = 12
-private const val ACTION_TITLE_FONT_SP = 16
-private const val ACTION_BODY_FONT_SP = 13
-private const val ACTION_SMALL_FONT_SP = 12
-private const val ACTION_HEADER_GAP_DP = 2
-private const val ACTION_SECTION_GAP_DP = 14
-private const val ACTION_CARD_GAP_DP = 10
-private const val ACTION_BUTTON_BORDER_ALPHA = 0.2f
+private const val CLOSE_VERTICAL_PADDING_DP = 6
 
 /**
  * 右侧操作栏二级响应面板类型（阶段 A 壳层交互载体）。
@@ -134,8 +125,8 @@ internal fun DramaActionSheetsOverlay(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(ACTION_SHEET_BG_COLOR),
-        contentColor = Color.White,
+        containerColor = DramaColors.PanelSurface,
+        contentColor = DramaColors.TextPrimary,
         modifier = Modifier.testTag(sheetTag),
     ) {
         when (sheetType) {
@@ -152,7 +143,13 @@ private fun DramaCommentSheetContent(
     onDismiss: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        modifier =
+            Modifier.fillMaxWidth().padding(
+                start = DramaSpacing.Lg,
+                end = DramaSpacing.Lg,
+                top = DramaSpacing.Sm,
+                bottom = DramaSpacing.Xl,
+            ),
     ) {
         ActionSheetHeader(
             title = "评论 · ${episode.metrics.commentCount} 条",
@@ -160,30 +157,34 @@ private fun DramaCommentSheetContent(
             closeTag = "drama_comment_close",
             onDismiss = onDismiss,
         )
-        Spacer(modifier = Modifier.height(ACTION_SECTION_GAP_DP.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(ACTION_CARD_GAP_DP.dp)) {
+        Spacer(modifier = Modifier.height(DramaSpacing.Lg))
+        Column(verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm)) {
             Surface(
-                color = Color(ACTION_CARD_BG_COLOR),
-                shape = RoundedCornerShape(ACTION_CARD_CORNER_DP.dp),
+                color = DramaColors.CardSurface,
+                shape = DramaShapes.Medium,
+                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = "热评精选 · ${episode.episodeTitle}节奏紧凑，镜头氛围和反转线索都很抓人。",
-                    color = Color.White,
-                    fontSize = ACTION_BODY_FONT_SP.sp,
-                    modifier = Modifier.padding(12.dp),
+                    color = DramaColors.TextPrimary,
+                    fontSize = DramaTypeTokens.BodySize,
+                    lineHeight = DramaTypeTokens.BodyLineHeight,
+                    modifier = Modifier.padding(DramaSpacing.Md),
                 )
             }
             Surface(
-                color = Color(ACTION_CARD_BG_COLOR),
-                shape = RoundedCornerShape(ACTION_CARD_CORNER_DP.dp),
+                color = DramaColors.CardSurface,
+                shape = DramaShapes.Medium,
+                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = "观众热议 · 期待后续剧情揭晓，完整评论列表与发表功能将在后续阶段接入。",
-                    color = Color.White.copy(alpha = ACTION_SUBTLE_ALPHA),
-                    fontSize = ACTION_SMALL_FONT_SP.sp,
-                    modifier = Modifier.padding(12.dp),
+                    color = DramaColors.TextSecondary,
+                    fontSize = DramaTypeTokens.ChipSize,
+                    lineHeight = DramaTypeTokens.BodyLineHeight,
+                    modifier = Modifier.padding(DramaSpacing.Md),
                 )
             }
         }
@@ -199,7 +200,13 @@ private fun DramaShareSheetContent(
     var forwarded by remember(episode.id) { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        modifier =
+            Modifier.fillMaxWidth().padding(
+                start = DramaSpacing.Lg,
+                end = DramaSpacing.Lg,
+                top = DramaSpacing.Sm,
+                bottom = DramaSpacing.Xl,
+            ),
     ) {
         ActionSheetHeader(
             title = "分享剧集 · 已有 ${episode.metrics.shareCount} 次转发",
@@ -207,10 +214,10 @@ private fun DramaShareSheetContent(
             closeTag = "drama_share_close",
             onDismiss = onDismiss,
         )
-        Spacer(modifier = Modifier.height(ACTION_SECTION_GAP_DP.dp))
+        Spacer(modifier = Modifier.height(DramaSpacing.Lg))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ACTION_CARD_GAP_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
         ) {
             ShareActionButton(
                 label = if (copied) "已复制链接 ✓" else "复制剧集链接",
@@ -244,20 +251,20 @@ private fun ActionSheetHeader(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(ACTION_HEADER_GAP_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
         ) {
             Text(
                 text = title,
-                color = Color.White,
-                fontSize = ACTION_TITLE_FONT_SP.sp,
+                color = DramaColors.TextPrimary,
+                fontSize = DramaTypeTokens.SheetTitleSize,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
-                color = Color.White.copy(alpha = ACTION_SUBTLE_ALPHA),
-                fontSize = ACTION_SMALL_FONT_SP.sp,
+                color = DramaColors.TextSecondary,
+                fontSize = DramaTypeTokens.ChipSize,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -273,16 +280,17 @@ private fun ActionSheetHeader(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                color = Color(ACTION_CARD_BG_COLOR),
-                shape = RoundedCornerShape(ACTION_CLOSE_CORNER_DP.dp),
+                color = DramaColors.CardSurface,
+                shape = DramaShapes.Pill,
+                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
             ) {
                 Text(
                     text = "关闭",
-                    color = Color.White,
-                    fontSize = ACTION_SMALL_FONT_SP.sp,
+                    color = DramaColors.TextPrimary,
+                    fontSize = DramaTypeTokens.ChipSize,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = CLOSE_VERTICAL_PADDING_DP.dp),
                 )
             }
         }
@@ -297,17 +305,17 @@ private fun ShareActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = Color(ACTION_ACCENT_COLOR)
-    val bgColor = if (isActive) accent.copy(alpha = ACTION_ACTIVE_BG_ALPHA) else Color(ACTION_CARD_BG_COLOR)
+    val accent = DramaColors.AccentBrand
+    val bgColor = if (isActive) DramaColors.AccentSurfaceTint else DramaColors.CardSurface
     val border =
         if (isActive) {
-            BorderStroke(1.dp, accent)
+            BorderStroke(DramaStrokes.Hairline, accent)
         } else {
-            BorderStroke(1.dp, Color.White.copy(alpha = ACTION_BUTTON_BORDER_ALPHA))
+            BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline)
         }
     Surface(
         color = bgColor,
-        shape = RoundedCornerShape(ACTION_BUTTON_CORNER_DP.dp),
+        shape = DramaShapes.Medium,
         border = border,
         modifier =
             modifier
@@ -318,13 +326,13 @@ private fun ShareActionButton(
                 .clickable(onClick = onClick),
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Md),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = label,
-                color = if (isActive) accent else Color.White,
-                fontSize = ACTION_BODY_FONT_SP.sp,
+                color = if (isActive) accent else DramaColors.TextPrimary,
+                fontSize = DramaTypeTokens.BodySize,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
