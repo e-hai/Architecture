@@ -23,6 +23,7 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
  * @property playbackSpeed 当前生效的全局播放倍速因子
  * @property autoPlayNext 单集播完后是否自动连播下一集
  * @property completedEpisodeIds 当前停留于结尾完成态的剧集 ID 集合
+ * @property controlsVisible 播放控件层当前是否可见（默认显示，播放 3 秒后自动隐藏，暂停时常驻）
  */
 @Immutable
 data class DramaFeedUiState(
@@ -36,4 +37,5 @@ data class DramaFeedUiState(
     val playbackSpeed: Float = DEFAULT_PLAYBACK_SPEED,
     val autoPlayNext: Boolean = true,
     val completedEpisodeIds: ImmutableSet<String> = persistentSetOf(),
+    val controlsVisible: Boolean = true,
 )

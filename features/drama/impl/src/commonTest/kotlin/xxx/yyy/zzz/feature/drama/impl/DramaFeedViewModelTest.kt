@@ -5,6 +5,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import xxx.yyy.zzz.core.datastore.FakeKeyValueStorage
 import xxx.yyy.zzz.core.video.CoreVideo
 import xxx.yyy.zzz.core.video.DefaultVideoDelegate
@@ -93,6 +99,7 @@ class DramaFeedViewModelTest {
 
     @BeforeTest
     fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
         DramaFeedPlayerRegistry.clearForTesting()
         CoreVideo.install(fakeVideo)
     }
@@ -101,6 +108,7 @@ class DramaFeedViewModelTest {
     fun tearDown() {
         DramaFeedPlayerRegistry.clearForTesting()
         CoreVideo.install(DefaultVideoDelegate)
+        Dispatchers.resetMain()
     }
 
     @Test
@@ -373,5 +381,179 @@ class DramaFeedViewModelTest {
             restoredViewModel.onEpisodeCompleted("ep_1")
             assertEquals(0, restoredViewModel.uiState.value.activeIndex)
             assertTrue("ep_1" in restoredViewModel.uiState.value.completedEpisodeIds)
+        }
+
+    @Test
+    fun testControlsDefaultVisibleAndStayVisibleWhileNotPlaying() =
+        runTest {
+            val viewModel = DramaFeedViewModel(episodes = sampleEpisodes, storageScope = backgroundScope)
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            advanceTimeBy(10_000L)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+        }
+
+    @Test
+    fun testControlsAutoHideAfterThreeSecondsEvenWithProgressTicks() =
+        runTest {
+            val viewModel = DramaFeedViewModel(episodes = sampleEpisodes, storageScope = backgroundScope)
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            // 进入活跃播放态触发 3 秒自动隐藏倒计时
+            viewModel.onProgressUpdate(
+                "ep_1",
+                DramaPlaybackProgress(positionMs = 200L, durationMs = 10_000L, isPlaying = true),
+            )
+            advanceTimeBy(1_500L)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            // 周期性进度回调不应重置 3 秒倒计时
+            viewModel.onProgressUpdate(
+                "ep_1",
+                DramaPlaybackProgress(positionMs = 1_700L, durationMs = 10_000L, isPlaying = true),
+            )
+            advanceTimeBy(1_499L)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            advanceTimeBy(1L)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.controlsVisible)
+        }
+
+    @Test
+    fun testTapTogglesControlsWithoutPausingAndRearmsAutoHide() =
+        runTest {
+            val controller = FakeFeedController()
+            DramaFeedPlayerRegistry.attachController("ep_1", controller)
+            val viewModel = DramaFeedViewModel(episodes = sampleEpisodes, storageScope = backgroundScope)
+
+            viewModel.onProgressUpdate(
+                "ep_1",
+                DramaPlaybackProgress(positionMs = 300L, durationMs = 10_000L, isPlaying = true),
+            )
+
+            // 单击隐藏控件：不得触发暂停，且不改变 pausedIds
+            viewModel.onToggleControlsVisibility()
+            assertFalse(viewModel.uiState.value.controlsVisible)
+            assertEquals(0, controller.pauseCount)
+            assertTrue(
+                viewModel.uiState.value.pausedIds
+                    .isEmpty(),
+            )
+
+            // 再次单击呼出控件：也不触发播放/暂停，并重新开始 3 秒自动隐藏
+            viewModel.onToggleControlsVisibility()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+            assertEquals(0, controller.playCount)
+            assertEquals(0, controller.pauseCount)
+
+            advanceTimeBy(2_999L)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            advanceTimeBy(1L)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.controlsVisible)
+        }
+
+    @Test
+    fun testPausedStateKeepsControlsPersistentAndResumeRestartsTimer() =
+        runTest {
+            val controller = FakeFeedController()
+            DramaFeedPlayerRegistry.attachController("ep_1", controller)
+            val handle = DramaFeedPlayerHandle("ep_1")
+            val viewModel = DramaFeedViewModel(episodes = sampleEpisodes, storageScope = backgroundScope)
+
+            viewModel.onProgressUpdate(
+                "ep_1",
+                DramaPlaybackProgress(positionMs = 500L, durationMs = 10_000L, isPlaying = true),
+            )
+            // 先隐藏控件再暂停，验证暂停可强制常驻显示控件
+            viewModel.onToggleControlsVisibility()
+            assertFalse(viewModel.uiState.value.controlsVisible)
+
+            viewModel.onTogglePlayPause("ep_1", handle)
+            assertEquals(1, controller.pauseCount)
+            assertTrue(viewModel.uiState.value.controlsVisible)
+            assertTrue("ep_1" in viewModel.uiState.value.pausedIds)
+
+            // 暂停期间即使经过很长时间（含点击空白），控件仍常驻不自动隐藏
+            advanceTimeBy(10_000L)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+            viewModel.onToggleControlsVisibility()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            // 通过控件恢复播放后重新开始 3 秒自动隐藏计时
+            viewModel.onTogglePlayPause("ep_1", handle)
+            assertEquals(1, controller.playCount)
+            assertTrue(viewModel.uiState.value.controlsVisible)
+            advanceTimeBy(DEFAULT_CONTROLS_AUTO_HIDE_DELAY_MS)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.controlsVisible)
+        }
+
+    @Test
+    fun testSwitchEpisodeShowsControlsAndResetsThreeSecondTimer() =
+        runTest {
+            val viewModel = DramaFeedViewModel(episodes = sampleEpisodes, storageScope = backgroundScope)
+            viewModel.onProgressUpdate(
+                "ep_1",
+                DramaPlaybackProgress(positionMs = 400L, durationMs = 10_000L, isPlaying = true),
+            )
+            advanceTimeBy(DEFAULT_CONTROLS_AUTO_HIDE_DELAY_MS)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.controlsVisible)
+
+            // 切至第 2 集：立即重新显示控件，并在第 2 集进入播放态后重新按完整 3 秒计时
+            viewModel.switchToIndex(1)
+            assertEquals(1, viewModel.uiState.value.activeIndex)
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            viewModel.onProgressUpdate(
+                "ep_2",
+                DramaPlaybackProgress(positionMs = 100L, durationMs = 10_000L, isPlaying = true),
+            )
+            advanceTimeBy(2_000L)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.controlsVisible)
+        }
+
+    @Test
+    fun testModalOverlayAndPureTapGestureLogic() =
+        runTest {
+            val viewModel = DramaFeedViewModel(episodes = sampleEpisodes, storageScope = backgroundScope)
+            viewModel.onProgressUpdate(
+                "ep_1",
+                DramaPlaybackProgress(positionMs = 200L, durationMs = 10_000L, isPlaying = true),
+            )
+
+            // 打开倍速/选集浮层时暂停倒计时，关闭后恢复 3 秒倒计时
+            viewModel.onModalOverlayVisibilityChanged(true)
+            advanceTimeBy(6_000L)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+
+            viewModel.onModalOverlayVisibilityChanged(false)
+            advanceTimeBy(2_999L)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.controlsVisible)
+            advanceTimeBy(1L)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.controlsVisible)
+
+            // 纯点击 vs 竖滑/取消手势判定函数
+            assertTrue(isPureTapRelease(maxDragDistancePx = 0f, touchSlopPx = 24f, consumedByAncestorOrChild = false))
+            assertTrue(isPureTapRelease(maxDragDistancePx = 24f, touchSlopPx = 24f, consumedByAncestorOrChild = false))
+            assertFalse(isPureTapRelease(maxDragDistancePx = 25f, touchSlopPx = 24f, consumedByAncestorOrChild = false))
+            assertFalse(isPureTapRelease(maxDragDistancePx = 6f, touchSlopPx = 24f, consumedByAncestorOrChild = true))
+            assertFalse(isPureTapRelease(maxDragDistancePx = 0f, touchSlopPx = 24f, consumedByAncestorOrChild = false, canceled = true))
         }
 }

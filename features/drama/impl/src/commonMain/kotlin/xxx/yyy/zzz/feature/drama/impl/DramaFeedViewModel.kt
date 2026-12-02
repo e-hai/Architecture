@@ -7,6 +7,8 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,17 +30,22 @@ private const val COMPLETED_RESET_MARGIN_MS = 500L
  * 短剧竖滑 Feed 状态管理器。
  * 统一调度切集、双向 2MB 预加载、本地缓存命中检测、断点续播读写、倍速与自动连播持久化及点赞/暂停状态。
  */
+@Suppress("TooManyFunctions")
 class DramaFeedViewModel(
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     initialIndex: Int = 0,
     private val keyValueStorage: KeyValueStorage? = null,
     private val storageScope: CoroutineScope? = null,
+    private val controlsAutoHideDelayMs: Long = DEFAULT_CONTROLS_AUTO_HIDE_DELAY_MS,
 ) : ViewModel() {
     private val safeStartIndex: Int =
         if (episodes.isEmpty()) 0 else initialIndex.coerceIn(0, episodes.lastIndex)
     private val lastSavedPositionsMs = mutableMapOf<String, Long>()
     private val lastLoggedPositionsMs = mutableMapOf<String, Long>()
     private val mutableUiState = MutableStateFlow(buildInitialState(episodes, safeStartIndex))
+    private var controlsHideJob: Job? = null
+    private var isHostPlaybackAllowed: Boolean = true
+    private var isBlockingModalOpen: Boolean = false
 
     val uiState: StateFlow<DramaFeedUiState> = mutableUiState.asStateFlow()
 
@@ -83,6 +90,9 @@ class DramaFeedViewModel(
         val restoredPosMs = resolveResumePositionMs(target, currentState)
         val cachedSnapshot = computeCachedEpisodeIds(episodes)
 
+        // 切集统一口径：上下滑 / 选集跳转 / 自动连播切至新集时，重置 controlsVisible = true 展示新剧集信息，
+        // 取消上一集遗留倒计时，并在新集处于（或随后进入）活跃播放态时重新开始 3 秒自动隐藏倒计时。
+        cancelControlsAutoHideTimer()
         mutableUiState.update { state ->
             state.copy(
                 activeIndex = index,
@@ -91,8 +101,10 @@ class DramaFeedViewModel(
                 cachedIds = cachedSnapshot,
                 initialPositionsMs =
                     (state.initialPositionsMs + (target.id to restoredPosMs)).toImmutableMap(),
+                controlsVisible = true,
             )
         }
+        scheduleControlsAutoHideTimer()
         CoreLog.i(
             LogTags.VIDEO,
             "DramaFeed settled index=$index (${target.id}), restoredPos=${restoredPosMs}ms, nextUrl=$nextUrl",
@@ -103,6 +115,8 @@ class DramaFeedViewModel(
      * 宿主离屏（切换 Tab 或被全屏浮层遮挡）时立即暂停播放并落盘当前最新断点。
      */
     fun onHostPaused(activeHandle: DramaFeedPlayerHandle?) {
+        isHostPlaybackAllowed = false
+        cancelControlsAutoHideTimer()
         val currentState = mutableUiState.value
         val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
         activeHandle?.pause()
@@ -125,6 +139,7 @@ class DramaFeedViewModel(
      * 宿主回到前台（切回推荐 Tab 或关闭遮挡浮层）时刷新缓存标记并同步续播断点。
      */
     fun onHostResumed() {
+        isHostPlaybackAllowed = true
         val currentState = mutableUiState.value
         val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
         val restoredPosMs = resolveBestSavedProgressMs(activeEpisode.id, currentState)
@@ -138,8 +153,10 @@ class DramaFeedViewModel(
                     } else {
                         state.initialPositionsMs
                     },
+                controlsVisible = true,
             )
         }
+        scheduleControlsAutoHideTimer()
         CoreLog.i(
             LogTags.VIDEO,
             "DramaFeed host resumed ep=${activeEpisode.id}, restoredPos=${restoredPosMs}ms",
@@ -147,7 +164,7 @@ class DramaFeedViewModel(
     }
 
     /**
-     * 接收播放器进度回调并按节流阈值持久化断点至 [CoreVideo]。
+     * 接收播放器进度回调并按节流阈值持久化断点至 [CoreVideo]，同时在活跃播放态确保 3 秒自动隐藏计时已启动。
      */
     fun onProgressUpdate(
         episodeId: String,
@@ -163,6 +180,13 @@ class DramaFeedViewModel(
                         state.pausedIds
                     },
             )
+        }
+        val activeEpisodeId =
+            mutableUiState.value.episodes
+                .getOrNull(mutableUiState.value.activeIndex)
+                ?.id
+        if (episodeId == activeEpisodeId) {
+            ensureControlsAutoHideTimerRunning()
         }
         val lastSaved = lastSavedPositionsMs[episodeId] ?: 0L
         if (progress.positionMs > 0L && abs(progress.positionMs - lastSaved) >= PROGRESS_SAVE_THRESHOLD_MS) {
@@ -193,8 +217,9 @@ class DramaFeedViewModel(
         activeHandle: DramaFeedPlayerHandle?,
     ) {
         val normalized = sanitizePlaybackSpeed(speed)
-        mutableUiState.update { state -> state.copy(playbackSpeed = normalized) }
+        mutableUiState.update { state -> state.copy(playbackSpeed = normalized, controlsVisible = true) }
         activeHandle?.setPlaybackSpeed(normalized)
+        scheduleControlsAutoHideTimer()
         keyValueStorage?.let { storage ->
             (storageScope ?: viewModelScope).launch {
                 storage.putString(DramaSettingsKeys.PLAYBACK_SPEED, normalized.toString())
@@ -211,7 +236,8 @@ class DramaFeedViewModel(
      */
     fun onToggleAutoPlayNext() {
         val nextEnabled = !mutableUiState.value.autoPlayNext
-        mutableUiState.update { state -> state.copy(autoPlayNext = nextEnabled) }
+        mutableUiState.update { state -> state.copy(autoPlayNext = nextEnabled, controlsVisible = true) }
+        scheduleControlsAutoHideTimer()
         keyValueStorage?.let { storage ->
             (storageScope ?: viewModelScope).launch {
                 storage.putBoolean(DramaSettingsKeys.AUTO_PLAY_NEXT, nextEnabled)
@@ -248,10 +274,12 @@ class DramaFeedViewModel(
             )
             switchToIndex(nextIndex)
         } else {
+            cancelControlsAutoHideTimer()
             mutableUiState.update { state ->
                 state.copy(
                     completedEpisodeIds = (state.completedEpisodeIds + episodeId).toImmutableSet(),
                     pausedIds = (state.pausedIds + episodeId).toImmutableSet(),
+                    controlsVisible = true,
                 )
             }
             val reason = if (!hasNextEpisode) "final episode" else "autoPlayNext=false"
@@ -263,7 +291,53 @@ class DramaFeedViewModel(
     }
 
     /**
-     * 点按画面切换当前剧集的播放与暂停状态（已播完态点击则重播本集）。
+     * 单击空白视频画面切换控制层显隐（不改变播放/暂停状态）；呼出后若处于播放态则重新计时 3 秒自动隐藏。
+     */
+    fun onToggleControlsVisibility() {
+        val currentState = mutableUiState.value
+        val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
+        val nextVisible =
+            resolveControlsVisibleOnTap(
+                currentVisible = currentState.controlsVisible,
+                isManuallyPaused = activeEpisode.id in currentState.pausedIds,
+                isCompleted = activeEpisode.id in currentState.completedEpisodeIds,
+            )
+        mutableUiState.update { state -> state.copy(controlsVisible = nextVisible) }
+        if (nextVisible) {
+            scheduleControlsAutoHideTimer()
+        } else {
+            cancelControlsAutoHideTimer()
+        }
+        CoreLog.i(
+            LogTags.VIDEO,
+            "DramaFeed controlsVisible=$nextVisible (tap ep=${activeEpisode.id})",
+        )
+    }
+
+    /**
+     * 控件层内部发生交互（展开倍速/选集面板、操作控件等）时保持控件可见并刷新 3 秒自动隐藏计时。
+     */
+    fun onControlsInteraction() {
+        mutableUiState.update { state -> state.copy(controlsVisible = true) }
+        scheduleControlsAutoHideTimer()
+    }
+
+    /**
+     * 选集/倍速浮层打开期间暂停自动隐藏倒计时，关闭后如仍处于播放态则恢复 3 秒倒计时。
+     */
+    fun onModalOverlayVisibilityChanged(isOpen: Boolean) {
+        isBlockingModalOpen = isOpen
+        if (isOpen) {
+            cancelControlsAutoHideTimer()
+            mutableUiState.update { state -> state.copy(controlsVisible = true) }
+        } else {
+            scheduleControlsAutoHideTimer()
+        }
+    }
+
+    /**
+     * 通过控件层播放/暂停按钮切换当前剧集的播放与暂停状态（已播完态点击则重播本集）。
+     * 暂停时强制保持控件常驻且不自动隐藏；恢复播放后重启 3 秒自动隐藏倒计时。
      */
     fun onTogglePlayPause(
         episodeId: String,
@@ -282,19 +356,25 @@ class DramaFeedViewModel(
                 state.copy(
                     pausedIds = (state.pausedIds - episodeId).toImmutableSet(),
                     completedEpisodeIds = (state.completedEpisodeIds - episodeId).toImmutableSet(),
+                    controlsVisible = true,
                 )
             }
+            scheduleControlsAutoHideTimer()
         } else {
             handle.pause()
             persistProgressSnapshot(episodeId, currentState.progressMap[episodeId])
+            cancelControlsAutoHideTimer()
             mutableUiState.update { state ->
-                state.copy(pausedIds = (state.pausedIds + episodeId).toImmutableSet())
+                state.copy(
+                    pausedIds = (state.pausedIds + episodeId).toImmutableSet(),
+                    controlsVisible = true,
+                )
             }
         }
     }
 
     /**
-     * 响应底部微型进度条拖拽 Seek，同步更新播放器位置与断点记录。
+     * 响应底部微型进度条拖拽 Seek，同步更新播放器位置与断点记录并重置 3 秒自动隐藏计时。
      */
     fun onSeekTo(
         episodeId: String,
@@ -316,12 +396,14 @@ class DramaFeedViewModel(
                 completedEpisodeIds = (state.completedEpisodeIds - episodeId).toImmutableSet(),
                 progressMap = (state.progressMap + (episodeId to updatedProgress)).toImmutableMap(),
                 initialPositionsMs = (state.initialPositionsMs + (episodeId to safeTargetMs)).toImmutableMap(),
+                controlsVisible = true,
             )
         }
+        scheduleControlsAutoHideTimer()
     }
 
     /**
-     * 切换右侧点赞红心状态。
+     * 切换右侧点赞红心状态并重置控件自动隐藏计时。
      */
     fun onToggleLike(episodeId: String) {
         mutableUiState.update { state ->
@@ -331,11 +413,13 @@ class DramaFeedViewModel(
                 } else {
                     state.likedIds + episodeId
                 }
-            state.copy(likedIds = nextLiked.toImmutableSet())
+            state.copy(likedIds = nextLiked.toImmutableSet(), controlsVisible = true)
         }
+        scheduleControlsAutoHideTimer()
     }
 
     override fun onCleared() {
+        cancelControlsAutoHideTimer()
         flushActiveProgress()
         super.onCleared()
     }
@@ -346,6 +430,48 @@ class DramaFeedViewModel(
         if (activeEpisode != null) {
             persistProgressSnapshot(activeEpisode.id, currentState.progressMap[activeEpisode.id])
         }
+    }
+
+    private fun cancelControlsAutoHideTimer() {
+        controlsHideJob?.cancel()
+        controlsHideJob = null
+    }
+
+    private fun ensureControlsAutoHideTimerRunning() {
+        if (!canAutoHideForState(mutableUiState.value)) {
+            cancelControlsAutoHideTimer()
+        } else if (controlsHideJob?.isActive != true) {
+            scheduleControlsAutoHideTimer()
+        }
+    }
+
+    private fun scheduleControlsAutoHideTimer() {
+        cancelControlsAutoHideTimer()
+        if (!canAutoHideForState(mutableUiState.value)) return
+        controlsHideJob =
+            (storageScope ?: viewModelScope).launch {
+                delay(controlsAutoHideDelayMs)
+                mutableUiState.update { latest ->
+                    if (canAutoHideForState(latest)) {
+                        latest.copy(controlsVisible = false)
+                    } else {
+                        latest
+                    }
+                }
+                controlsHideJob = null
+            }
+    }
+
+    private fun canAutoHideForState(state: DramaFeedUiState): Boolean {
+        val activeEpisode = state.episodes.getOrNull(state.activeIndex) ?: return false
+        return shouldAutoHideControls(
+            controlsVisible = state.controlsVisible,
+            isPlaying = state.progressMap[activeEpisode.id]?.isPlaying == true,
+            isManuallyPaused = activeEpisode.id in state.pausedIds,
+            isCompleted = activeEpisode.id in state.completedEpisodeIds,
+            isPlaybackAllowed = isHostPlaybackAllowed,
+            hasBlockingModal = isBlockingModalOpen,
+        )
     }
 
     private fun persistProgressSnapshot(

@@ -2,9 +2,12 @@
 
 package xxx.yyy.zzz.feature.drama.impl
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -62,7 +66,6 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val PAGE_OFFSCREEN_PRELOAD_COUNT = 1
 private const val TOP_CHIP_ALPHA = 0.48f
-private const val PAUSE_CIRCLE_ALPHA = 0.56f
 private const val BOTTOM_SCRIM_ALPHA = 0.72f
 private const val SUBTITLE_TEXT_ALPHA = 0.85f
 private const val PICKER_BUTTON_BG_ALPHA = 0.16f
@@ -102,21 +105,22 @@ fun DramaFeedScreen(
     val activeHandle = activeEpisodeId?.let { rememberDramaFeedPlayerHandle("${instanceKeyPrefix}_$it") }
     val eventSink =
         rememberDramaFeedEventSink(
-            onBack,
-            viewModel::onTogglePlayPause,
-            viewModel::onToggleLike,
-            viewModel::onProgressUpdate,
-            viewModel::onSeekTo,
-            viewModel::onEpisodeCompleted,
-            viewModel::onToggleAutoPlayNext,
+            onBack = onBack,
+            viewModel = viewModel,
             onOpenEpisodePicker = {
                 viewModel.flushActiveProgress()
+                viewModel.onControlsInteraction()
                 isSpeedPanelOpen = false
                 isEpisodePickerOpen = true
             },
-            onOpenSpeedPanel = { isSpeedPanelOpen = !isSpeedPanelOpen },
+            onOpenSpeedPanel = {
+                viewModel.onControlsInteraction()
+                isSpeedPanelOpen = !isSpeedPanelOpen
+            },
         )
-
+    LaunchedEffect(isEpisodePickerOpen, isSpeedPanelOpen) {
+        viewModel.onModalOverlayVisibilityChanged(isEpisodePickerOpen || isSpeedPanelOpen)
+    }
     DramaFeedLifecycleEffects(
         pagerState,
         uiState.episodes.size,
@@ -128,7 +132,6 @@ fun DramaFeedScreen(
         viewModel::onHostResumed,
         viewModel::onHostPaused,
     )
-
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(
             state = pagerState,
@@ -169,6 +172,7 @@ private fun DramaFeedPagerItem(
         remember(episode.id, handle, eventSink) {
             DramaPageActions(
                 onBack = eventSink.onBack,
+                onToggleControls = eventSink.onToggleControls,
                 onTogglePlayPause = { eventSink.onTogglePlayPause(episode.id, handle) },
                 onToggleLike = { eventSink.onToggleLike(episode.id) },
                 onProgress = { snapshot -> eventSink.onProgress(episode.id, snapshot) },
@@ -190,6 +194,7 @@ private fun DramaFeedPagerItem(
         isLiked = episode.id in uiState.likedIds,
         isCached = episode.id in uiState.cachedIds,
         showBackButton = showBackButton,
+        controlsVisible = uiState.controlsVisible,
         playbackSpeed = uiState.playbackSpeed,
         autoPlayNext = uiState.autoPlayNext,
         progress = uiState.progressMap[episode.id] ?: DramaPlaybackProgress(),
@@ -256,6 +261,7 @@ private fun DramaFeedLifecycleEffects(
 
 private data class DramaPageActions(
     val onBack: () -> Unit,
+    val onToggleControls: () -> Unit,
     val onTogglePlayPause: () -> Unit,
     val onToggleLike: () -> Unit,
     val onProgress: (DramaPlaybackProgress) -> Unit,
@@ -277,6 +283,7 @@ private fun DramaFeedPage(
     isLiked: Boolean,
     isCached: Boolean,
     showBackButton: Boolean,
+    controlsVisible: Boolean,
     playbackSpeed: Float,
     autoPlayNext: Boolean,
     progress: DramaPlaybackProgress,
@@ -306,88 +313,84 @@ private fun DramaFeedPage(
 
         DramaTapGestureLayer(
             episode = episode,
-            isPaused = isPaused,
             isCompleted = isCompleted,
             isLastEpisode = isLastEpisode,
-            onTogglePlayPause = actions.onTogglePlayPause,
+            onToggleControls = actions.onToggleControls,
+            onReplay = actions.onTogglePlayPause,
         )
 
-        DramaTopOverlay(
-            episode = episode,
-            isCached = isCached,
-            showBackButton = showBackButton,
-            playbackSpeed = playbackSpeed,
-            onOpenSpeedPanel = actions.onOpenSpeedPanel,
-            onBack = actions.onBack,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-
-        DramaRightActionRail(
-            episode = episode,
-            isLiked = isLiked,
-            applyBottomInsets = showBackButton,
-            onToggleLike = actions.onToggleLike,
-            modifier = Modifier.align(Alignment.BottomEnd),
-        )
-
-        DramaBottomInfoOverlay(
+        DramaFeedControlsOverlay(
             episode = episode,
             instanceKey = instanceKey,
-            applyBottomInsets = showBackButton,
-            progress = progress,
+            isPaused = isPaused,
+            isCompleted = isCompleted,
+            isLiked = isLiked,
+            isCached = isCached,
+            showBackButton = showBackButton,
+            controlsVisible = controlsVisible,
+            playbackSpeed = playbackSpeed,
             autoPlayNext = autoPlayNext,
-            onSeekTo = actions.onSeekTo,
-            onToggleAutoPlayNext = actions.onToggleAutoPlayNext,
-            onOpenEpisodePicker = actions.onOpenEpisodePicker,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            progress = progress,
+            actions = actions,
         )
     }
 }
 
 @Composable
-private fun DramaTapGestureLayer(
+private fun DramaFeedControlsOverlay(
     episode: DramaEpisode,
+    instanceKey: String,
     isPaused: Boolean,
     isCompleted: Boolean,
-    isLastEpisode: Boolean,
-    onTogglePlayPause: () -> Unit,
+    isLiked: Boolean,
+    isCached: Boolean,
+    showBackButton: Boolean,
+    controlsVisible: Boolean,
+    playbackSpeed: Float,
+    autoPlayNext: Boolean,
+    progress: DramaPlaybackProgress,
+    actions: DramaPageActions,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .testTag("drama_tap_layer_${episode.id}")
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onTogglePlayPause,
-                ),
-        contentAlignment = Alignment.Center,
+    AnimatedVisibility(
+        visible = controlsVisible,
+        enter = fadeIn(animationSpec = tween(durationMillis = CONTROLS_FADE_DURATION_MS)),
+        exit = fadeOut(animationSpec = tween(durationMillis = CONTROLS_FADE_DURATION_MS)),
     ) {
-        if (isCompleted) {
-            DramaCompletionOverlay(
-                dramaTitle = episode.dramaTitle,
-                totalEpisodes = episode.totalEpisodes,
-                isLastEpisode = isLastEpisode,
-                onReplay = onTogglePlayPause,
+        Box(modifier = Modifier.fillMaxSize().testTag("drama_controls_layer_${episode.id}")) {
+            DramaTopOverlay(
+                episode = episode,
+                isCached = isCached,
+                showBackButton = showBackButton,
+                playbackSpeed = playbackSpeed,
+                onOpenSpeedPanel = actions.onOpenSpeedPanel,
+                onBack = actions.onBack,
+                modifier = Modifier.align(Alignment.TopCenter),
             )
-        } else if (isPaused) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(72.dp)
-                        .background(Color.Black.copy(alpha = PAUSE_CIRCLE_ALPHA), CircleShape)
-                        .testTag("drama_pause_indicator"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "▶",
-                    color = Color.White,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
+            if (!isCompleted) {
+                DramaCenterPlayPauseButton(
+                    isPaused = isPaused,
+                    onTogglePlayPause = actions.onTogglePlayPause,
+                    modifier = Modifier.align(Alignment.Center),
                 )
             }
+            DramaRightActionRail(
+                episode = episode,
+                isLiked = isLiked,
+                applyBottomInsets = showBackButton,
+                onToggleLike = actions.onToggleLike,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+            DramaBottomInfoOverlay(
+                episode = episode,
+                instanceKey = instanceKey,
+                applyBottomInsets = showBackButton,
+                progress = progress,
+                autoPlayNext = autoPlayNext,
+                onSeekTo = actions.onSeekTo,
+                onToggleAutoPlayNext = actions.onToggleAutoPlayNext,
+                onOpenEpisodePicker = actions.onOpenEpisodePicker,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }

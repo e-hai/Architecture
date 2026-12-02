@@ -1,14 +1,20 @@
 package xxx.yyy.zzz.feature.drama.impl
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -17,13 +23,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
 import xxx.yyy.zzz.core.video.DramaPlaybackProgress
+import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val TOGGLE_ON_COLOR = 0xFFFF3868
 private const val TOGGLE_ON_ALPHA = 0.78f
@@ -38,12 +49,20 @@ private const val TOGGLE_CORNER_DP = 14
 private const val TOGGLE_FONT_SP = 12
 private const val TITLE_FONT_SP = 20
 private const val SUBTITLE_FONT_SP = 13
+private const val PLAY_PAUSE_BG_ALPHA = 0.56f
+private const val PLAY_PAUSE_BUTTON_SIZE_DP = 72
+private const val PLAY_PAUSE_ICON_SP = 26
+private const val PAUSE_BAR_GAP_DP = 6
+private const val PAUSE_BAR_WIDTH_DP = 5
+private const val PAUSE_BAR_HEIGHT_DP = 22
+private const val PAUSE_BAR_CORNER_DP = 2
 
 /**
  * 打包传给单个 Pager 页面的业务交互回调，避免在多层 Composable 间重复透传零散参数。
  */
 internal data class DramaFeedEventSink(
     val onBack: () -> Unit,
+    val onToggleControls: () -> Unit,
     val onTogglePlayPause: (String, DramaFeedPlayerHandle) -> Unit,
     val onToggleLike: (String) -> Unit,
     val onProgress: (String, DramaPlaybackProgress) -> Unit,
@@ -54,38 +73,23 @@ internal data class DramaFeedEventSink(
     val onOpenSpeedPanel: () -> Unit,
 )
 
-@Suppress("LongParameterList")
 @Composable
 internal fun rememberDramaFeedEventSink(
     onBack: () -> Unit,
-    onTogglePlayPause: (String, DramaFeedPlayerHandle) -> Unit,
-    onToggleLike: (String) -> Unit,
-    onProgress: (String, DramaPlaybackProgress) -> Unit,
-    onSeekTo: (String, Long, DramaFeedPlayerHandle) -> Unit,
-    onComplete: (String) -> Unit,
-    onToggleAutoPlayNext: () -> Unit,
+    viewModel: DramaFeedViewModel,
     onOpenEpisodePicker: () -> Unit,
     onOpenSpeedPanel: () -> Unit,
 ): DramaFeedEventSink =
-    remember(
-        onBack,
-        onTogglePlayPause,
-        onToggleLike,
-        onProgress,
-        onSeekTo,
-        onComplete,
-        onToggleAutoPlayNext,
-        onOpenEpisodePicker,
-        onOpenSpeedPanel,
-    ) {
+    remember(onBack, viewModel, onOpenEpisodePicker, onOpenSpeedPanel) {
         DramaFeedEventSink(
             onBack = onBack,
-            onTogglePlayPause = onTogglePlayPause,
-            onToggleLike = onToggleLike,
-            onProgress = onProgress,
-            onSeekTo = onSeekTo,
-            onComplete = onComplete,
-            onToggleAutoPlayNext = onToggleAutoPlayNext,
+            onToggleControls = viewModel::onToggleControlsVisibility,
+            onTogglePlayPause = viewModel::onTogglePlayPause,
+            onToggleLike = viewModel::onToggleLike,
+            onProgress = viewModel::onProgressUpdate,
+            onSeekTo = viewModel::onSeekTo,
+            onComplete = viewModel::onEpisodeCompleted,
+            onToggleAutoPlayNext = viewModel::onToggleAutoPlayNext,
             onOpenEpisodePicker = onOpenEpisodePicker,
             onOpenSpeedPanel = onOpenSpeedPanel,
         )
@@ -188,6 +192,91 @@ internal fun DramaCompletionOverlay(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 全屏点击手势识别层：仅在纯点击抬起时切换播放控件显隐，不触发播放/暂停，且不消费滑动事件以保留竖滑切集流畅度。
+ */
+@Composable
+internal fun DramaTapGestureLayer(
+    episode: DramaEpisode,
+    isCompleted: Boolean,
+    isLastEpisode: Boolean,
+    onToggleControls: () -> Unit,
+    onReplay: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .testTag("drama_tap_layer_${episode.id}")
+                .semantics {
+                    onClick(label = "切换播放控件显示") {
+                        onToggleControls()
+                        true
+                    }
+                }.pointerInput(episode.id) {
+                    detectDramaSurfaceTap(onTap = onToggleControls)
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isCompleted) {
+            DramaCompletionOverlay(
+                dramaTitle = episode.dramaTitle,
+                totalEpisodes = episode.totalEpisodes,
+                isLastEpisode = isLastEpisode,
+                onReplay = onReplay,
+            )
+        }
+    }
+}
+
+/**
+ * 控件层居中播放/暂停按钮：播放态显示双竖杠暂停标识，暂停态显示三角播放标识。
+ */
+@Composable
+internal fun DramaCenterPlayPauseButton(
+    isPaused: Boolean,
+    onTogglePlayPause: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .size(PLAY_PAUSE_BUTTON_SIZE_DP.dp)
+                .background(Color.Black.copy(alpha = PLAY_PAUSE_BG_ALPHA), CircleShape)
+                .testTag("drama_play_pause_button")
+                .semantics {
+                    contentDescription = if (isPaused) "播放" else "暂停"
+                }.clickable(onClick = onTogglePlayPause),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isPaused) {
+            Text(
+                text = "▶\uFE0E",
+                color = Color.White,
+                fontSize = PLAY_PAUSE_ICON_SP.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(PAUSE_BAR_GAP_DP.dp)) {
+                Box(
+                    modifier =
+                        Modifier
+                            .width(PAUSE_BAR_WIDTH_DP.dp)
+                            .height(PAUSE_BAR_HEIGHT_DP.dp)
+                            .background(Color.White, RoundedCornerShape(PAUSE_BAR_CORNER_DP.dp)),
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .width(PAUSE_BAR_WIDTH_DP.dp)
+                            .height(PAUSE_BAR_HEIGHT_DP.dp)
+                            .background(Color.White, RoundedCornerShape(PAUSE_BAR_CORNER_DP.dp)),
+                )
             }
         }
     }
