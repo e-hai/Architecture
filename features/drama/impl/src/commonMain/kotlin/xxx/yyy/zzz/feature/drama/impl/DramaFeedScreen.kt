@@ -34,7 +34,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import xxx.yyy.zzz.core.video.DramaFeedMicroProgressBar
@@ -62,6 +67,7 @@ private const val TOP_CHIP_ALPHA = 0.48f
 private const val PAUSE_CIRCLE_ALPHA = 0.56f
 private const val BOTTOM_SCRIM_ALPHA = 0.72f
 private const val SUBTITLE_TEXT_ALPHA = 0.85f
+private const val PICKER_BUTTON_BG_ALPHA = 0.16f
 private const val LIKE_ACTIVE_COLOR = 0xFFFF3868
 private const val CACHED_CHIP_COLOR = 0xFF2E7D32
 private const val THOUSAND_THRESHOLD = 1000
@@ -92,6 +98,8 @@ fun DramaFeedScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = uiState.activeIndex) { uiState.episodes.size }
+    var isEpisodePickerOpen by rememberSaveable { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
 
     DramaFeedLifecycleEffects(
         pagerState = pagerState,
@@ -113,37 +121,85 @@ fun DramaFeedScreen(
             beyondViewportPageCount = PAGE_OFFSCREEN_PRELOAD_COUNT,
             modifier = Modifier.fillMaxSize().testTag("drama_feed_pager"),
         ) { pageIndex ->
-            val episode = uiState.episodes[pageIndex]
-            val instanceKey = "${instanceKeyPrefix}_${episode.id}"
-            val handle = rememberDramaFeedPlayerHandle(instanceKey)
-            val pageActions =
-                remember(episode.id, handle, onBack) {
-                    DramaPageActions(
-                        onBack = onBack,
-                        onTogglePlayPause = { viewModel.onTogglePlayPause(episode.id, handle) },
-                        onToggleLike = { viewModel.onToggleLike(episode.id) },
-                        onProgress = { snapshot -> viewModel.onProgressUpdate(episode.id, snapshot) },
-                        onSeekTo = { targetMs -> viewModel.onSeekTo(episode.id, targetMs, handle) },
-                    )
-                }
-
-            DramaFeedPage(
-                episode = episode,
-                instanceKey = instanceKey,
-                isActive = pageIndex == uiState.activeIndex && isPlaybackAllowed,
-                isPaused = episode.id in uiState.pausedIds,
-                isLiked = episode.id in uiState.likedIds,
-                isCached = episode.id in uiState.cachedIds,
+            DramaFeedPagerItem(
+                pageIndex = pageIndex,
+                uiState = uiState,
+                instanceKeyPrefix = instanceKeyPrefix,
+                isPlaybackAllowed = isPlaybackAllowed,
                 showBackButton = showBackButton,
-                progress = uiState.progressMap[episode.id] ?: DramaPlaybackProgress(),
-                initialPositionMs = uiState.initialPositionsMs[episode.id] ?: 0L,
-                handle = handle,
-                prevVideoUrl = uiState.episodes.getOrNull(pageIndex - 1)?.videoUrl,
-                nextVideoUrl = uiState.episodes.getOrNull(pageIndex + 1)?.videoUrl,
-                actions = pageActions,
+                onBack = onBack,
+                onTogglePlayPause = viewModel::onTogglePlayPause,
+                onToggleLike = viewModel::onToggleLike,
+                onProgress = viewModel::onProgressUpdate,
+                onSeekTo = viewModel::onSeekTo,
+                onOpenEpisodePicker = {
+                    viewModel.flushActiveProgress()
+                    isEpisodePickerOpen = true
+                },
+            )
+        }
+
+        if (isEpisodePickerOpen && uiState.episodes.isNotEmpty()) {
+            EpisodePickerSheet(
+                episodes = uiState.episodes,
+                activeIndex = uiState.activeIndex,
+                onSelectEpisode = { targetIndex ->
+                    isEpisodePickerOpen = false
+                    if (targetIndex in uiState.episodes.indices && targetIndex != uiState.activeIndex) {
+                        viewModel.switchToIndex(targetIndex)
+                        coroutineScope.launch { pagerState.scrollToPage(targetIndex) }
+                    }
+                },
+                onDismiss = { isEpisodePickerOpen = false },
             )
         }
     }
+}
+
+@Composable
+private fun DramaFeedPagerItem(
+    pageIndex: Int,
+    uiState: DramaFeedUiState,
+    instanceKeyPrefix: String,
+    isPlaybackAllowed: Boolean,
+    showBackButton: Boolean,
+    onBack: () -> Unit,
+    onTogglePlayPause: (String, DramaFeedPlayerHandle) -> Unit,
+    onToggleLike: (String) -> Unit,
+    onProgress: (String, DramaPlaybackProgress) -> Unit,
+    onSeekTo: (String, Long, DramaFeedPlayerHandle) -> Unit,
+    onOpenEpisodePicker: () -> Unit,
+) {
+    val episode = uiState.episodes[pageIndex]
+    val instanceKey = "${instanceKeyPrefix}_${episode.id}"
+    val handle = rememberDramaFeedPlayerHandle(instanceKey)
+    val pageActions =
+        remember(episode.id, handle, onBack, onOpenEpisodePicker) {
+            DramaPageActions(
+                onBack = onBack,
+                onTogglePlayPause = { onTogglePlayPause(episode.id, handle) },
+                onToggleLike = { onToggleLike(episode.id) },
+                onProgress = { snapshot -> onProgress(episode.id, snapshot) },
+                onSeekTo = { targetMs -> onSeekTo(episode.id, targetMs, handle) },
+                onOpenEpisodePicker = onOpenEpisodePicker,
+            )
+        }
+
+    DramaFeedPage(
+        episode = episode,
+        instanceKey = instanceKey,
+        isActive = pageIndex == uiState.activeIndex && isPlaybackAllowed,
+        isPaused = episode.id in uiState.pausedIds,
+        isLiked = episode.id in uiState.likedIds,
+        isCached = episode.id in uiState.cachedIds,
+        showBackButton = showBackButton,
+        progress = uiState.progressMap[episode.id] ?: DramaPlaybackProgress(),
+        initialPositionMs = uiState.initialPositionsMs[episode.id] ?: 0L,
+        handle = handle,
+        prevVideoUrl = uiState.episodes.getOrNull(pageIndex - 1)?.videoUrl,
+        nextVideoUrl = uiState.episodes.getOrNull(pageIndex + 1)?.videoUrl,
+        actions = pageActions,
+    )
 }
 
 @Composable
@@ -199,6 +255,7 @@ private data class DramaPageActions(
     val onToggleLike: () -> Unit,
     val onProgress: (DramaPlaybackProgress) -> Unit,
     val onSeekTo: (Long) -> Unit,
+    val onOpenEpisodePicker: () -> Unit,
 )
 
 @Composable
@@ -261,6 +318,7 @@ private fun DramaFeedPage(
             applyBottomInsets = showBackButton,
             progress = progress,
             onSeekTo = actions.onSeekTo,
+            onOpenEpisodePicker = actions.onOpenEpisodePicker,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -455,6 +513,7 @@ private fun DramaBottomInfoOverlay(
     applyBottomInsets: Boolean,
     progress: DramaPlaybackProgress,
     onSeekTo: (Long) -> Unit,
+    onOpenEpisodePicker: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val bottomSafeInsets =
@@ -474,7 +533,7 @@ private fun DramaBottomInfoOverlay(
         modifier = insetsModifier.padding(top = 24.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 84.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 84.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
@@ -494,6 +553,12 @@ private fun DramaBottomInfoOverlay(
             )
         }
 
+        DramaEpisodePickerBar(
+            episodeNumber = episode.episodeNumber,
+            totalEpisodes = episode.totalEpisodes,
+            onOpenEpisodePicker = onOpenEpisodePicker,
+        )
+
         DramaFeedMicroProgressBar(
             positionMs = progress.positionMs,
             bufferedMs = progress.bufferedMs,
@@ -502,6 +567,35 @@ private fun DramaBottomInfoOverlay(
             modifier = Modifier.fillMaxWidth().height(36.dp).testTag("drama_micro_progress_${episode.id}"),
             instanceKey = instanceKey,
         )
+    }
+}
+
+@Composable
+private fun DramaEpisodePickerBar(
+    episodeNumber: Int,
+    totalEpisodes: Int,
+    onOpenEpisodePicker: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            color = Color.White.copy(alpha = PICKER_BUTTON_BG_ALPHA),
+            shape = RoundedCornerShape(14.dp),
+            modifier =
+                Modifier
+                    .testTag("drama_episode_picker_button")
+                    .clickable(onClick = onOpenEpisodePicker),
+        ) {
+            Text(
+                text = "≡ 选集 · 第 $episodeNumber/$totalEpisodes 集 ▾",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+        }
     }
 }
 

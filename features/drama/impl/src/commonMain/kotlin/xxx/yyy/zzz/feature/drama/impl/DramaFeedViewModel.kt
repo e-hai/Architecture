@@ -48,9 +48,15 @@ class DramaFeedViewModel(
     }
 
     /**
-     * 响应 `VerticalPager` 停稳切集：保存上一集断点、恢复当前集断点、并触发双向预加载。
+     * 响应 `VerticalPager` 停稳切集，委托 [switchToIndex] 与选集面板共用同一切换链路。
      */
-    fun onPageSettled(index: Int) {
+    fun onPageSettled(index: Int) = switchToIndex(index)
+
+    /**
+     * 统一切集入口（上下滑与选集面板点击共用）：
+     * 持久化上一集断点、触发目标集双向 2MB 预加载、恢复已存断点并更新焦点索引。
+     */
+    fun switchToIndex(index: Int) {
         val currentState = mutableUiState.value
         val episodes = currentState.episodes
         if (index !in episodes.indices) return

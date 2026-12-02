@@ -165,7 +165,7 @@ internal object AndroidDramaFeedViewBridge {
                 }
 
                 override fun onViewDetachedFromWindow(v: View) {
-                    destroyManager()
+                    destroyManager(reason = "detach")
                 }
             }
 
@@ -236,7 +236,7 @@ internal object AndroidDramaFeedViewBridge {
             isActivePage = false
             coverView.removeOnAttachStateChangeListener(attachListener)
             DramaFeedPlayerRegistry.detachController(instanceKey)
-            destroyManager()
+            destroyManager(reason = "release")
         }
 
         private fun activate(
@@ -286,14 +286,17 @@ internal object AndroidDramaFeedViewBridge {
             hasAppliedInitialSeek = false
             pendingSeekMs = 0L
             dispatchCurrentProgress(forcePlaying = false)
-            destroyManager()
+            destroyManager(reason = "deactivate")
         }
 
-        private fun destroyManager() {
+        private fun destroyManager(reason: String) {
             stopPolling()
             val manager = feedManager
             feedManager = null
-            manager?.destroy()
+            if (manager != null) {
+                manager.destroy()
+                CoreLog.i(LogTags.VIDEO, "AndroidFeed destroyed: key=$instanceKey, reason=$reason")
+            }
             coverView.playerView.player = null
             coverView.resetPlayerState()
         }

@@ -108,8 +108,7 @@ fun TheaterScreen(
         ) {
             itemsIndexed(episodes, key = { _, episode -> "${episode.id}_$refreshTick" }) { index, episode ->
                 val isCached = CoreVideo.isCached(episode.videoUrl)
-                val savedPosMs = CoreVideo.getProgress(episode.id).coerceAtLeast(0L)
-                val progressPercent = computeWatchPercent(savedPosMs, episode.durationMs)
+                val progressPercent = resolveEpisodeWatchPercent(episode)
                 TheaterEpisodeCard(
                     episode = episode,
                     palette = posterPalettes[index % posterPalettes.size],
@@ -250,4 +249,12 @@ internal fun computeWatchPercent(
 ): Int {
     if (positionMs <= 0L || durationMs <= 0L) return 0
     return ((positionMs * PERCENT_MAX) / durationMs).toInt().coerceIn(1, PERCENT_MAX)
+}
+
+/**
+ * 复用 [CoreVideo] 持久化断点计算指定剧集的观看进度百分比（0 表示未看过）。
+ */
+internal fun resolveEpisodeWatchPercent(episode: DramaEpisode): Int {
+    val savedPosMs = CoreVideo.getProgress(episode.id).coerceAtLeast(0L)
+    return computeWatchPercent(savedPosMs, episode.durationMs)
 }

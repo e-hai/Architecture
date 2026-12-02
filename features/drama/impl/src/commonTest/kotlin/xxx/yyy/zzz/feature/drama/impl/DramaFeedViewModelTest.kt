@@ -221,4 +221,33 @@ class DramaFeedViewModelTest {
         viewModel.onHostResumed()
         assertEquals(8_500L, viewModel.uiState.value.initialPositionsMs["ep_1"])
     }
+
+    @Test
+    fun testSwitchToIndexSharesSamePathAndUpdatesWatchedStatus() {
+        val episodesWithDuration =
+            persistentListOf(
+                sampleEpisodes[0].copy(durationMs = 10_000L),
+                sampleEpisodes[1].copy(durationMs = 10_000L),
+                sampleEpisodes[2].copy(durationMs = 10_000L),
+            )
+        fakeVideo.saveProgress("ep_3", 4_000L, 10_000L)
+        val viewModel = DramaFeedViewModel(episodesWithDuration)
+
+        viewModel.onProgressUpdate(
+            "ep_1",
+            DramaPlaybackProgress(positionMs = 5_000L, durationMs = 10_000L, isPlaying = true),
+        )
+        viewModel.switchToIndex(2)
+
+        assertEquals(2, viewModel.uiState.value.activeIndex)
+        assertEquals(4_000L, viewModel.uiState.value.initialPositionsMs["ep_3"])
+        assertEquals(5_000L, fakeVideo.getProgress("ep_1"))
+        assertEquals(50, resolveEpisodeWatchPercent(episodesWithDuration[0]))
+        assertEquals(0, resolveEpisodeWatchPercent(episodesWithDuration[1]))
+        assertEquals(40, resolveEpisodeWatchPercent(episodesWithDuration[2]))
+
+        // 越界索引安全忽略
+        viewModel.switchToIndex(99)
+        assertEquals(2, viewModel.uiState.value.activeIndex)
+    }
 }
