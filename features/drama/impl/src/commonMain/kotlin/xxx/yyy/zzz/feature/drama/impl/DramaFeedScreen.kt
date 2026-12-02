@@ -40,16 +40,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +68,9 @@ private const val PAGE_OFFSCREEN_PRELOAD_COUNT = 1
 private const val TOP_CHIP_ALPHA = 0.48f
 private const val PICKER_BUTTON_BG_ALPHA = 0.44f
 private const val BOTTOM_SCRIM_HEADROOM_DP = 56
+private const val BOTTOM_PICKER_PROGRESS_GAP_DP = 10
+private const val BOTTOM_PROGRESS_NAV_GAP_DP = 8
+private const val RIGHT_RAIL_BOTTOM_OFFSET_DP = 64
 private const val LIKE_ACTIVE_COLOR = 0xFFFF3868
 private const val THOUSAND_THRESHOLD = 1000
 private const val TENTH_MOD = 10
@@ -98,27 +100,20 @@ fun DramaFeedScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = uiState.activeIndex) { uiState.episodes.size }
-    var isEpisodePickerOpen by rememberSaveable { mutableStateOf(false) }
-    var isSpeedPanelOpen by rememberSaveable { mutableStateOf(false) }
-    val activeEpisodeId = uiState.episodes.getOrNull(uiState.activeIndex)?.id
+    val overlayState = rememberDramaOverlayState(viewModel)
+    val activeEpisode = uiState.episodes.getOrNull(uiState.activeIndex)
+    val activeEpisodeId = activeEpisode?.id
     val activeHandle = activeEpisodeId?.let { rememberDramaFeedPlayerHandle("${instanceKeyPrefix}_$it") }
     val eventSink =
         rememberDramaFeedEventSink(
             onBack = onBack,
             viewModel = viewModel,
-            onOpenEpisodePicker = {
-                viewModel.flushActiveProgress()
-                viewModel.onControlsInteraction()
-                isSpeedPanelOpen = false
-                isEpisodePickerOpen = true
-            },
-            onOpenSpeedPanel = {
-                viewModel.onControlsInteraction()
-                isSpeedPanelOpen = !isSpeedPanelOpen
-            },
+            onOpenEpisodePicker = overlayState::openEpisodePicker,
+            onOpenSpeedPanel = overlayState::toggleSpeedPanel,
+            onOpenActionSheet = overlayState::openActionSheet,
         )
-    LaunchedEffect(isEpisodePickerOpen, isSpeedPanelOpen) {
-        viewModel.onModalOverlayVisibilityChanged(isEpisodePickerOpen || isSpeedPanelOpen)
+    LaunchedEffect(overlayState.hasVisibleModal) {
+        viewModel.onModalOverlayVisibilityChanged(overlayState.hasVisibleModal)
     }
     DramaFeedLifecycleEffects(
         pagerState,
@@ -144,12 +139,17 @@ fun DramaFeedScreen(
             uiState,
             pagerState,
             activeHandle,
-            isEpisodePickerOpen,
-            isSpeedPanelOpen,
+            overlayState.isEpisodePickerOpen,
+            overlayState.isSpeedPanelOpen,
             onSwitchToIndex = viewModel::switchToIndex,
-            onDismissEpisodePicker = { isEpisodePickerOpen = false },
+            onDismissEpisodePicker = overlayState::dismissEpisodePicker,
             onSelectSpeed = viewModel::onSelectPlaybackSpeed,
-            onDismissSpeedPanel = { isSpeedPanelOpen = false },
+            onDismissSpeedPanel = overlayState::dismissSpeedPanel,
+        )
+        DramaActionSheetsOverlay(
+            episode = activeEpisode,
+            sheetType = overlayState.activeActionSheet,
+            onDismiss = overlayState::dismissActionSheet,
         )
     }
 }
@@ -180,6 +180,7 @@ private fun DramaFeedPagerItem(
                 onToggleAutoPlayNext = eventSink.onToggleAutoPlayNext,
                 onOpenEpisodePicker = eventSink.onOpenEpisodePicker,
                 onOpenSpeedPanel = eventSink.onOpenSpeedPanel,
+                onOpenActionSheet = eventSink.onOpenActionSheet,
             )
         }
 
@@ -269,6 +270,7 @@ private data class DramaPageActions(
     val onToggleAutoPlayNext: () -> Unit,
     val onOpenEpisodePicker: () -> Unit,
     val onOpenSpeedPanel: () -> Unit,
+    val onOpenActionSheet: (DramaActionSheetType) -> Unit,
 )
 
 @Composable
@@ -377,6 +379,8 @@ private fun DramaFeedControlsOverlay(
                 isLiked = isLiked,
                 applyBottomInsets = showBackButton,
                 onToggleLike = actions.onToggleLike,
+                onOpenComment = { actions.onOpenActionSheet(DramaActionSheetType.COMMENT) },
+                onOpenShare = { actions.onOpenActionSheet(DramaActionSheetType.SHARE) },
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
             DramaBottomInfoOverlay(
@@ -463,6 +467,8 @@ private fun DramaRightActionRail(
     isLiked: Boolean,
     applyBottomInsets: Boolean,
     onToggleLike: () -> Unit,
+    onOpenComment: () -> Unit,
+    onOpenShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val displayedLikes = episode.metrics.likeCount + if (isLiked) 1 else 0
@@ -472,10 +478,12 @@ private fun DramaRightActionRail(
         )
     val insetsModifier = if (applyBottomInsets) modifier.windowInsetsPadding(bottomSafeInsets) else modifier
     Column(
-        modifier = insetsModifier.padding(end = 12.dp, bottom = 56.dp),
+        modifier = insetsModifier.padding(end = 12.dp, bottom = RIGHT_RAIL_BOTTOM_OFFSET_DP.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        val commentLabel = formatActionCount(episode.metrics.commentCount)
+        val shareLabel = formatActionCount(episode.metrics.shareCount)
         DramaActionItem(
             icon = if (isLiked) "♥" else "♡",
             label = formatActionCount(displayedLikes),
@@ -484,13 +492,23 @@ private fun DramaRightActionRail(
         )
         DramaActionItem(
             icon = "💬",
-            label = formatActionCount(episode.metrics.commentCount),
+            label = commentLabel,
             iconTint = Color.White,
+            modifier =
+                Modifier
+                    .testTag("drama_comment_button_${episode.id}")
+                    .semantics { contentDescription = "评论 $commentLabel" }
+                    .clickable(onClick = onOpenComment),
         )
         DramaActionItem(
             icon = "↗",
-            label = formatActionCount(episode.metrics.shareCount),
+            label = shareLabel,
             iconTint = Color.White,
+            modifier =
+                Modifier
+                    .testTag("drama_share_button_${episode.id}")
+                    .semantics { contentDescription = "分享 $shareLabel" }
+                    .clickable(onClick = onOpenShare),
         )
         Surface(
             color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
@@ -577,6 +595,8 @@ private fun DramaBottomInfoOverlay(
                 onOpenEpisodePicker = onOpenEpisodePicker,
             )
 
+            Spacer(modifier = Modifier.height(BOTTOM_PICKER_PROGRESS_GAP_DP.dp))
+
             DramaFeedMicroProgressBar(
                 positionMs = progress.positionMs,
                 bufferedMs = progress.bufferedMs,
@@ -589,6 +609,8 @@ private fun DramaBottomInfoOverlay(
                         .testTag("drama_micro_progress_${episode.id}"),
                 instanceKey = instanceKey,
             )
+
+            Spacer(modifier = Modifier.height(BOTTOM_PROGRESS_NAV_GAP_DP.dp))
         }
     }
 }

@@ -122,6 +122,7 @@ internal data class DramaFeedEventSink(
     val onToggleAutoPlayNext: () -> Unit,
     val onOpenEpisodePicker: () -> Unit,
     val onOpenSpeedPanel: () -> Unit,
+    val onOpenActionSheet: (DramaActionSheetType) -> Unit,
 )
 
 @Composable
@@ -130,8 +131,9 @@ internal fun rememberDramaFeedEventSink(
     viewModel: DramaFeedViewModel,
     onOpenEpisodePicker: () -> Unit,
     onOpenSpeedPanel: () -> Unit,
+    onOpenActionSheet: (DramaActionSheetType) -> Unit,
 ): DramaFeedEventSink =
-    remember(onBack, viewModel, onOpenEpisodePicker, onOpenSpeedPanel) {
+    remember(onBack, viewModel, onOpenEpisodePicker, onOpenSpeedPanel, onOpenActionSheet) {
         DramaFeedEventSink(
             onBack = onBack,
             onToggleControls = viewModel::onToggleControlsVisibility,
@@ -143,6 +145,7 @@ internal fun rememberDramaFeedEventSink(
             onToggleAutoPlayNext = viewModel::onToggleAutoPlayNext,
             onOpenEpisodePicker = onOpenEpisodePicker,
             onOpenSpeedPanel = onOpenSpeedPanel,
+            onOpenActionSheet = onOpenActionSheet,
         )
     }
 

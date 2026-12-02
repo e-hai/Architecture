@@ -556,4 +556,32 @@ class DramaFeedViewModelTest {
             assertFalse(isPureTapRelease(maxDragDistancePx = 6f, touchSlopPx = 24f, consumedByAncestorOrChild = true))
             assertFalse(isPureTapRelease(maxDragDistancePx = 0f, touchSlopPx = 24f, consumedByAncestorOrChild = false, canceled = true))
         }
+
+    @Test
+    fun testOverlayStateCommentShareMutualExclusionAndModalState() =
+        runTest {
+            val viewModel = DramaFeedViewModel(episodes = sampleEpisodes, storageScope = backgroundScope)
+            val overlayState = DramaOverlayState(viewModel)
+            assertFalse(overlayState.hasVisibleModal)
+
+            overlayState.openActionSheet(DramaActionSheetType.COMMENT)
+            assertEquals(DramaActionSheetType.COMMENT, overlayState.activeActionSheet)
+            assertFalse(overlayState.isEpisodePickerOpen)
+            assertFalse(overlayState.isSpeedPanelOpen)
+            assertTrue(overlayState.hasVisibleModal)
+
+            overlayState.openEpisodePicker()
+            assertEquals(DramaActionSheetType.NONE, overlayState.activeActionSheet)
+            assertTrue(overlayState.isEpisodePickerOpen)
+            assertTrue(overlayState.hasVisibleModal)
+
+            overlayState.openActionSheet(DramaActionSheetType.SHARE)
+            assertEquals(DramaActionSheetType.SHARE, overlayState.activeActionSheet)
+            assertFalse(overlayState.isEpisodePickerOpen)
+            assertTrue(overlayState.hasVisibleModal)
+
+            overlayState.dismissActionSheet()
+            assertEquals(DramaActionSheetType.NONE, overlayState.activeActionSheet)
+            assertFalse(overlayState.hasVisibleModal)
+        }
 }
