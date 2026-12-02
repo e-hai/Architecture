@@ -7,4 +7,5 @@ package xxx.yyy.zzz.feature.drama.impl
 internal object DramaSettingsKeys {
     const val PREFIX: String = "settings."
     const val PLAYBACK_SPEED: String = "${PREFIX}playback.speed"
+    const val AUTO_PLAY_NEXT: String = "${PREFIX}playback.auto_play_next"
 }

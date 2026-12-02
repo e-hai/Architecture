@@ -109,6 +109,7 @@ object DramaFeedPlayerRegistry {
     private val controllers = mutableMapOf<String, DramaFeedPlayerController>()
     private val progressListeners = mutableMapOf<String, (DramaPlaybackProgress) -> Unit>()
     private val seekListeners = mutableMapOf<String, (Long) -> Unit>()
+    private val completionListeners = mutableMapOf<String, () -> Unit>()
 
     /** 绑定指定 [instanceKey] 的原生播放器控制器实例。 */
     fun attachController(
@@ -165,6 +166,23 @@ object DramaFeedPlayerRegistry {
         seekListeners[instanceKey]?.invoke(targetPositionMs)
     }
 
+    /** 注册或注销指定播放实例的单集播完回调（传入 null 表示注销）。 */
+    fun setCompletionListener(
+        instanceKey: String,
+        listener: (() -> Unit)?,
+    ) {
+        if (listener == null) {
+            completionListeners.remove(instanceKey)
+        } else {
+            completionListeners[instanceKey] = listener
+        }
+    }
+
+    /** 由双端宿主回调单集自然播放结束事件。 */
+    fun dispatchCompleted(instanceKey: String) {
+        completionListeners[instanceKey]?.invoke()
+    }
+
     /** 触发指定 [instanceKey] 开始/恢复播放。 */
     fun play(instanceKey: String) {
         controllers[instanceKey]?.play()
@@ -212,6 +230,7 @@ object DramaFeedPlayerRegistry {
         controllers.clear()
         progressListeners.clear()
         seekListeners.clear()
+        completionListeners.clear()
     }
 }
 
@@ -270,11 +289,19 @@ fun DramaFeedPlayer(
     isActive: Boolean = true,
     initialPositionMs: Long = 0L,
     playbackSpeed: Float = 1.0f,
+    onComplete: () -> Unit = {},
 ) {
     DisposableEffect(instanceKey, onProgress) {
         DramaFeedPlayerRegistry.registerProgressListener(instanceKey, onProgress)
         onDispose {
             DramaFeedPlayerRegistry.unregisterProgressListener(instanceKey)
+        }
+    }
+
+    DisposableEffect(instanceKey, onComplete) {
+        DramaFeedPlayerRegistry.setCompletionListener(instanceKey, onComplete)
+        onDispose {
+            DramaFeedPlayerRegistry.setCompletionListener(instanceKey, null)
         }
     }
 

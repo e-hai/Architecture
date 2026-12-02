@@ -109,4 +109,16 @@ class DramaFeedPlayerRegistryTest {
         assertEquals(listOf(expectedProgress), receivedProgress)
         assertEquals(listOf(18_000L), receivedSeeks)
     }
+
+    @Test
+    fun testCompletionListenerDispatchAndUnregister() {
+        var completionCount = 0
+        DramaFeedPlayerRegistry.setCompletionListener("ep_done") { completionCount += 1 }
+        DramaFeedPlayerRegistry.dispatchCompleted("ep_done")
+        assertEquals(1, completionCount)
+
+        DramaFeedPlayerRegistry.setCompletionListener("ep_done", null)
+        DramaFeedPlayerRegistry.dispatchCompleted("ep_done")
+        assertEquals(1, completionCount)
+    }
 }

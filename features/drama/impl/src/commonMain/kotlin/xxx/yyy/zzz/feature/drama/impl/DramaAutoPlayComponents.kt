@@ -1,0 +1,194 @@
+package xxx.yyy.zzz.feature.drama.impl
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
+import xxx.yyy.zzz.core.video.DramaPlaybackProgress
+
+private const val TOGGLE_ON_COLOR = 0xFFFF3868
+private const val TOGGLE_ON_ALPHA = 0.78f
+private const val TOGGLE_OFF_ALPHA = 0.24f
+private const val OVERLAY_CARD_BG_COLOR = 0xFF1A1A22
+private const val OVERLAY_CARD_BG_ALPHA = 0.88f
+private const val OVERLAY_BORDER_ALPHA = 0.18f
+private const val OVERLAY_SUBTITLE_ALPHA = 0.78f
+private const val OVERLAY_CARD_CORNER_DP = 16
+private const val OVERLAY_MAX_WIDTH_DP = 280
+private const val TOGGLE_CORNER_DP = 14
+private const val TOGGLE_FONT_SP = 12
+private const val TITLE_FONT_SP = 20
+private const val SUBTITLE_FONT_SP = 13
+
+/**
+ * 打包传给单个 Pager 页面的业务交互回调，避免在多层 Composable 间重复透传零散参数。
+ */
+internal data class DramaFeedEventSink(
+    val onBack: () -> Unit,
+    val onTogglePlayPause: (String, DramaFeedPlayerHandle) -> Unit,
+    val onToggleLike: (String) -> Unit,
+    val onProgress: (String, DramaPlaybackProgress) -> Unit,
+    val onSeekTo: (String, Long, DramaFeedPlayerHandle) -> Unit,
+    val onComplete: (String) -> Unit,
+    val onToggleAutoPlayNext: () -> Unit,
+    val onOpenEpisodePicker: () -> Unit,
+    val onOpenSpeedPanel: () -> Unit,
+)
+
+@Suppress("LongParameterList")
+@Composable
+internal fun rememberDramaFeedEventSink(
+    onBack: () -> Unit,
+    onTogglePlayPause: (String, DramaFeedPlayerHandle) -> Unit,
+    onToggleLike: (String) -> Unit,
+    onProgress: (String, DramaPlaybackProgress) -> Unit,
+    onSeekTo: (String, Long, DramaFeedPlayerHandle) -> Unit,
+    onComplete: (String) -> Unit,
+    onToggleAutoPlayNext: () -> Unit,
+    onOpenEpisodePicker: () -> Unit,
+    onOpenSpeedPanel: () -> Unit,
+): DramaFeedEventSink =
+    remember(
+        onBack,
+        onTogglePlayPause,
+        onToggleLike,
+        onProgress,
+        onSeekTo,
+        onComplete,
+        onToggleAutoPlayNext,
+        onOpenEpisodePicker,
+        onOpenSpeedPanel,
+    ) {
+        DramaFeedEventSink(
+            onBack = onBack,
+            onTogglePlayPause = onTogglePlayPause,
+            onToggleLike = onToggleLike,
+            onProgress = onProgress,
+            onSeekTo = onSeekTo,
+            onComplete = onComplete,
+            onToggleAutoPlayNext = onToggleAutoPlayNext,
+            onOpenEpisodePicker = onOpenEpisodePicker,
+            onOpenSpeedPanel = onOpenSpeedPanel,
+        )
+    }
+
+/**
+ * 底部控制条右侧的「自动连播」开关胶囊，切换时不销毁或重建播放会话。
+ */
+@Composable
+internal fun AutoPlayToggleChip(
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor =
+        if (enabled) {
+            Color(TOGGLE_ON_COLOR).copy(alpha = TOGGLE_ON_ALPHA)
+        } else {
+            Color.Black.copy(alpha = TOGGLE_OFF_ALPHA)
+        }
+
+    Surface(
+        color = bgColor,
+        shape = RoundedCornerShape(TOGGLE_CORNER_DP.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = OVERLAY_BORDER_ALPHA)),
+        modifier = modifier.testTag("drama_autoplay_toggle").clickable(onClick = onToggle),
+    ) {
+        Text(
+            text = if (enabled) "连播 开" else "连播 关",
+            color = Color.White,
+            fontSize = TOGGLE_FONT_SP.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+/**
+ * 单集停止在结尾时的居中提示卡片：
+ * 大结局展示「已看完」，非大结局（自动连播关闭）展示「本集已播完」，并提供显式「↻ 重播本集」入口。
+ */
+@Composable
+internal fun DramaCompletionOverlay(
+    dramaTitle: String,
+    totalEpisodes: Int,
+    isLastEpisode: Boolean,
+    onReplay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val headlineTag = if (isLastEpisode) "drama_all_watched_label" else "drama_episode_ended_label"
+    val headlineText = if (isLastEpisode) "已看完" else "本集已播完"
+    val subtitleText =
+        if (isLastEpisode) {
+            "《$dramaTitle》全 $totalEpisodes 集已播完"
+        } else {
+            "自动连播已关闭 · 上滑看下一集"
+        }
+    val cardInteraction = remember { MutableInteractionSource() }
+
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Surface(
+            color = Color(OVERLAY_CARD_BG_COLOR).copy(alpha = OVERLAY_CARD_BG_ALPHA),
+            shape = RoundedCornerShape(OVERLAY_CARD_CORNER_DP.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = OVERLAY_BORDER_ALPHA)),
+            modifier =
+                Modifier
+                    .widthIn(max = OVERLAY_MAX_WIDTH_DP.dp)
+                    .padding(horizontal = 24.dp)
+                    .testTag("drama_completed_banner")
+                    .clickable(interactionSource = cardInteraction, indication = null, onClick = {}),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = headlineText,
+                    color = Color.White,
+                    fontSize = TITLE_FONT_SP.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag(headlineTag),
+                )
+                Text(
+                    text = subtitleText,
+                    color = Color.White.copy(alpha = OVERLAY_SUBTITLE_ALPHA),
+                    fontSize = SUBTITLE_FONT_SP.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Surface(
+                    color = Color(TOGGLE_ON_COLOR),
+                    shape = RoundedCornerShape(TOGGLE_CORNER_DP.dp),
+                    modifier = Modifier.padding(top = 4.dp).testTag("drama_replay_button").clickable(onClick = onReplay),
+                ) {
+                    Text(
+                        text = "↻ 重播本集",
+                        color = Color.White,
+                        fontSize = SUBTITLE_FONT_SP.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+    }
+}

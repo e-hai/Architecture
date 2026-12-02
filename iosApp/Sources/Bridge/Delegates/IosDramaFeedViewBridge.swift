@@ -4,7 +4,7 @@ import Foundation
 import Shared
 import SwiftUI
 import UIKit
-import VideoKit
+@preconcurrency import VideoKit
 
 private let preloadChunkBytes: Int64 = 2 * 1024 * 1024
 private let defaultPlaybackSpeed: Float = 1.0
@@ -22,10 +22,12 @@ private final class DramaPlayerHostUIView: UIView {
     private var playbackSpeed: Float = defaultPlaybackSpeed
     private var isActivePage: Bool = false
     private var hasAppliedInitialSeek: Bool = false
+    private var hasDispatchedCompletion: Bool = false
     private var pendingInitialSeekMs: Int64 = 0
     private var lastDispatchedPositionMs: Int64 = -1
     private var lastDispatchedPlaying: Bool = false
     private var cancellables = Set<AnyCancellable>()
+    private var endObserver: NSObjectProtocol?
 
     init(request: NativeViewRequest) {
         self.instanceKey = request.instanceKey
@@ -67,6 +69,7 @@ private final class DramaPlayerHostUIView: UIView {
         if isActive {
             if !isActivePage {
                 isActivePage = true
+                hasDispatchedCompletion = false
                 if !hasAppliedInitialSeek, initialMs > 0 {
                     pendingInitialSeekMs = initialMs
                 }
@@ -76,6 +79,7 @@ private final class DramaPlayerHostUIView: UIView {
         } else if isActivePage {
             isActivePage = false
             hasAppliedInitialSeek = false
+            hasDispatchedCompletion = false
             pendingInitialSeekMs = 0
             itemPlayer?.pause()
             emitProgress(forcePlaying: false)
@@ -83,6 +87,10 @@ private final class DramaPlayerHostUIView: UIView {
     }
 
     func play() {
+        if hasDispatchedCompletion {
+            hasDispatchedCompletion = false
+            itemPlayer?.seek(to: 0)
+        }
         itemPlayer?.play()
         applyPlaybackSpeedToCurrentPlayer(logChange: false)
         emitProgress(forcePlaying: true)
@@ -94,6 +102,7 @@ private final class DramaPlayerHostUIView: UIView {
     }
 
     func seek(to positionMs: Int64) {
+        hasDispatchedCompletion = false
         itemPlayer?.seek(to: Double(positionMs) / 1000.0)
         emitProgress(overridePositionMs: positionMs)
     }
@@ -124,6 +133,7 @@ private final class DramaPlayerHostUIView: UIView {
     }
 
     func releaseResources() {
+        removeEndObserver()
         cancellables.removeAll()
         itemPlayer?.pause()
         if let playerLayer = layer as? AVPlayerLayer {
@@ -134,10 +144,12 @@ private final class DramaPlayerHostUIView: UIView {
     }
 
     private func rebuildPlayer(for videoUrl: String) {
+        removeEndObserver()
         cancellables.removeAll()
         itemPlayer?.pause()
         currentVideoUrl = videoUrl
         hasAppliedInitialSeek = false
+        hasDispatchedCompletion = false
         pendingInitialSeekMs = 0
 
         let stableId = abs(instanceKey.hashValue)
@@ -148,15 +160,57 @@ private final class DramaPlayerHostUIView: UIView {
             playerLayer.player = feedPlayer.player
         }
         observeProgress(of: feedPlayer)
+        feedPlayer.prepare()
+    }
+
+    private func removeEndObserver() {
+        if let token = endObserver {
+            NotificationCenter.default.removeObserver(token)
+            endObserver = nil
+        }
+    }
+
+    private func handlePlaybackCompleted(for feedPlayer: FeedItemPlayer, seekToEndFrame: Bool) {
+        guard !hasDispatchedCompletion, isActivePage, feedPlayer === itemPlayer else { return }
+        hasDispatchedCompletion = true
+        feedPlayer.pause()
+        if seekToEndFrame, feedPlayer.durationSec > 0.1 {
+            feedPlayer.seek(to: max(feedPlayer.durationSec - 0.05, 0))
+        }
+        let durationMs = Int64(max(feedPlayer.durationSec, 0) * 1000.0)
+        emitProgress(forcePlaying: false, overridePositionMs: durationMs)
+        CoreLog.shared.i(tag: LogTags.shared.VIDEO, message: "IosFeed completed: key=\(instanceKey)")
+        DramaFeedPlayerRegistry.shared.dispatchCompleted(instanceKey: instanceKey)
     }
 
     private func observeProgress(of feedPlayer: FeedItemPlayer) {
         feedPlayer.$currentPositionSec
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.emitProgress()
+            .sink { [weak self] posSec in
+                guard let self else { return }
+                let durationSec = feedPlayer.durationSec
+                let leadMargin = min(0.28, max(0.15, Double(self.playbackSpeed) * 0.13))
+                if durationSec > 0.5, feedPlayer.isPlaying, self.isActivePage,
+                   !self.hasDispatchedCompletion, posSec >= durationSec - leadMargin {
+                    self.handlePlaybackCompleted(for: feedPlayer, seekToEndFrame: false)
+                    return
+                }
+                self.emitProgress()
             }
             .store(in: &cancellables)
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self, weak feedPlayer] notification in
+            guard let self, let feedPlayer,
+                  let endedItem = notification.object as? AVPlayerItem,
+                  endedItem === feedPlayer.player.currentItem else { return }
+            MainActor.assumeIsolated {
+                self.handlePlaybackCompleted(for: feedPlayer, seekToEndFrame: true)
+            }
+        }
 
         feedPlayer.$hasRenderedFirstFrame
             .combineLatest(feedPlayer.$durationSec)

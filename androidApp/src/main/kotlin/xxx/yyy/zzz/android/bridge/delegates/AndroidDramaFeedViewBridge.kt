@@ -144,6 +144,7 @@ internal object AndroidDramaFeedViewBridge {
                 ?: DEFAULT_PLAYBACK_SPEED
         private var isActivePage: Boolean = false
         private var hasAppliedInitialSeek: Boolean = false
+        private var hasDispatchedCompletion: Boolean = false
         private var pendingSeekMs: Long = 0L
         private var isBuffering: Boolean = false
         private var isPolling: Boolean = false
@@ -183,6 +184,10 @@ internal object AndroidDramaFeedViewBridge {
                     val existing = feedManager
                     if (existing != null && currentVideoUrl == url) {
                         isActivePage = true
+                        hasDispatchedCompletion = false
+                        if (existing.exoPlayer?.playbackState == Player.STATE_ENDED) {
+                            existing.seekTo(0L)
+                        }
                         existing.play()
                         dispatchCurrentProgress()
                         startPolling()
@@ -198,6 +203,7 @@ internal object AndroidDramaFeedViewBridge {
                 }
 
                 override fun seekTo(positionMs: Long) {
+                    hasDispatchedCompletion = false
                     feedManager?.seekTo(positionMs)
                     dispatchCurrentProgress()
                 }
@@ -264,6 +270,7 @@ internal object AndroidDramaFeedViewBridge {
             if (currentVideoUrl != videoUrl) {
                 hasAppliedInitialSeek = false
             }
+            hasDispatchedCompletion = false
             isActivePage = true
             currentVideoUrl = videoUrl
             pendingSeekMs =
@@ -328,7 +335,7 @@ internal object AndroidDramaFeedViewBridge {
                     FeedPlayerManager(
                         lifecycleOwner = owner,
                         context = coverView.context,
-                        loop = true,
+                        loop = false,
                         listener = createPlayerListener(),
                     ).also { feedManager = it }
                 }
@@ -344,6 +351,10 @@ internal object AndroidDramaFeedViewBridge {
                         pendingSeekMs = 0L
                         feedManager?.seekTo(seekTarget)
                         CoreLog.d(LogTags.VIDEO, "AndroidFeed resumed seekTo=${seekTarget}ms")
+                    }
+                    if (playbackState == Player.STATE_ENDED && !hasDispatchedCompletion) {
+                        handlePlaybackCompleted()
+                        return
                     }
                     dispatchCurrentProgress()
                 }
@@ -364,6 +375,26 @@ internal object AndroidDramaFeedViewBridge {
                     }
                 }
             }
+
+        private fun handlePlaybackCompleted() {
+            hasDispatchedCompletion = true
+            stopPolling()
+            val manager = feedManager
+            val durationMs = manager?.getDuration()?.coerceAtLeast(0L) ?: 0L
+            val positionMs = maxOf(manager?.getCurrentPosition()?.coerceAtLeast(0L) ?: 0L, durationMs)
+            DramaFeedPlayerRegistry.dispatchProgress(
+                instanceKey,
+                DramaPlaybackProgress(
+                    positionMs = positionMs,
+                    bufferedMs = manager?.getBufferedPosition()?.coerceAtLeast(0L) ?: positionMs,
+                    durationMs = durationMs,
+                    isPlaying = false,
+                    isBuffering = false,
+                ),
+            )
+            CoreLog.i(LogTags.VIDEO, "AndroidFeed completed: key=$instanceKey, duration=${durationMs}ms")
+            DramaFeedPlayerRegistry.dispatchCompleted(instanceKey)
+        }
 
         private fun startPolling() {
             if (isPolling) return

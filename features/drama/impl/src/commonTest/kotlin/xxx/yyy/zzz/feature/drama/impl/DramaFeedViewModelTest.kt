@@ -301,4 +301,77 @@ class DramaFeedViewModelTest {
             assertEquals(1.5f, restoredViewModel.uiState.value.playbackSpeed)
             assertEquals("1.0x", formatPlaybackSpeed(sanitizePlaybackSpeed(9.9f)))
         }
+
+    @Test
+    fun testEpisodeCompletedAutoAdvancesViaSwitchToIndex() {
+        val episodesWithDuration =
+            persistentListOf(
+                sampleEpisodes[0].copy(durationMs = 10_000L),
+                sampleEpisodes[1].copy(durationMs = 7_500L),
+                sampleEpisodes[2].copy(durationMs = 5_000L),
+            )
+        val viewModel = DramaFeedViewModel(episodesWithDuration)
+        assertTrue(viewModel.uiState.value.autoPlayNext)
+
+        // 过时的非当前集完成事件应被忽略
+        viewModel.onEpisodeCompleted("ep_2")
+        assertEquals(0, viewModel.uiState.value.activeIndex)
+
+        // 当前集自然播完，通过 switchToIndex 推进到下一集并保存上集进度
+        viewModel.onEpisodeCompleted("ep_1")
+        assertEquals(1, viewModel.uiState.value.activeIndex)
+        assertEquals(10_000L, fakeVideo.getProgress("ep_1"))
+        assertTrue(fakeVideo.preloadedUrls.contains("https://example.com/3.mp4"))
+    }
+
+    @Test
+    fun testLastEpisodeCompletedStopsAtEndWithoutWrapping() {
+        val episodesWithDuration =
+            persistentListOf(
+                sampleEpisodes[0].copy(durationMs = 10_000L),
+                sampleEpisodes[1].copy(durationMs = 7_500L),
+                sampleEpisodes[2].copy(durationMs = 5_000L),
+            )
+        val viewModel = DramaFeedViewModel(episodes = episodesWithDuration, initialIndex = 2)
+
+        viewModel.onEpisodeCompleted("ep_3")
+
+        val state = viewModel.uiState.value
+        assertEquals(2, state.activeIndex)
+        assertTrue("ep_3" in state.completedEpisodeIds)
+        assertTrue("ep_3" in state.pausedIds)
+    }
+
+    @Test
+    fun testToggleAutoPlayNextPersistsAndStopsAtEndWhenDisabled() =
+        runBlocking {
+            val storage = FakeKeyValueStorage()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val controller = FakeFeedController()
+            DramaFeedPlayerRegistry.attachController("ep_1", controller)
+            val viewModel =
+                DramaFeedViewModel(
+                    episodes = sampleEpisodes,
+                    keyValueStorage = storage,
+                    storageScope = scope,
+                )
+
+            viewModel.onToggleAutoPlayNext()
+            assertFalse(viewModel.uiState.value.autoPlayNext)
+            assertEquals(false, storage.getBoolean(DramaSettingsKeys.AUTO_PLAY_NEXT, true))
+            assertEquals(0, controller.playCount)
+            assertEquals(0, controller.pauseCount)
+
+            val restoredViewModel =
+                DramaFeedViewModel(
+                    episodes = sampleEpisodes,
+                    keyValueStorage = storage,
+                    storageScope = scope,
+                )
+            assertFalse(restoredViewModel.uiState.value.autoPlayNext)
+
+            restoredViewModel.onEpisodeCompleted("ep_1")
+            assertEquals(0, restoredViewModel.uiState.value.activeIndex)
+            assertTrue("ep_1" in restoredViewModel.uiState.value.completedEpisodeIds)
+        }
 }

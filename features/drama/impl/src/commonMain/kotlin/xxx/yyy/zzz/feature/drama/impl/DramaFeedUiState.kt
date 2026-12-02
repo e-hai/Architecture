@@ -21,6 +21,8 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
  * @property progressMap 各剧集实时播放进度映射表
  * @property initialPositionsMs 各剧集断点续播起始毫秒映射表
  * @property playbackSpeed 当前生效的全局播放倍速因子
+ * @property autoPlayNext 单集播完后是否自动连播下一集
+ * @property completedEpisodeIds 当前停留于结尾完成态的剧集 ID 集合
  */
 @Immutable
 data class DramaFeedUiState(
@@ -32,4 +34,6 @@ data class DramaFeedUiState(
     val progressMap: ImmutableMap<String, DramaPlaybackProgress> = persistentMapOf(),
     val initialPositionsMs: ImmutableMap<String, Long> = persistentMapOf(),
     val playbackSpeed: Float = DEFAULT_PLAYBACK_SPEED,
+    val autoPlayNext: Boolean = true,
+    val completedEpisodeIds: ImmutableSet<String> = persistentSetOf(),
 )
