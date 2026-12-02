@@ -41,6 +41,33 @@ class CoreUiThemeTest {
         assertEqualsSize(7, keys.toSet().size)
     }
 
+    @Test
+    fun testDramaDesignTokensFollowGridMotionAndContrastRules() {
+        // 验证 4dp 间距刻度
+        assertTrue(DramaSpacing.Xs.value % 4f == 0f)
+        assertTrue(DramaSpacing.Sm.value % 4f == 0f)
+        assertTrue(DramaSpacing.Md.value % 4f == 0f)
+        assertTrue(DramaSpacing.Lg.value % 4f == 0f)
+        assertTrue(DramaSpacing.Xl.value % 4f == 0f)
+
+        // 验证统一动效语言时长约束
+        assertTrue(DramaMotion.DURATION_FAST_MS in 100..200)
+        assertTrue(DramaMotion.DURATION_STANDARD_MS in 200..300)
+        assertTrue(DramaMotion.SCALE_ENTER in 0.9f..0.99f)
+
+        // 验证品牌强调色与中性表面、文字色互相区分
+        val surfaces =
+            listOf(
+                DramaColors.OverlayGlass,
+                DramaColors.PanelSurface,
+                DramaColors.CardSurface,
+                DramaColors.CardSurfaceElevated,
+                DramaColors.AccentBrand,
+                DramaColors.TextPrimary,
+            )
+        assertEqualsSize(6, surfaces.toSet().size)
+    }
+
     private fun assertEqualsSize(
         expected: Int,
         actual: Int,
