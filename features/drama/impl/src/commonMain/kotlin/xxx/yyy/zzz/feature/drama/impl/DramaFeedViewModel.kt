@@ -18,7 +18,6 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import kotlin.math.abs
 
 private const val PROGRESS_SAVE_THRESHOLD_MS = 1000L
-private const val LOOP_WRAP_GUARD_MS = 3_100L
 
 /**
  * 短剧竖滑 Feed 状态管理器。
@@ -153,12 +152,8 @@ class DramaFeedViewModel(
                     },
             )
         }
-        val lastSaved = maxOf(lastSavedPositionsMs[episodeId] ?: 0L, CoreVideo.getProgress(episodeId).coerceAtLeast(0L))
-        val isLoopWrapAround = lastSaved > LOOP_WRAP_GUARD_MS && progress.positionMs < LOOP_WRAP_GUARD_MS
-        if (!isLoopWrapAround &&
-            progress.positionMs > 0L &&
-            abs(progress.positionMs - lastSaved) >= PROGRESS_SAVE_THRESHOLD_MS
-        ) {
+        val lastSaved = lastSavedPositionsMs[episodeId] ?: 0L
+        if (progress.positionMs > 0L && abs(progress.positionMs - lastSaved) >= PROGRESS_SAVE_THRESHOLD_MS) {
             lastSavedPositionsMs[episodeId] = progress.positionMs
             CoreVideo.saveProgress(
                 videoId = episodeId,
@@ -262,12 +257,6 @@ class DramaFeedViewModel(
         progress: DramaPlaybackProgress?,
     ) {
         val posMs = progress?.positionMs?.takeIf { it > 0L } ?: return
-        val existingSaved =
-            maxOf(
-                lastSavedPositionsMs[episodeId] ?: 0L,
-                CoreVideo.getProgress(episodeId).coerceAtLeast(0L),
-            )
-        if (existingSaved > LOOP_WRAP_GUARD_MS && posMs < LOOP_WRAP_GUARD_MS) return
         lastSavedPositionsMs[episodeId] = posMs
         CoreVideo.saveProgress(
             videoId = episodeId,

@@ -1,16 +1,16 @@
 package xxx.yyy.zzz.android.bridge.delegates
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -23,6 +23,7 @@ import xxx.yyy.zzz.core.log.LogTags
 import xxx.yyy.zzz.core.ui.nativehost.AndroidNativeViewBinding
 import xxx.yyy.zzz.core.ui.nativehost.NativeViewRegistry
 import xxx.yyy.zzz.core.ui.nativehost.NativeViewRequest
+import xxx.yyy.zzz.core.video.CoreVideo
 import xxx.yyy.zzz.core.video.DramaFeedPlayerController
 import xxx.yyy.zzz.core.video.DramaFeedPlayerRegistry
 import xxx.yyy.zzz.core.video.DramaFeedViewTypes
@@ -64,26 +65,6 @@ internal fun resolveFeedResizeMode(
  */
 internal object AndroidDramaFeedViewBridge {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val attachedKeys = mutableSetOf<String>()
-    private val resumedKeys = mutableSetOf<String>()
-
-    private val sharedLifecycleOwner = FallbackLifecycleOwner()
-    private var playerManager: FeedPlayerManager? = null
-    private var activeInstanceKey: String? = null
-    private var activeVideoUrl: String? = null
-    private var activeCoverView: FeedCoverPlayerView? = null
-    private var pendingSeekMs: Long = 0L
-    private var isBuffering: Boolean = false
-    private var isPolling: Boolean = false
-
-    private val progressPollRunnable =
-        object : Runnable {
-            override fun run() {
-                if (!isPolling) return
-                dispatchCurrentProgress()
-                mainHandler.postDelayed(this, PROGRESS_POLL_INTERVAL_MS)
-            }
-        }
 
     /** 注册短剧播放器与底部微型进度条原生工厂（幂等可重入）。 */
     fun register() {
@@ -101,50 +82,20 @@ internal object AndroidDramaFeedViewBridge {
                     clipToOutline = true
                     applyPlayerResizeMode(this, AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
                 }
-            var currentRequest = request
-            var lastActiveState: Boolean? = null
-
-            val controller =
-                createController(
+            val session =
+                FeedPageSession(
                     instanceKey = request.instanceKey,
                     coverView = coverView,
-                    currentUrlProvider = {
-                        currentRequest.params[DramaFeedViewTypes.PARAM_VIDEO_URL].orEmpty()
-                    },
+                    initialRequest = request,
+                    mainHandler = mainHandler,
                 )
-
-            fun applyRequest(updatedRequest: NativeViewRequest) {
-                currentRequest = updatedRequest
-                val videoUrl = updatedRequest.params[DramaFeedViewTypes.PARAM_VIDEO_URL].orEmpty()
-                val isActive = updatedRequest.params[DramaFeedViewTypes.PARAM_IS_ACTIVE]?.toBooleanStrictOrNull() == true
-                val initialPosMs = updatedRequest.params[DramaFeedViewTypes.PARAM_INITIAL_POSITION_MS]?.toLongOrNull() ?: 0L
-
-                if (isActive && videoUrl.isNotBlank()) {
-                    val isDifferentPlay =
-                        activeInstanceKey != updatedRequest.instanceKey || activeVideoUrl != videoUrl
-                    if (isDifferentPlay || lastActiveState != true) {
-                        activatePage(
-                            context = context,
-                            instanceKey = updatedRequest.instanceKey,
-                            coverView = coverView,
-                            videoUrl = videoUrl,
-                            initialPositionMs = initialPosMs,
-                        )
-                    }
-                } else if (!isActive && lastActiveState == true) {
-                    deactivatePage(updatedRequest.instanceKey)
-                }
-                lastActiveState = isActive
-            }
-
-            attachedKeys.add(request.instanceKey)
-            DramaFeedPlayerRegistry.attachController(request.instanceKey, controller)
-            applyRequest(request)
+            DramaFeedPlayerRegistry.attachController(request.instanceKey, session.controller)
+            session.applyRequest(request)
 
             AndroidNativeViewBinding(
                 view = coverView,
-                onUpdate = { nextRequest -> applyRequest(nextRequest) },
-                onRelease = { releasePage(request.instanceKey, coverView) },
+                onUpdate = { nextRequest -> session.applyRequest(nextRequest) },
+                onRelease = { session.release() },
             )
         }
     }
@@ -173,66 +124,204 @@ internal object AndroidDramaFeedViewBridge {
         }
     }
 
-    private fun createController(
-        instanceKey: String,
-        coverView: FeedCoverPlayerView,
-        currentUrlProvider: () -> String,
-    ): DramaFeedPlayerController =
-        object : DramaFeedPlayerController {
-            override fun play() {
-                val manager = ensurePlayerManager(coverView.context)
-                val url = currentUrlProvider()
-                if (activeInstanceKey == instanceKey && activeVideoUrl == url) {
-                    manager.play()
+    /**
+     * 按视图实例绑定的短剧单页播放会话，在页面失活、视图 detach 或释放时幂等销毁独立 [FeedPlayerManager]。
+     */
+    private class FeedPageSession(
+        private val instanceKey: String,
+        private val coverView: FeedCoverPlayerView,
+        initialRequest: NativeViewRequest,
+        private val mainHandler: Handler,
+    ) {
+        private var currentRequest: NativeViewRequest = initialRequest
+        private var feedManager: FeedPlayerManager? = null
+        private var currentVideoUrl: String = ""
+        private var isActivePage: Boolean = false
+        private var hasAppliedInitialSeek: Boolean = false
+        private var pendingSeekMs: Long = 0L
+        private var isBuffering: Boolean = false
+        private var isPolling: Boolean = false
+        private var isReleased: Boolean = false
+
+        private val progressPollRunnable =
+            object : Runnable {
+                override fun run() {
+                    if (!isPolling) return
                     dispatchCurrentProgress()
-                    startPolling()
-                } else if (url.isNotBlank()) {
-                    activatePage(
-                        context = coverView.context,
-                        instanceKey = instanceKey,
-                        coverView = coverView,
-                        videoUrl = url,
-                        initialPositionMs = 0L,
-                    )
+                    mainHandler.postDelayed(this, PROGRESS_POLL_INTERVAL_MS)
                 }
             }
 
-            override fun pause() {
-                if (activeInstanceKey == instanceKey) {
-                    playerManager?.pause()
+        private val attachListener =
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    val shouldRestoreOnAttach = !isReleased && isActivePage && feedManager == null
+                    if (shouldRestoreOnAttach && currentVideoUrl.isNotBlank()) {
+                        val resumePosMs =
+                            currentRequest.params[DramaFeedViewTypes.PARAM_INITIAL_POSITION_MS]
+                                ?.toLongOrNull() ?: 0L
+                        activate(videoUrl = currentVideoUrl, initialPositionMs = resumePosMs)
+                    }
+                }
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    destroyManager()
+                }
+            }
+
+        val controller: DramaFeedPlayerController =
+            object : DramaFeedPlayerController {
+                override fun play() {
+                    if (isReleased) return
+                    val url = currentRequest.params[DramaFeedViewTypes.PARAM_VIDEO_URL].orEmpty()
+                    val existing = feedManager
+                    if (existing != null && currentVideoUrl == url) {
+                        isActivePage = true
+                        existing.play()
+                        dispatchCurrentProgress()
+                        startPolling()
+                    } else if (url.isNotBlank()) {
+                        activate(videoUrl = url, initialPositionMs = 0L)
+                    }
+                }
+
+                override fun pause() {
+                    feedManager?.pause()
                     stopPolling()
                     dispatchCurrentProgress(forcePlaying = false)
                 }
-            }
 
-            override fun seekTo(positionMs: Long) {
-                if (activeInstanceKey == instanceKey) {
-                    playerManager?.seekTo(positionMs)
+                override fun seekTo(positionMs: Long) {
+                    feedManager?.seekTo(positionMs)
                     dispatchCurrentProgress()
+                }
+
+                override fun preloadNext(
+                    nextUrl: String?,
+                    prevUrl: String?,
+                ) {
+                    val manager = feedManager
+                    if (manager != null) {
+                        manager.preloadBidirectional(prevUrl, nextUrl)
+                    } else {
+                        CoreVideo.preloadBidirectional(prevUrl = prevUrl, nextUrl = nextUrl)
+                    }
                 }
             }
 
-            override fun preloadNext(
-                nextUrl: String?,
-                prevUrl: String?,
-            ) {
-                playerManager?.preloadBidirectional(prevUrl, nextUrl)
+        init {
+            coverView.addOnAttachStateChangeListener(attachListener)
+        }
+
+        fun applyRequest(updatedRequest: NativeViewRequest) {
+            if (isReleased) return
+            currentRequest = updatedRequest
+            val videoUrl = updatedRequest.params[DramaFeedViewTypes.PARAM_VIDEO_URL].orEmpty()
+            val isActive = updatedRequest.params[DramaFeedViewTypes.PARAM_IS_ACTIVE]?.toBooleanStrictOrNull() == true
+            val initialPosMs = updatedRequest.params[DramaFeedViewTypes.PARAM_INITIAL_POSITION_MS]?.toLongOrNull() ?: 0L
+
+            if (isActive && videoUrl.isNotBlank()) {
+                val urlChanged = currentVideoUrl != videoUrl
+                if (!isActivePage || urlChanged || feedManager == null) {
+                    activate(videoUrl = videoUrl, initialPositionMs = initialPosMs)
+                }
+            } else if (!isActive && isActivePage) {
+                deactivate()
             }
         }
 
-    private fun ensurePlayerManager(context: Context): FeedPlayerManager {
-        val existing = playerManager
-        if (existing != null) return existing
+        fun release() {
+            if (isReleased) return
+            isReleased = true
+            isActivePage = false
+            coverView.removeOnAttachStateChangeListener(attachListener)
+            DramaFeedPlayerRegistry.detachController(instanceKey)
+            destroyManager()
+        }
 
-        val appContext = context.applicationContext ?: context
-        val listener =
+        private fun activate(
+            videoUrl: String,
+            initialPositionMs: Long,
+        ) {
+            val manager = ensureFeedManager() ?: return
+            if (currentVideoUrl != videoUrl) {
+                hasAppliedInitialSeek = false
+            }
+            isActivePage = true
+            currentVideoUrl = videoUrl
+            pendingSeekMs =
+                if (!hasAppliedInitialSeek && initialPositionMs > 0L) {
+                    hasAppliedInitialSeek = true
+                    initialPositionMs
+                } else {
+                    0L
+                }
+            isBuffering = true
+
+            manager.playVideoFromCoverView(coverView, videoUrl)
+            val currentSize = manager.exoPlayer?.videoSize
+            val resizeMode =
+                if (currentSize != null && currentSize.width > 0 && currentSize.height > 0) {
+                    resolveFeedResizeMode(
+                        videoWidth = currentSize.width,
+                        videoHeight = currentSize.height,
+                        pixelWidthHeightRatio = currentSize.pixelWidthHeightRatio,
+                    )
+                } else {
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                }
+            applyPlayerResizeMode(coverView, resizeMode)
+            if (pendingSeekMs > 0L && manager.exoPlayer?.playbackState == Player.STATE_READY) {
+                val seekTarget = pendingSeekMs
+                pendingSeekMs = 0L
+                manager.seekTo(seekTarget)
+                CoreLog.d(LogTags.VIDEO, "AndroidFeed immediate seekTo=${seekTarget}ms")
+            }
+            startPolling()
+            CoreLog.i(LogTags.VIDEO, "AndroidFeed activated: key=$instanceKey, initialPos=$pendingSeekMs")
+        }
+
+        private fun deactivate() {
+            isActivePage = false
+            hasAppliedInitialSeek = false
+            pendingSeekMs = 0L
+            dispatchCurrentProgress(forcePlaying = false)
+            destroyManager()
+        }
+
+        private fun destroyManager() {
+            stopPolling()
+            val manager = feedManager
+            feedManager = null
+            manager?.destroy()
+            coverView.playerView.player = null
+            coverView.resetPlayerState()
+        }
+
+        private fun ensureFeedManager(): FeedPlayerManager? {
+            val existing = feedManager
+            if (existing != null) return existing
+            val lifecycleOwner = findLifecycleOwner(coverView.context)
+            val created =
+                lifecycleOwner?.let { owner ->
+                    FeedPlayerManager(
+                        lifecycleOwner = owner,
+                        context = coverView.context,
+                        loop = true,
+                        listener = createPlayerListener(),
+                    ).also { feedManager = it }
+                }
+            return created
+        }
+
+        private fun createPlayerListener(): Player.Listener =
             object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     isBuffering = playbackState == Player.STATE_BUFFERING
                     if (playbackState == Player.STATE_READY && pendingSeekMs > 0L) {
                         val seekTarget = pendingSeekMs
                         pendingSeekMs = 0L
-                        playerManager?.seekTo(seekTarget)
+                        feedManager?.seekTo(seekTarget)
                         CoreLog.d(LogTags.VIDEO, "AndroidFeed resumed seekTo=${seekTarget}ms")
                     }
                     dispatchCurrentProgress()
@@ -243,7 +332,6 @@ internal object AndroidDramaFeedViewBridge {
                 }
 
                 override fun onVideoSizeChanged(videoSize: VideoSize) {
-                    val coverView = activeCoverView ?: return
                     if (videoSize.width > 0 && videoSize.height > 0) {
                         val mode =
                             resolveFeedResizeMode(
@@ -256,116 +344,38 @@ internal object AndroidDramaFeedViewBridge {
                 }
             }
 
-        val created =
-            FeedPlayerManager(
-                lifecycleOwner = sharedLifecycleOwner,
-                context = appContext,
-                loop = true,
-                listener = listener,
-            )
-        playerManager = created
-        return created
-    }
-
-    private fun activatePage(
-        context: Context,
-        instanceKey: String,
-        coverView: FeedCoverPlayerView,
-        videoUrl: String,
-        initialPositionMs: Long,
-    ) {
-        val manager = ensurePlayerManager(context)
-        if (activeInstanceKey != null && activeInstanceKey != instanceKey) {
-            manager.pause()
+        private fun startPolling() {
+            if (isPolling) return
+            isPolling = true
+            mainHandler.removeCallbacks(progressPollRunnable)
+            mainHandler.post(progressPollRunnable)
         }
-        activeInstanceKey = instanceKey
-        activeVideoUrl = videoUrl
-        activeCoverView = coverView
-        pendingSeekMs = if (resumedKeys.add(instanceKey) && initialPositionMs > 0L) initialPositionMs else 0L
-        isBuffering = true
 
-        manager.playVideoFromCoverView(coverView, videoUrl)
-        val currentSize = manager.exoPlayer?.videoSize
-        val resizeMode =
-            if (currentSize != null && currentSize.width > 0 && currentSize.height > 0) {
-                resolveFeedResizeMode(
-                    videoWidth = currentSize.width,
-                    videoHeight = currentSize.height,
-                    pixelWidthHeightRatio = currentSize.pixelWidthHeightRatio,
+        private fun stopPolling() {
+            isPolling = false
+            mainHandler.removeCallbacks(progressPollRunnable)
+        }
+
+        private fun dispatchCurrentProgress(forcePlaying: Boolean? = null) {
+            val manager = feedManager ?: return
+            val progress =
+                DramaPlaybackProgress(
+                    positionMs = manager.getCurrentPosition().coerceAtLeast(0L),
+                    bufferedMs = manager.getBufferedPosition().coerceAtLeast(0L),
+                    durationMs = manager.getDuration().coerceAtLeast(0L),
+                    isPlaying = forcePlaying ?: manager.isPlaying(),
+                    isBuffering = isBuffering,
                 )
-            } else {
-                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            }
-        applyPlayerResizeMode(coverView, resizeMode)
-        if (pendingSeekMs > 0L && manager.exoPlayer?.playbackState == Player.STATE_READY) {
-            val seekTarget = pendingSeekMs
-            pendingSeekMs = 0L
-            manager.seekTo(seekTarget)
-            CoreLog.d(LogTags.VIDEO, "AndroidFeed immediate seekTo=${seekTarget}ms")
-        }
-        startPolling()
-        CoreLog.i(LogTags.VIDEO, "AndroidFeed activated: key=$instanceKey, initialPos=$pendingSeekMs")
-    }
-
-    private fun deactivatePage(instanceKey: String) {
-        resumedKeys.remove(instanceKey)
-        if (activeInstanceKey == instanceKey) {
-            playerManager?.pause()
-            stopPolling()
-            dispatchCurrentProgress(forcePlaying = false)
+            DramaFeedPlayerRegistry.dispatchProgress(instanceKey, progress)
         }
     }
 
-    private fun releasePage(
-        instanceKey: String,
-        coverView: FeedCoverPlayerView,
-    ) {
-        DramaFeedPlayerRegistry.detachController(instanceKey)
-        attachedKeys.remove(instanceKey)
-        resumedKeys.remove(instanceKey)
-
-        if (activeInstanceKey == instanceKey) {
-            playerManager?.pause()
-            stopPolling()
-            activeInstanceKey = null
-            activeVideoUrl = null
-            activeCoverView = null
+    private tailrec fun findLifecycleOwner(context: Context): LifecycleOwner? =
+        when (context) {
+            is LifecycleOwner -> context
+            is ContextWrapper -> findLifecycleOwner(context.baseContext)
+            else -> null
         }
-        coverView.playerView.player = null
-        coverView.resetPlayerState()
-
-        if (attachedKeys.isEmpty()) {
-            playerManager?.pause()
-            stopPolling()
-            CoreLog.d(LogTags.VIDEO, "AndroidDramaFeedViewBridge paused warm FeedPlayerManager.")
-        }
-    }
-
-    private fun startPolling() {
-        if (isPolling) return
-        isPolling = true
-        mainHandler.removeCallbacks(progressPollRunnable)
-        mainHandler.post(progressPollRunnable)
-    }
-
-    private fun stopPolling() {
-        isPolling = false
-        mainHandler.removeCallbacks(progressPollRunnable)
-    }
-
-    private fun dispatchCurrentProgress(forcePlaying: Boolean? = null) {
-        val key = activeInstanceKey ?: return
-        val manager = playerManager ?: return
-        val progress =
-            DramaPlaybackProgress(
-                positionMs = manager.getCurrentPosition().coerceAtLeast(0L),
-                bufferedMs = manager.getBufferedPosition().coerceAtLeast(0L),
-                durationMs = manager.getDuration().coerceAtLeast(0L),
-                isPlaying = forcePlaying ?: manager.isPlaying(),
-                isBuffering = isBuffering,
-            )
-        DramaFeedPlayerRegistry.dispatchProgress(key, progress)
-    }
 
     @OptIn(UnstableApi::class)
     private fun applyPlayerResizeMode(
@@ -373,15 +383,6 @@ internal object AndroidDramaFeedViewBridge {
         resizeMode: Int,
     ) {
         coverView.playerView.resizeMode = resizeMode
-    }
-
-    private class FallbackLifecycleOwner : LifecycleOwner {
-        private val registry =
-            LifecycleRegistry(this).apply {
-                currentState = Lifecycle.State.RESUMED
-            }
-
-        override val lifecycle: Lifecycle = registry
     }
 
     private class MicroProgressBarStateHolder(

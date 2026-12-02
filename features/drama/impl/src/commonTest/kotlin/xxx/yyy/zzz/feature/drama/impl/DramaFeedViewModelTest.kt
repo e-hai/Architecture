@@ -8,6 +8,7 @@ import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
 import xxx.yyy.zzz.core.video.DramaFeedPlayerRegistry
 import xxx.yyy.zzz.core.video.DramaPlaybackProgress
 import xxx.yyy.zzz.core.video.FakeVideoDelegate
+import xxx.yyy.zzz.core.video.VideoDelegate
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import xxx.yyy.zzz.feature.drama.api.DramaMetrics
 import kotlin.test.AfterTest
@@ -187,18 +188,37 @@ class DramaFeedViewModelTest {
 
     @Test
     fun testLoopWrapAroundDoesNotEraseSavedBreakpoint() {
+        // 模拟 VideoKit 1.0.2 VodProgressStore 契约：<=3s 仅忽略不写，不清理已保存断点
+        val sdk102Delegate =
+            object : VideoDelegate by fakeVideo {
+                override fun saveProgress(
+                    videoId: String,
+                    positionMs: Long,
+                    durationMs: Long,
+                ) {
+                    if (positionMs <= 3_000L) return
+                    fakeVideo.saveProgress(videoId, positionMs, durationMs)
+                }
+            }
+        CoreVideo.install(sdk102Delegate)
+
         val viewModel = DramaFeedViewModel(sampleEpisodes)
 
         viewModel.onProgressUpdate(
             "ep_1",
             DramaPlaybackProgress(positionMs = 8_500L, durationMs = 10_000L, isPlaying = true),
         )
-        assertEquals(8_500L, fakeVideo.getProgress("ep_1"))
+        assertEquals(8_500L, CoreVideo.getProgress("ep_1"))
 
+        // 模拟循环播放回绕到 300ms：不应擦除已保存的 8_500ms 断点
         viewModel.onProgressUpdate(
             "ep_1",
             DramaPlaybackProgress(positionMs = 300L, durationMs = 10_000L, isPlaying = true),
         )
-        assertEquals(8_500L, fakeVideo.getProgress("ep_1"))
+        assertEquals(8_500L, CoreVideo.getProgress("ep_1"))
+
+        viewModel.onHostPaused(null)
+        viewModel.onHostResumed()
+        assertEquals(8_500L, viewModel.uiState.value.initialPositionsMs["ep_1"])
     }
 }

@@ -49,7 +49,7 @@ packages:
   # [KIT:video:START]
   VideoKit:
     url: https://github.com/e-hai/VideoKit-iOS.git
-    from: 1.0.0
+    from: 1.0.2
   # [KIT:video:END]
   # [KIT:pag:START]
   LibPag:

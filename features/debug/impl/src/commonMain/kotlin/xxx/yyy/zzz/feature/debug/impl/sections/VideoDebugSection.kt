@@ -52,12 +52,17 @@ internal class VideoDebugSection : DebugSection {
 
                 ElevatedButton(onClick = {
                     val nextPos = (CoreVideo.getProgress(sampleVideoId) + PROGRESS_STEP_MS) % PROGRESS_WRAP_MS
-                    CoreVideo.saveProgress(sampleVideoId, nextPos)
-                    emitLog(
-                        LogTags.VIDEO,
-                        "保存播放进度: videoId=$sampleVideoId, pos=${nextPos / MS_PER_SECOND}s",
-                        "I",
-                    )
+                    if (nextPos == 0L) {
+                        CoreVideo.clearProgress(sampleVideoId)
+                        emitLog(LogTags.VIDEO, "播放进度已循环归零并显式清理断点: videoId=$sampleVideoId", "I")
+                    } else {
+                        CoreVideo.saveProgress(sampleVideoId, nextPos)
+                        emitLog(
+                            LogTags.VIDEO,
+                            "保存播放进度: videoId=$sampleVideoId, pos=${nextPos / MS_PER_SECOND}s",
+                            "I",
+                        )
+                    }
                 }) { Text("保存断点进度(+15s)") }
 
                 ElevatedButton(onClick = {
