@@ -48,7 +48,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -68,9 +67,8 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val PAGE_OFFSCREEN_PRELOAD_COUNT = 1
 private const val TOP_CHIP_ALPHA = 0.48f
-private const val BOTTOM_SCRIM_ALPHA = 0.72f
-private const val SUBTITLE_TEXT_ALPHA = 0.85f
-private const val PICKER_BUTTON_BG_ALPHA = 0.16f
+private const val PICKER_BUTTON_BG_ALPHA = 0.44f
+private const val BOTTOM_SCRIM_HEADROOM_DP = 56
 private const val LIKE_ACTIVE_COLOR = 0xFFFF3868
 private const val THOUSAND_THRESHOLD = 1000
 private const val TENTH_MOD = 10
@@ -560,59 +558,38 @@ private fun DramaBottomInfoOverlay(
         WindowInsets.navigationBars.union(
             WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
         )
-    val insetsModifier =
-        modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = BOTTOM_SCRIM_ALPHA)),
-                ),
-            ).let { base -> if (applyBottomInsets) base.windowInsetsPadding(bottomSafeInsets) else base }
-
-    Column(
-        modifier = insetsModifier.padding(top = 16.dp),
-    ) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        DramaBottomScrimLayer(modifier = Modifier.matchParentSize())
         Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 76.dp, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = "《${episode.dramaTitle}》 · ${episode.episodeTitle}",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = episode.synopsis,
-                color = Color.White.copy(alpha = SUBTITLE_TEXT_ALPHA),
-                fontSize = 13.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        DramaEpisodePickerBar(
-            episodeNumber = episode.episodeNumber,
-            totalEpisodes = episode.totalEpisodes,
-            autoPlayNext = autoPlayNext,
-            onToggleAutoPlayNext = onToggleAutoPlayNext,
-            onOpenEpisodePicker = onOpenEpisodePicker,
-        )
-
-        DramaFeedMicroProgressBar(
-            positionMs = progress.positionMs,
-            bufferedMs = progress.bufferedMs,
-            durationMs = progress.durationMs,
-            onSeekTo = onSeekTo,
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(MIN_INTERACTIVE_TARGET_DP.dp)
-                    .testTag("drama_micro_progress_${episode.id}"),
-            instanceKey = instanceKey,
-        )
+                    .let { base -> if (applyBottomInsets) base.windowInsetsPadding(bottomSafeInsets) else base }
+                    .padding(top = BOTTOM_SCRIM_HEADROOM_DP.dp),
+        ) {
+            DramaBottomTextColumn(episode = episode)
+
+            DramaEpisodePickerBar(
+                episodeNumber = episode.episodeNumber,
+                totalEpisodes = episode.totalEpisodes,
+                autoPlayNext = autoPlayNext,
+                onToggleAutoPlayNext = onToggleAutoPlayNext,
+                onOpenEpisodePicker = onOpenEpisodePicker,
+            )
+
+            DramaFeedMicroProgressBar(
+                positionMs = progress.positionMs,
+                bufferedMs = progress.bufferedMs,
+                durationMs = progress.durationMs,
+                onSeekTo = onSeekTo,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(MIN_INTERACTIVE_TARGET_DP.dp)
+                        .testTag("drama_micro_progress_${episode.id}"),
+                instanceKey = instanceKey,
+            )
+        }
     }
 }
 
@@ -640,7 +617,7 @@ private fun DramaEpisodePickerBar(
             contentAlignment = Alignment.CenterStart,
         ) {
             Surface(
-                color = Color.White.copy(alpha = PICKER_BUTTON_BG_ALPHA),
+                color = Color.Black.copy(alpha = PICKER_BUTTON_BG_ALPHA),
                 shape = RoundedCornerShape(14.dp),
             ) {
                 Text(

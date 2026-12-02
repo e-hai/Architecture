@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,13 +18,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -31,6 +40,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
@@ -60,6 +70,43 @@ private const val PAUSE_BAR_CORNER_DP = 2
 private const val STATUS_BADGE_BG_ALPHA = 0.48f
 private const val STATUS_CACHED_COLOR = 0xFF2E7D32
 private const val STATUS_BADGE_CORNER_DP = 12
+private const val SCRIM_RAIL_CLEARANCE_DP = 48
+private const val SCRIM_HORIZONTAL_FEATHER_DP = 68
+private const val SCRIM_MIN_FADE_END_RATIO = 0.55f
+private const val SCRIM_MIN_FADE_START_RATIO = 0.40f
+private const val SCRIM_QUARTER = 0.25f
+private const val SCRIM_HALF = 0.50f
+private const val SCRIM_THREE_QUARTERS = 0.75f
+private const val SCRIM_MASK_ALPHA_Q1 = 0.85f
+private const val SCRIM_MASK_ALPHA_Q3 = 0.15f
+private const val BOTTOM_TEXT_START_DP = 16
+private const val BOTTOM_TEXT_END_DP = 76
+private const val BOTTOM_TEXT_GAP_DP = 4
+private const val BOTTOM_TITLE_FONT_SP = 16
+private const val BOTTOM_SYNOPSIS_FONT_SP = 13
+private const val BOTTOM_SYNOPSIS_ALPHA = 0.90f
+private const val TITLE_SHADOW_ALPHA = 0.60f
+private const val TITLE_SHADOW_OFFSET_Y = 1.5f
+private const val TITLE_SHADOW_BLUR_RADIUS = 6f
+private const val SYNOPSIS_SHADOW_ALPHA = 0.55f
+private const val SYNOPSIS_SHADOW_OFFSET_Y = 1f
+private const val SYNOPSIS_SHADOW_BLUR_RADIUS = 4f
+
+private val VERTICAL_SCRIM_STOPS =
+    arrayOf(
+        0.00f to Color.Transparent,
+        0.06f to Color.Black.copy(alpha = 0.015f),
+        0.12f to Color.Black.copy(alpha = 0.070f),
+        0.18f to Color.Black.copy(alpha = 0.190f),
+        0.24f to Color.Black.copy(alpha = 0.360f),
+        0.32f to Color.Black.copy(alpha = 0.520f),
+        0.42f to Color.Black.copy(alpha = 0.580f),
+        0.52f to Color.Black.copy(alpha = 0.540f),
+        0.64f to Color.Black.copy(alpha = 0.380f),
+        0.78f to Color.Black.copy(alpha = 0.220f),
+        0.90f to Color.Black.copy(alpha = 0.140f),
+        1.00f to Color.Black.copy(alpha = 0.120f),
+    )
 
 /**
  * 打包传给单个 Pager 页面的业务交互回调，避免在多层 Composable 间重复透传零散参数。
@@ -359,5 +406,112 @@ internal fun DramaTopStatusBadges(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             )
         }
+    }
+}
+
+/**
+ * 底部文案区二维平滑渐变保护层（无点击拦截）：
+ * 纵向采用 C1 多停靠点缓入曲线，峰值覆盖剧名与简介并避开底部按钮重压；
+ * 横向通过 DstIn 余弦羽化在右侧操作栏之前自然收束，消除水平与竖直硬边。
+ */
+@Composable
+internal fun DramaBottomScrimLayer(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.dramaTextZoneScrim())
+}
+
+private fun Modifier.dramaTextZoneScrim(): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawBehind {
+            if (size.width <= 0f || size.height <= 0f) return@drawBehind
+            drawRect(
+                brush =
+                    Brush.verticalGradient(
+                        colorStops = VERTICAL_SCRIM_STOPS,
+                        startY = 0f,
+                        endY = size.height,
+                    ),
+            )
+            val fadeEndPx =
+                (size.width - SCRIM_RAIL_CLEARANCE_DP.dp.toPx())
+                    .coerceAtLeast(size.width * SCRIM_MIN_FADE_END_RATIO)
+            val fadeStartPx =
+                (fadeEndPx - SCRIM_HORIZONTAL_FEATHER_DP.dp.toPx())
+                    .coerceAtLeast(size.width * SCRIM_MIN_FADE_START_RATIO)
+            val s0 = (fadeStartPx / size.width).coerceIn(0f, 1f)
+            val s1 = (fadeEndPx / size.width).coerceIn(s0, 1f)
+            val span = s1 - s0
+            drawRect(
+                brush =
+                    Brush.horizontalGradient(
+                        colorStops =
+                            arrayOf(
+                                0f to Color.Black,
+                                s0 to Color.Black,
+                                (s0 + SCRIM_QUARTER * span) to Color.Black.copy(alpha = SCRIM_MASK_ALPHA_Q1),
+                                (s0 + SCRIM_HALF * span) to Color.Black.copy(alpha = SCRIM_HALF),
+                                (s0 + SCRIM_THREE_QUARTERS * span) to Color.Black.copy(alpha = SCRIM_MASK_ALPHA_Q3),
+                                s1 to Color.Transparent,
+                                1f to Color.Transparent,
+                            ),
+                        startX = 0f,
+                        endX = size.width,
+                    ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
+/**
+ * 底部剧名与简介列，叠加细腻文字投影以保障亮背景视频帧上的文字清晰可读。
+ */
+@Composable
+internal fun DramaBottomTextColumn(
+    episode: DramaEpisode,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(
+                    start = BOTTOM_TEXT_START_DP.dp,
+                    end = BOTTOM_TEXT_END_DP.dp,
+                    bottom = BOTTOM_TEXT_GAP_DP.dp,
+                ),
+        verticalArrangement = Arrangement.spacedBy(BOTTOM_TEXT_GAP_DP.dp),
+    ) {
+        Text(
+            text = "《${episode.dramaTitle}》 · ${episode.episodeTitle}",
+            color = Color.White,
+            fontSize = BOTTOM_TITLE_FONT_SP.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style =
+                LocalTextStyle.current.copy(
+                    shadow =
+                        Shadow(
+                            color = Color.Black.copy(alpha = TITLE_SHADOW_ALPHA),
+                            offset = Offset(0f, TITLE_SHADOW_OFFSET_Y),
+                            blurRadius = TITLE_SHADOW_BLUR_RADIUS,
+                        ),
+                ),
+        )
+        Text(
+            text = episode.synopsis,
+            color = Color.White.copy(alpha = BOTTOM_SYNOPSIS_ALPHA),
+            fontSize = BOTTOM_SYNOPSIS_FONT_SP.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style =
+                LocalTextStyle.current.copy(
+                    shadow =
+                        Shadow(
+                            color = Color.Black.copy(alpha = SYNOPSIS_SHADOW_ALPHA),
+                            offset = Offset(0f, SYNOPSIS_SHADOW_OFFSET_Y),
+                            blurRadius = SYNOPSIS_SHADOW_BLUR_RADIUS,
+                        ),
+                ),
+        )
     }
 }
