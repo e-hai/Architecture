@@ -141,13 +141,18 @@ class DramaFeedViewModelTest {
         val handle = DramaFeedPlayerHandle("ep_1")
         val viewModel = DramaFeedViewModel(sampleEpisodes)
 
-        // 低于 1000ms 阈值不落盘
+        // 低于或等于 3000ms 有效断点阈值不落盘（保留旧断点 / 新集忽略）
         viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 500L, durationMs = 20_000L, isPlaying = true))
+        viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 2_500L, durationMs = 20_000L, isPlaying = true))
         assertEquals(0L, fakeVideo.getProgress("ep_1"))
 
-        // 达到 1000ms 阈值后落盘
-        viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 1_500L, durationMs = 20_000L, isPlaying = true))
-        assertEquals(1_500L, fakeVideo.getProgress("ep_1"))
+        // 超过 3000ms 且满足 1000ms 节流阈值后落盘，低于 1000ms 变化被节流
+        viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 3_500L, durationMs = 20_000L, isPlaying = true))
+        assertEquals(3_500L, fakeVideo.getProgress("ep_1"))
+        viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 4_100L, durationMs = 20_000L, isPlaying = true))
+        assertEquals(3_500L, fakeVideo.getProgress("ep_1"))
+        viewModel.onProgressUpdate("ep_1", DramaPlaybackProgress(positionMs = 4_600L, durationMs = 20_000L, isPlaying = true))
+        assertEquals(4_600L, fakeVideo.getProgress("ep_1"))
 
         // 点按暂停 -> 恢复播放
         viewModel.onTogglePlayPause("ep_1", handle)
@@ -584,4 +589,82 @@ class DramaFeedViewModelTest {
             assertEquals(DramaActionSheetType.NONE, overlayState.activeActionSheet)
             assertFalse(overlayState.hasVisibleModal)
         }
+
+    @Test
+    fun testScrubbingPreviewsWithoutPersistingAndCommitsOnceOnRelease() {
+        val controller = FakeFeedController()
+        DramaFeedPlayerRegistry.attachController("ep_1", controller)
+        val handle = DramaFeedPlayerHandle("ep_1")
+        val viewModel = DramaFeedViewModel(sampleEpisodes)
+
+        viewModel.onProgressUpdate(
+            "ep_1",
+            DramaPlaybackProgress(positionMs = 1_000L, durationMs = 10_000L, isPlaying = true),
+        )
+        assertTrue(fakeVideo.savedProgressCalls.isEmpty())
+
+        // 拖拽开始：暂停播放并锁住断点写入
+        viewModel.onScrubStart("ep_1", handle)
+        assertEquals(1, controller.pauseCount)
+
+        // 连续模拟 25 次拖拽位移及拖拽期间播放器回传的实时 tick：仅预览 seek，不写断点！
+        for (step in 1..25) {
+            val previewPosMs = 3_200L + step * 100L
+            viewModel.onScrubPreview("ep_1", previewPosMs, handle)
+            viewModel.onProgressUpdate(
+                "ep_1",
+                DramaPlaybackProgress(positionMs = previewPosMs, durationMs = 10_000L, isPlaying = false),
+            )
+        }
+        assertTrue(fakeVideo.savedProgressCalls.isEmpty(), "拖拽过程中禁止写入断点存储")
+        assertTrue(controller.seeks.size >= 5, "拖拽过程中应节流下发实时预览 seek")
+
+        // 松手落位到 5000ms：只写一次 5000ms 断点并恢复播放，退出重进恢复到 5000ms
+        viewModel.onScrubEnd("ep_1", 5_000L, handle)
+        assertEquals(5_000L, controller.seeks.last())
+        assertEquals(1, controller.playCount)
+        assertEquals(listOf("ep_1" to 5_000L), fakeVideo.savedProgressCalls)
+        assertEquals(5_000L, fakeVideo.getProgress("ep_1"))
+
+        val reopenedViewModel = DramaFeedViewModel(sampleEpisodes)
+        assertEquals(5_000L, reopenedViewModel.uiState.value.initialPositionsMs["ep_1"])
+    }
+
+    @Test
+    fun testScrubToOneSecondDiscardsWriteAndPreservesExistingValidBreakpoint() {
+        val controller = FakeFeedController()
+        DramaFeedPlayerRegistry.attachController("ep_1", controller)
+        val handle = DramaFeedPlayerHandle("ep_1")
+        fakeVideo.saveProgress("ep_1", 5_000L, 10_000L)
+        fakeVideo.savedProgressCalls.clear()
+
+        val viewModel = DramaFeedViewModel(sampleEpisodes)
+        viewModel.onScrubStart("ep_1", handle)
+        viewModel.onScrubPreview("ep_1", 2_000L, handle)
+        viewModel.onScrubEnd("ep_1", 1_000L, handle)
+
+        // 1 秒起播有效但 <= 3s 不写断点：丢弃 1 秒写入并保留原有 5000ms 有效断点
+        assertEquals(1_000L, controller.seeks.last())
+        assertEquals(1, controller.playCount)
+        assertTrue(fakeVideo.savedProgressCalls.isEmpty())
+        assertEquals(5_000L, fakeVideo.getProgress("ep_1"))
+
+        viewModel.flushActiveProgress()
+        viewModel.onHostPaused(handle)
+        assertEquals(5_000L, fakeVideo.getProgress("ep_1"))
+
+        val reopenedViewModel = DramaFeedViewModel(sampleEpisodes)
+        assertEquals(5_000L, reopenedViewModel.uiState.value.initialPositionsMs["ep_1"])
+
+        // 全新剧集从未保存过断点时，拖到 1000ms 后重进也不得恢复成 1000ms（按 <=3s 丢弃归 0）
+        val freshHandle = DramaFeedPlayerHandle("ep_2")
+        DramaFeedPlayerRegistry.attachController("ep_2", controller)
+        viewModel.switchToIndex(1)
+        viewModel.onScrubStart("ep_2", freshHandle)
+        viewModel.onScrubEnd("ep_2", 1_000L, freshHandle)
+        assertEquals(0L, fakeVideo.getProgress("ep_2"))
+
+        val freshReopened = DramaFeedViewModel(episodes = sampleEpisodes, initialIndex = 1)
+        assertEquals(0L, freshReopened.uiState.value.initialPositionsMs["ep_2"] ?: 0L)
+    }
 }

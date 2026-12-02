@@ -121,4 +121,17 @@ class DramaFeedPlayerRegistryTest {
         DramaFeedPlayerRegistry.dispatchCompleted("ep_done")
         assertEquals(1, completionCount)
     }
+
+    @Test
+    fun testFormatDramaTimestampAndCalculateScrubPosition() {
+        assertEquals("00:00", formatDramaTimestamp(0L))
+        assertEquals("00:00", formatDramaTimestamp(-500L))
+        assertEquals("00:05", formatDramaTimestamp(5_000L))
+        assertEquals("07:15", formatDramaTimestamp(435_000L))
+
+        assertEquals(0L, calculateScrubPositionMs(touchX = -20f, widthPx = 1000f, durationMs = 10_000L))
+        assertEquals(5_000L, calculateScrubPositionMs(touchX = 500f, widthPx = 1000f, durationMs = 10_000L))
+        assertEquals(10_000L, calculateScrubPositionMs(touchX = 1200f, widthPx = 1000f, durationMs = 10_000L))
+        assertEquals(0L, calculateScrubPositionMs(touchX = 200f, widthPx = 0f, durationMs = 10_000L))
+    }
 }

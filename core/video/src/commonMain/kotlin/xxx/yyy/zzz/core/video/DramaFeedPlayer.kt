@@ -2,11 +2,7 @@ package xxx.yyy.zzz.core.video
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,18 +13,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.persistentMapOf
 import xxx.yyy.zzz.core.ui.nativehost.NativeViewHost
 import xxx.yyy.zzz.core.ui.nativehost.NativeViewRequest
 
-private const val DEFAULT_MICRO_BAR_HEIGHT_DP = 2
-private const val PROGRESS_FULL_PERCENT = 1.0f
 private const val FALLBACK_TEXT_ALPHA = 0.65f
-private const val MICRO_BAR_TRACK_ALPHA = 0.25f
-private const val MICRO_BAR_BUFFER_ALPHA = 0.45f
-private const val MICRO_BAR_FILL_ALPHA = 0.95f
 
 /**
  * 短剧竖滑 Feed 原生视图注册标识与参数键常量定义。
@@ -337,100 +327,4 @@ fun DramaFeedPlayer(
             }
         },
     )
-}
-
-/**
- * 跨平台短剧底部微型拖拽进度条组件。
- * Android / iOS 宿主分别渲染各自 `VideoKit` 原生 `FeedMicroProgressBar`，测试或未注册环境自动降级为纯 Compose 极细线。
- *
- * @param positionMs 当前播放位置毫秒数
- * @param bufferedMs 当前已缓冲位置毫秒数
- * @param durationMs 视频总时长毫秒数
- * @param onSeekTo 用户拖拽松手后回调目标毫秒数
- * @param modifier Compose 布局修饰符
- * @param instanceKey 多页 Pager 实例隔离键
- */
-@Composable
-fun DramaFeedMicroProgressBar(
-    positionMs: Long,
-    bufferedMs: Long,
-    durationMs: Long,
-    onSeekTo: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    instanceKey: String = "default",
-) {
-    DisposableEffect(instanceKey, onSeekTo) {
-        DramaFeedPlayerRegistry.registerSeekListener(instanceKey, onSeekTo)
-        onDispose {
-            DramaFeedPlayerRegistry.unregisterSeekListener(instanceKey)
-        }
-    }
-
-    val request =
-        remember(instanceKey, positionMs, bufferedMs, durationMs) {
-            NativeViewRequest(
-                viewType = DramaFeedViewTypes.MICRO_PROGRESS_BAR,
-                instanceKey = instanceKey,
-                params =
-                    persistentMapOf(
-                        DramaFeedViewTypes.PARAM_POSITION_MS to positionMs.toString(),
-                        DramaFeedViewTypes.PARAM_BUFFERED_MS to bufferedMs.toString(),
-                        DramaFeedViewTypes.PARAM_DURATION_MS to durationMs.toString(),
-                    ),
-            )
-        }
-
-    NativeViewHost(
-        request = request,
-        modifier = modifier,
-        fallback = {
-            FallbackMicroProgressBar(
-                positionMs = positionMs,
-                bufferedMs = bufferedMs,
-                durationMs = durationMs,
-            )
-        },
-    )
-}
-
-@Composable
-private fun FallbackMicroProgressBar(
-    positionMs: Long,
-    bufferedMs: Long,
-    durationMs: Long,
-) {
-    val safeDuration = durationMs.coerceAtLeast(1L).toFloat()
-    val progressRatio = (positionMs.toFloat() / safeDuration).coerceIn(0f, PROGRESS_FULL_PERCENT)
-    val bufferRatio = (bufferedMs.toFloat() / safeDuration).coerceIn(0f, PROGRESS_FULL_PERCENT)
-
-    BoxWithConstraints(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(DEFAULT_MICRO_BAR_HEIGHT_DP.dp)
-                .testTag("drama_micro_bar_fallback"),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(DEFAULT_MICRO_BAR_HEIGHT_DP.dp)
-                    .background(Color.White.copy(alpha = MICRO_BAR_TRACK_ALPHA)),
-        )
-        Box(
-            modifier =
-                Modifier
-                    .width(maxWidth * bufferRatio)
-                    .height(DEFAULT_MICRO_BAR_HEIGHT_DP.dp)
-                    .background(Color.White.copy(alpha = MICRO_BAR_BUFFER_ALPHA)),
-        )
-        Box(
-            modifier =
-                Modifier
-                    .width(maxWidth * progressRatio)
-                    .height(DEFAULT_MICRO_BAR_HEIGHT_DP.dp)
-                    .background(Color.White.copy(alpha = MICRO_BAR_FILL_ALPHA)),
-        )
-    }
 }

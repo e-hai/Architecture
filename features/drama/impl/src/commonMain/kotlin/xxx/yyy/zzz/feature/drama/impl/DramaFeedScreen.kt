@@ -178,6 +178,9 @@ private fun DramaFeedPagerItem(
                 onTogglePlayPause = { eventSink.onTogglePlayPause(episode.id, handle) },
                 onToggleLike = { eventSink.onToggleLike(episode.id) },
                 onProgress = { snapshot -> eventSink.onProgress(episode.id, snapshot) },
+                onScrubStart = { eventSink.onScrubStart(episode.id, handle) },
+                onScrubPreview = { previewMs -> eventSink.onScrubPreview(episode.id, previewMs, handle) },
+                onScrubEnd = { targetMs -> eventSink.onScrubEnd(episode.id, targetMs, handle) },
                 onSeekTo = { targetMs -> eventSink.onSeekTo(episode.id, targetMs, handle) },
                 onCompleted = { eventSink.onComplete(episode.id) },
                 onToggleAutoPlayNext = eventSink.onToggleAutoPlayNext,
@@ -271,6 +274,9 @@ private data class DramaPageActions(
     val onTogglePlayPause: () -> Unit,
     val onToggleLike: () -> Unit,
     val onProgress: (DramaPlaybackProgress) -> Unit,
+    val onScrubStart: () -> Unit,
+    val onScrubPreview: (Long) -> Unit,
+    val onScrubEnd: (Long) -> Unit,
     val onSeekTo: (Long) -> Unit,
     val onCompleted: () -> Unit,
     val onToggleAutoPlayNext: () -> Unit,
@@ -395,6 +401,9 @@ private fun DramaFeedControlsOverlay(
                 applyBottomInsets = showBackButton,
                 progress = progress,
                 autoPlayNext = autoPlayNext,
+                onScrubStart = actions.onScrubStart,
+                onScrubPreview = actions.onScrubPreview,
+                onScrubEnd = actions.onScrubEnd,
                 onSeekTo = actions.onSeekTo,
                 onToggleAutoPlayNext = actions.onToggleAutoPlayNext,
                 onOpenEpisodePicker = actions.onOpenEpisodePicker,
@@ -568,6 +577,9 @@ private fun DramaBottomInfoOverlay(
     applyBottomInsets: Boolean,
     progress: DramaPlaybackProgress,
     autoPlayNext: Boolean,
+    onScrubStart: () -> Unit,
+    onScrubPreview: (Long) -> Unit,
+    onScrubEnd: (Long) -> Unit,
     onSeekTo: (Long) -> Unit,
     onToggleAutoPlayNext: () -> Unit,
     onOpenEpisodePicker: () -> Unit,
@@ -598,10 +610,11 @@ private fun DramaBottomInfoOverlay(
 
             Spacer(modifier = Modifier.height(DramaSpacing.ProgressTopGap))
 
+            val effectiveDurationMs = if (progress.durationMs > 0L) progress.durationMs else episode.durationMs
             DramaFeedMicroProgressBar(
                 positionMs = progress.positionMs,
                 bufferedMs = progress.bufferedMs,
-                durationMs = progress.durationMs,
+                durationMs = effectiveDurationMs,
                 onSeekTo = onSeekTo,
                 modifier =
                     Modifier
@@ -609,6 +622,9 @@ private fun DramaBottomInfoOverlay(
                         .height(MIN_INTERACTIVE_TARGET_DP.dp)
                         .testTag("drama_micro_progress_${episode.id}"),
                 instanceKey = instanceKey,
+                onScrubStart = onScrubStart,
+                onScrubChange = onScrubPreview,
+                onScrubEnd = onScrubEnd,
             )
 
             Spacer(modifier = Modifier.height(DramaSpacing.ProgressBottomGap))

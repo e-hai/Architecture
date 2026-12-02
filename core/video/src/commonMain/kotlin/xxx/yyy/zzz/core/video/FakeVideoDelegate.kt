@@ -11,6 +11,7 @@ class FakeVideoDelegate : VideoDelegate {
     val preloadedUrls = mutableListOf<String>()
     val cachedBytesMap = mutableMapOf<String, Long>()
     val progressStore = mutableMapOf<String, Long>()
+    val savedProgressCalls = mutableListOf<Pair<String, Long>>()
     var clearCacheCalled: Boolean = false
         private set
 
@@ -53,6 +54,7 @@ class FakeVideoDelegate : VideoDelegate {
         positionMs: Long,
         durationMs: Long,
     ) {
+        savedProgressCalls.add(videoId to positionMs)
         progressStore[videoId] = positionMs
     }
 
