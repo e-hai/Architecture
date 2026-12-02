@@ -94,6 +94,12 @@ class DramaFeedViewModel(
 
         val restoredPosMs = resolveResumePositionMs(target, currentState)
         val cachedSnapshot = computeCachedEpisodeIds(episodes)
+        val nextPrompt =
+            if (restoredPosMs > MIN_VALID_BREAKPOINT_MS) {
+                DramaResumePrompt(episodeId = target.id, positionMs = restoredPosMs)
+            } else {
+                null
+            }
 
         // 切集统一口径：上下滑 / 选集跳转 / 自动连播切至新集时，重置 controlsVisible = true 展示新剧集信息，
         // 取消上一集遗留倒计时，并在新集处于（或随后进入）活跃播放态时重新开始 3 秒自动隐藏倒计时。
@@ -107,6 +113,7 @@ class DramaFeedViewModel(
                 initialPositionsMs =
                     (state.initialPositionsMs + (target.id to restoredPosMs)).toImmutableMap(),
                 controlsVisible = true,
+                resumePrompt = nextPrompt,
             )
         }
         scheduleControlsAutoHideTimer()
@@ -288,6 +295,7 @@ class DramaFeedViewModel(
                     completedEpisodeIds = (state.completedEpisodeIds + episodeId).toImmutableSet(),
                     pausedIds = (state.pausedIds + episodeId).toImmutableSet(),
                     controlsVisible = true,
+                    resumePrompt = if (state.resumePrompt?.episodeId == episodeId) null else state.resumePrompt,
                 )
             }
             val reason = if (!hasNextEpisode) "final episode" else "autoPlayNext=false"
@@ -392,7 +400,12 @@ class DramaFeedViewModel(
         lastPreviewSeekMs = -1L
         cancelControlsAutoHideTimer()
         handle.pause()
-        mutableUiState.update { state -> state.copy(controlsVisible = true) }
+        mutableUiState.update { state ->
+            state.copy(
+                controlsVisible = true,
+                resumePrompt = if (state.resumePrompt?.episodeId == episodeId) null else state.resumePrompt,
+            )
+        }
         CoreLog.i(LogTags.VIDEO, "DramaFeed scrubStart ep=$episodeId")
     }
 
@@ -471,6 +484,45 @@ class DramaFeedViewModel(
                     } else {
                         state.initialPositionsMs
                     },
+                controlsVisible = true,
+            )
+        }
+        scheduleControlsAutoHideTimer()
+    }
+
+    /**
+     * 点击顶部「继续播放」续播提示：跳转到已存断点位置并起播，随后收起提示条。
+     */
+    fun onConfirmResumePrompt(
+        episodeId: String,
+        handle: DramaFeedPlayerHandle,
+    ) {
+        val currentState = mutableUiState.value
+        val prompt = currentState.resumePrompt ?: return
+        if (prompt.episodeId != episodeId) return
+
+        val episode = currentState.episodes.firstOrNull { it.id == episodeId }
+        val prevProgress = currentState.progressMap[episodeId] ?: DramaPlaybackProgress()
+        val durationMs = prevProgress.durationMs.takeIf { it > 0L } ?: episode?.durationMs ?: 0L
+        handle.seekTo(prompt.positionMs)
+        handle.play()
+        CoreLog.i(
+            LogTags.VIDEO,
+            "DramaFeed resumePrompt confirmed ep=$episodeId seekTo=${prompt.positionMs}ms",
+        )
+        mutableUiState.update { state ->
+            val updatedProgress =
+                prevProgress.copy(
+                    positionMs = prompt.positionMs,
+                    durationMs = durationMs,
+                    isPlaying = true,
+                )
+            state.copy(
+                resumePrompt = null,
+                pausedIds = (state.pausedIds - episodeId).toImmutableSet(),
+                completedEpisodeIds = (state.completedEpisodeIds - episodeId).toImmutableSet(),
+                progressMap = (state.progressMap + (episodeId to updatedProgress)).toImmutableMap(),
+                initialPositionsMs = (state.initialPositionsMs + (episodeId to prompt.positionMs)).toImmutableMap(),
                 controlsVisible = true,
             )
         }
@@ -659,11 +711,18 @@ private fun buildInitialState(
         } else {
             persistentMapOf()
         }
+    val initialPrompt =
+        if (startEpisode != null && savedPos > MIN_VALID_BREAKPOINT_MS) {
+            DramaResumePrompt(episodeId = startEpisode.id, positionMs = savedPos)
+        } else {
+            null
+        }
     return DramaFeedUiState(
         episodes = episodes,
         activeIndex = startIndex,
         cachedIds = computeCachedEpisodeIds(episodes),
         initialPositionsMs = initialPosMap,
+        resumePrompt = initialPrompt,
     )
 }
 

@@ -11,6 +11,18 @@ import xxx.yyy.zzz.core.video.DramaPlaybackProgress
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 /**
+ * 顶部续播提示横条状态：当历史/断点位置超过 3 秒有效阈值时展示，点击「继续播放」即从该位置起播。
+ *
+ * @property episodeId 对应的剧集 ID
+ * @property positionMs 已保存的断点毫秒位置
+ */
+@Immutable
+data class DramaResumePrompt(
+    val episodeId: String,
+    val positionMs: Long,
+)
+
+/**
  * 短剧竖滑 Feed UI 不可变状态模型。
  *
  * @property episodes 当前剧集列表
@@ -24,6 +36,7 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
  * @property autoPlayNext 单集播完后是否自动连播下一集
  * @property completedEpisodeIds 当前停留于结尾完成态的剧集 ID 集合
  * @property controlsVisible 播放控件层当前是否可见（默认显示，播放 3 秒后自动隐藏，暂停时常驻）
+ * @property resumePrompt 当前剧集超过 3 秒断点的顶部续播提示（null 表示无提示）
  */
 @Immutable
 data class DramaFeedUiState(
@@ -38,4 +51,5 @@ data class DramaFeedUiState(
     val autoPlayNext: Boolean = true,
     val completedEpisodeIds: ImmutableSet<String> = persistentSetOf(),
     val controlsVisible: Boolean = true,
+    val resumePrompt: DramaResumePrompt? = null,
 )

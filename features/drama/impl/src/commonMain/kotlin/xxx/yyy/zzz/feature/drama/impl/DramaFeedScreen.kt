@@ -75,6 +75,7 @@ private const val PAGE_OFFSCREEN_PRELOAD_COUNT = 1
 private const val BOTTOM_SCRIM_HEADROOM_DP = 56
 private const val RIGHT_RAIL_BOTTOM_OFFSET_DP = 64
 private const val END_RAIL_RESERVE_DP = 76
+private const val RESUME_PROMPT_END_RESERVE_DP = 60
 private const val THOUSAND_THRESHOLD = 1000
 private const val TENTH_MOD = 10
 private const val HUNDRED_DIVISOR = 100
@@ -181,6 +182,7 @@ private fun DramaFeedPagerItem(
                 onScrubStart = { eventSink.onScrubStart(episode.id, handle) },
                 onScrubPreview = { previewMs -> eventSink.onScrubPreview(episode.id, previewMs, handle) },
                 onScrubEnd = { targetMs -> eventSink.onScrubEnd(episode.id, targetMs, handle) },
+                onConfirmResume = { eventSink.onConfirmResume(episode.id, handle) },
                 onSeekTo = { targetMs -> eventSink.onSeekTo(episode.id, targetMs, handle) },
                 onCompleted = { eventSink.onComplete(episode.id) },
                 onToggleAutoPlayNext = eventSink.onToggleAutoPlayNext,
@@ -205,6 +207,7 @@ private fun DramaFeedPagerItem(
         autoPlayNext = uiState.autoPlayNext,
         progress = uiState.progressMap[episode.id] ?: DramaPlaybackProgress(),
         initialPositionMs = uiState.initialPositionsMs[episode.id] ?: 0L,
+        resumePositionMs = uiState.resumePrompt?.takeIf { it.episodeId == episode.id }?.positionMs,
         handle = handle,
         prevVideoUrl = uiState.episodes.getOrNull(pageIndex - 1)?.videoUrl,
         nextVideoUrl = uiState.episodes.getOrNull(pageIndex + 1)?.videoUrl,
@@ -277,6 +280,7 @@ private data class DramaPageActions(
     val onScrubStart: () -> Unit,
     val onScrubPreview: (Long) -> Unit,
     val onScrubEnd: (Long) -> Unit,
+    val onConfirmResume: () -> Unit,
     val onSeekTo: (Long) -> Unit,
     val onCompleted: () -> Unit,
     val onToggleAutoPlayNext: () -> Unit,
@@ -301,6 +305,7 @@ private fun DramaFeedPage(
     autoPlayNext: Boolean,
     progress: DramaPlaybackProgress,
     initialPositionMs: Long,
+    resumePositionMs: Long?,
     handle: DramaFeedPlayerHandle,
     prevVideoUrl: String?,
     nextVideoUrl: String?,
@@ -344,6 +349,7 @@ private fun DramaFeedPage(
             playbackSpeed = playbackSpeed,
             autoPlayNext = autoPlayNext,
             progress = progress,
+            resumePositionMs = resumePositionMs,
             actions = actions,
         )
     }
@@ -362,6 +368,7 @@ private fun DramaFeedControlsOverlay(
     playbackSpeed: Float,
     autoPlayNext: Boolean,
     progress: DramaPlaybackProgress,
+    resumePositionMs: Long?,
     actions: DramaPageActions,
 ) {
     AnimatedVisibility(
@@ -375,6 +382,8 @@ private fun DramaFeedControlsOverlay(
                 isCached = isCached,
                 showBackButton = showBackButton,
                 playbackSpeed = playbackSpeed,
+                resumePositionMs = resumePositionMs,
+                onConfirmResume = actions.onConfirmResume,
                 onOpenSpeedPanel = actions.onOpenSpeedPanel,
                 onBack = actions.onBack,
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -419,6 +428,8 @@ private fun DramaTopOverlay(
     isCached: Boolean,
     showBackButton: Boolean,
     playbackSpeed: Float,
+    resumePositionMs: Long?,
+    onConfirmResume: () -> Unit,
     onOpenSpeedPanel: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -428,12 +439,7 @@ private fun DramaTopOverlay(
             modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(
-                    start = DramaSpacing.Lg,
-                    end = DramaSpacing.Lg,
-                    top = DramaSpacing.Lg,
-                    bottom = DramaSpacing.Sm,
-                ),
+                .padding(start = DramaSpacing.Lg, end = DramaSpacing.Lg, top = DramaSpacing.Lg, bottom = DramaSpacing.Sm),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -444,10 +450,8 @@ private fun DramaTopOverlay(
                 Box(
                     modifier =
                         Modifier
-                            .defaultMinSize(
-                                minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
-                                minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
-                            ).testTag("drama_back_button")
+                            .defaultMinSize(minWidth = MIN_INTERACTIVE_TARGET_DP.dp, minHeight = MIN_INTERACTIVE_TARGET_DP.dp)
+                            .testTag("drama_back_button")
                             .clickable(onClick = onBack),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -473,12 +477,13 @@ private fun DramaTopOverlay(
             PlaybackSpeedCapsule(playbackSpeed = playbackSpeed, onClick = onOpenSpeedPanel)
         }
         if (showBackButton) {
-            DramaTopStatusBadges(
-                episode = episode,
-                isCached = isCached,
-                modifier = Modifier.padding(top = DramaSpacing.Xs),
-            )
+            DramaTopStatusBadges(episode = episode, isCached = isCached, modifier = Modifier.padding(top = DramaSpacing.Xs))
         }
+        DramaResumePromptBanner(
+            resumePositionMs = resumePositionMs,
+            onConfirm = onConfirmResume,
+            modifier = Modifier.padding(top = DramaSpacing.Sm, end = RESUME_PROMPT_END_RESERVE_DP.dp),
+        )
     }
 }
 

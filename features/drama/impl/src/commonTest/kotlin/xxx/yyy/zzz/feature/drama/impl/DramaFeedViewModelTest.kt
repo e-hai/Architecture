@@ -20,6 +20,7 @@ import xxx.yyy.zzz.core.video.DramaFeedPlayerRegistry
 import xxx.yyy.zzz.core.video.DramaPlaybackProgress
 import xxx.yyy.zzz.core.video.FakeVideoDelegate
 import xxx.yyy.zzz.core.video.VideoDelegate
+import xxx.yyy.zzz.core.video.formatDramaTimestamp
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import xxx.yyy.zzz.feature.drama.api.DramaMetrics
 import kotlin.test.AfterTest
@@ -666,5 +667,42 @@ class DramaFeedViewModelTest {
 
         val freshReopened = DramaFeedViewModel(episodes = sampleEpisodes, initialIndex = 1)
         assertEquals(0L, freshReopened.uiState.value.initialPositionsMs["ep_2"] ?: 0L)
+    }
+
+    @Test
+    fun testResumePromptShownOnlyAboveThreeSecondsAndConfirmSeeksAndPlays() {
+        val controller = FakeFeedController()
+        DramaFeedPlayerRegistry.attachController("ep_1", controller)
+        DramaFeedPlayerRegistry.attachController("ep_2", controller)
+        val ep1Handle = DramaFeedPlayerHandle("ep_1")
+        val ep2Handle = DramaFeedPlayerHandle("ep_2")
+
+        // 1 秒 / 3 秒断点不应弹出顶部续播提示
+        fakeVideo.saveProgress("ep_1", 1_000L, 10_000L)
+        fakeVideo.saveProgress("ep_2", 3_000L, 10_000L)
+        val noPromptVm = DramaFeedViewModel(sampleEpisodes)
+        assertEquals(null, noPromptVm.uiState.value.resumePrompt)
+        noPromptVm.switchToIndex(1)
+        assertEquals(null, noPromptVm.uiState.value.resumePrompt)
+
+        // > 3 秒有效断点应弹出“上次看到 MM:SS”，点击“继续播放”后 seek + play 并收起
+        fakeVideo.saveProgress("ep_1", 5_000L, 10_000L)
+        fakeVideo.saveProgress("ep_2", 435_000L, 600_000L)
+        val promptVm = DramaFeedViewModel(sampleEpisodes)
+        assertEquals(DramaResumePrompt("ep_1", 5_000L), promptVm.uiState.value.resumePrompt)
+        assertEquals("00:05", formatDramaTimestamp(5_000L))
+
+        promptVm.onConfirmResumePrompt("ep_1", ep1Handle)
+        assertEquals(5_000L, controller.seeks.last())
+        assertEquals(1, controller.playCount)
+        assertEquals(null, promptVm.uiState.value.resumePrompt)
+
+        // 切集到第 2 集有 07:15 断点时展示顶部提示；开始手动拖拽进度条也应收起提示
+        promptVm.switchToIndex(1)
+        assertEquals(DramaResumePrompt("ep_2", 435_000L), promptVm.uiState.value.resumePrompt)
+        assertEquals("07:15", formatDramaTimestamp(435_000L))
+
+        promptVm.onScrubStart("ep_2", ep2Handle)
+        assertEquals(null, promptVm.uiState.value.resumePrompt)
     }
 }

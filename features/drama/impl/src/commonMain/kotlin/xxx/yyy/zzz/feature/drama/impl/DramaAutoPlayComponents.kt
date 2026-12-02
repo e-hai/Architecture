@@ -58,6 +58,7 @@ import xxx.yyy.zzz.core.ui.DramaStrokes
 import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
 import xxx.yyy.zzz.core.video.DramaPlaybackProgress
+import xxx.yyy.zzz.core.video.formatDramaTimestamp
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val TOGGLE_ON_ALPHA = 0.88f
@@ -79,6 +80,8 @@ private const val SCRIM_THREE_QUARTERS = 0.75f
 private const val SCRIM_MASK_ALPHA_Q1 = 0.85f
 private const val SCRIM_MASK_ALPHA_Q3 = 0.15f
 private const val BOTTOM_TEXT_END_DP = 76
+private const val RESUME_CONFIRM_MIN_HEIGHT_DP = 48
+private const val RESUME_CTA_BG_ALPHA = 0.92f
 
 private val VERTICAL_SCRIM_STOPS =
     arrayOf(
@@ -108,6 +111,7 @@ internal data class DramaFeedEventSink(
     val onScrubStart: (String, DramaFeedPlayerHandle) -> Unit,
     val onScrubPreview: (String, Long, DramaFeedPlayerHandle) -> Unit,
     val onScrubEnd: (String, Long, DramaFeedPlayerHandle) -> Unit,
+    val onConfirmResume: (String, DramaFeedPlayerHandle) -> Unit,
     val onSeekTo: (String, Long, DramaFeedPlayerHandle) -> Unit,
     val onComplete: (String) -> Unit,
     val onToggleAutoPlayNext: () -> Unit,
@@ -134,6 +138,7 @@ internal fun rememberDramaFeedEventSink(
             onScrubStart = viewModel::onScrubStart,
             onScrubPreview = viewModel::onScrubPreview,
             onScrubEnd = viewModel::onScrubEnd,
+            onConfirmResume = viewModel::onConfirmResumePrompt,
             onSeekTo = viewModel::onSeekTo,
             onComplete = viewModel::onEpisodeCompleted,
             onToggleAutoPlayNext = viewModel::onToggleAutoPlayNext,
@@ -493,5 +498,69 @@ internal fun DramaBottomTextColumn(
             overflow = TextOverflow.Ellipsis,
             style = LocalTextStyle.current.copy(shadow = DramaTypeTokens.TextShadow),
         )
+    }
+}
+
+/**
+ * 顶部断点续播提示条：进入已有有效断点（> 3 秒）的剧集时淡入展示“上次看到 MM:SS”与“继续播放”按钮。
+ */
+@Composable
+internal fun DramaResumePromptBanner(
+    resumePositionMs: Long?,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = resumePositionMs != null && resumePositionMs > 0L,
+        enter = fadeIn(tween(durationMillis = DramaMotion.DURATION_STANDARD_MS, easing = DramaMotion.Easing)),
+        exit = fadeOut(tween(durationMillis = DramaMotion.DURATION_STANDARD_MS, easing = DramaMotion.Easing)),
+    ) {
+        val safePosMs = resumePositionMs ?: return@AnimatedVisibility
+        Surface(
+            modifier = modifier.testTag("drama_resume_prompt_banner"),
+            color = DramaColors.PanelSurfaceTranslucent,
+            shape = DramaShapes.Pill,
+            border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = DramaSpacing.Md, end = DramaSpacing.Xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
+            ) {
+                Text(
+                    text = "上次看到 ${formatDramaTimestamp(safePosMs)}",
+                    color = DramaColors.TextSecondary,
+                    fontSize = DramaTypeTokens.ChipSize,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag("drama_resume_prompt_text"),
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = RESUME_CONFIRM_MIN_HEIGHT_DP.dp)
+                            .testTag("drama_resume_confirm_button")
+                            .semantics { contentDescription = "继续播放" }
+                            .clickable(onClick = onConfirm),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        color = DramaColors.AccentBrand.copy(alpha = RESUME_CTA_BG_ALPHA),
+                        shape = DramaShapes.Pill,
+                    ) {
+                        Text(
+                            text = "继续播放",
+                            color = DramaColors.TextPrimary,
+                            fontSize = DramaTypeTokens.ChipSize,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = DramaSpacing.Xs),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
