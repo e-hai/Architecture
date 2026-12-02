@@ -1,5 +1,12 @@
 package xxx.yyy.zzz.feature.drama.impl
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,22 +23,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -43,33 +48,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import xxx.yyy.zzz.core.ui.DramaColors
+import xxx.yyy.zzz.core.ui.DramaMotion
+import xxx.yyy.zzz.core.ui.DramaShapes
+import xxx.yyy.zzz.core.ui.DramaSpacing
+import xxx.yyy.zzz.core.ui.DramaStatusChip
+import xxx.yyy.zzz.core.ui.DramaStatusTone
+import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
 import xxx.yyy.zzz.core.video.DramaPlaybackProgress
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
-private const val TOGGLE_ON_COLOR = 0xFFFF3868
-private const val TOGGLE_ON_ALPHA = 0.78f
-private const val TOGGLE_OFF_ALPHA = 0.24f
-private const val OVERLAY_CARD_BG_COLOR = 0xFF1A1A22
-private const val OVERLAY_CARD_BG_ALPHA = 0.88f
-private const val OVERLAY_BORDER_ALPHA = 0.18f
-private const val OVERLAY_SUBTITLE_ALPHA = 0.78f
-private const val OVERLAY_CARD_CORNER_DP = 16
+private const val TOGGLE_ON_ALPHA = 0.88f
 private const val OVERLAY_MAX_WIDTH_DP = 280
-private const val TOGGLE_CORNER_DP = 14
-private const val TOGGLE_FONT_SP = 12
-private const val TITLE_FONT_SP = 20
-private const val SUBTITLE_FONT_SP = 13
-private const val PLAY_PAUSE_BG_ALPHA = 0.56f
+private const val PLAY_PAUSE_BG_ALPHA = 0.58f
 private const val PLAY_PAUSE_BUTTON_SIZE_DP = 72
-private const val PLAY_PAUSE_ICON_SP = 26
+private const val PLAY_PAUSE_ICON_SP = 24
 private const val PAUSE_BAR_GAP_DP = 6
 private const val PAUSE_BAR_WIDTH_DP = 5
 private const val PAUSE_BAR_HEIGHT_DP = 22
 private const val PAUSE_BAR_CORNER_DP = 2
-private const val STATUS_BADGE_BG_ALPHA = 0.48f
-private const val STATUS_CACHED_COLOR = 0xFF2E7D32
-private const val STATUS_BADGE_CORNER_DP = 12
 private const val SCRIM_RAIL_CLEARANCE_DP = 48
 private const val SCRIM_HORIZONTAL_FEATHER_DP = 68
 private const val SCRIM_MIN_FADE_END_RATIO = 0.55f
@@ -79,18 +78,7 @@ private const val SCRIM_HALF = 0.50f
 private const val SCRIM_THREE_QUARTERS = 0.75f
 private const val SCRIM_MASK_ALPHA_Q1 = 0.85f
 private const val SCRIM_MASK_ALPHA_Q3 = 0.15f
-private const val BOTTOM_TEXT_START_DP = 16
 private const val BOTTOM_TEXT_END_DP = 76
-private const val BOTTOM_TEXT_GAP_DP = 4
-private const val BOTTOM_TITLE_FONT_SP = 16
-private const val BOTTOM_SYNOPSIS_FONT_SP = 13
-private const val BOTTOM_SYNOPSIS_ALPHA = 0.90f
-private const val TITLE_SHADOW_ALPHA = 0.60f
-private const val TITLE_SHADOW_OFFSET_Y = 1.5f
-private const val TITLE_SHADOW_BLUR_RADIUS = 6f
-private const val SYNOPSIS_SHADOW_ALPHA = 0.55f
-private const val SYNOPSIS_SHADOW_OFFSET_Y = 1f
-private const val SYNOPSIS_SHADOW_BLUR_RADIUS = 4f
 
 private val VERTICAL_SCRIM_STOPS =
     arrayOf(
@@ -158,12 +146,19 @@ internal fun AutoPlayToggleChip(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bgColor =
-        if (enabled) {
-            Color(TOGGLE_ON_COLOR).copy(alpha = TOGGLE_ON_ALPHA)
-        } else {
-            Color.Black.copy(alpha = TOGGLE_OFF_ALPHA)
-        }
+    val bgColor by animateColorAsState(
+        targetValue =
+            if (enabled) {
+                DramaColors.AccentBrand.copy(alpha = TOGGLE_ON_ALPHA)
+            } else {
+                DramaColors.OverlayGlassTranslucent
+            },
+        animationSpec = tween(durationMillis = DramaMotion.DURATION_FAST_MS, easing = DramaMotion.Easing),
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (enabled) DramaColors.AccentBrand else DramaColors.BorderHairline,
+        animationSpec = tween(durationMillis = DramaMotion.DURATION_FAST_MS, easing = DramaMotion.Easing),
+    )
 
     Box(
         modifier =
@@ -177,17 +172,17 @@ internal fun AutoPlayToggleChip(
     ) {
         Surface(
             color = bgColor,
-            shape = RoundedCornerShape(TOGGLE_CORNER_DP.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = OVERLAY_BORDER_ALPHA)),
+            shape = DramaShapes.Pill,
+            border = BorderStroke(DramaStrokes.Hairline, borderColor),
         ) {
             Text(
                 text = if (enabled) "连播 开" else "连播 关",
-                color = Color.White,
-                fontSize = TOGGLE_FONT_SP.sp,
+                color = DramaColors.TextPrimary,
+                fontSize = DramaTypeTokens.ChipSize,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = 6.dp),
             )
         }
     }
@@ -217,32 +212,32 @@ internal fun DramaCompletionOverlay(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Surface(
-            color = Color(OVERLAY_CARD_BG_COLOR).copy(alpha = OVERLAY_CARD_BG_ALPHA),
-            shape = RoundedCornerShape(OVERLAY_CARD_CORNER_DP.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = OVERLAY_BORDER_ALPHA)),
+            color = DramaColors.PanelSurfaceTranslucent,
+            shape = DramaShapes.Large,
+            border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
             modifier =
                 Modifier
                     .widthIn(max = OVERLAY_MAX_WIDTH_DP.dp)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = DramaSpacing.Xl)
                     .testTag("drama_completed_banner")
                     .clickable(interactionSource = cardInteraction, indication = null, onClick = {}),
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                modifier = Modifier.padding(horizontal = DramaSpacing.Xl, vertical = DramaSpacing.Lg),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
             ) {
                 Text(
                     text = headlineText,
-                    color = Color.White,
-                    fontSize = TITLE_FONT_SP.sp,
+                    color = DramaColors.TextPrimary,
+                    fontSize = DramaTypeTokens.SheetTitleSize,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.testTag(headlineTag),
                 )
                 Text(
                     text = subtitleText,
-                    color = Color.White.copy(alpha = OVERLAY_SUBTITLE_ALPHA),
-                    fontSize = SUBTITLE_FONT_SP.sp,
+                    color = DramaColors.TextSecondary,
+                    fontSize = DramaTypeTokens.BodySize,
                     textAlign = TextAlign.Center,
                 )
                 DramaReplayButton(onReplay = onReplay)
@@ -256,7 +251,7 @@ private fun DramaReplayButton(onReplay: () -> Unit) {
     Box(
         modifier =
             Modifier
-                .padding(top = 4.dp)
+                .padding(top = DramaSpacing.Xs)
                 .defaultMinSize(
                     minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
                     minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
@@ -265,17 +260,18 @@ private fun DramaReplayButton(onReplay: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            color = Color(TOGGLE_ON_COLOR),
-            shape = RoundedCornerShape(TOGGLE_CORNER_DP.dp),
+            color = DramaColors.AccentBrand,
+            shape = DramaShapes.Pill,
+            border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
         ) {
             Text(
                 text = "↻ 重播本集",
-                color = Color.White,
-                fontSize = SUBTITLE_FONT_SP.sp,
+                color = DramaColors.TextPrimary,
+                fontSize = DramaTypeTokens.BodySize,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = DramaSpacing.Lg, vertical = DramaSpacing.Sm),
             )
         }
     }
@@ -292,6 +288,7 @@ internal fun DramaTapGestureLayer(
     onToggleControls: () -> Unit,
     onReplay: () -> Unit,
 ) {
+    val standardTween = tween<Float>(durationMillis = DramaMotion.DURATION_STANDARD_MS, easing = DramaMotion.Easing)
     Box(
         modifier =
             Modifier
@@ -307,7 +304,11 @@ internal fun DramaTapGestureLayer(
                 },
         contentAlignment = Alignment.Center,
     ) {
-        if (isCompleted) {
+        AnimatedVisibility(
+            visible = isCompleted,
+            enter = fadeIn(standardTween) + scaleIn(initialScale = DramaMotion.SCALE_ENTER, animationSpec = standardTween),
+            exit = fadeOut(standardTween) + scaleOut(targetScale = DramaMotion.SCALE_ENTER, animationSpec = standardTween),
+        ) {
             DramaCompletionOverlay(
                 dramaTitle = episode.dramaTitle,
                 totalEpisodes = episode.totalEpisodes,
@@ -327,47 +328,50 @@ internal fun DramaCenterPlayPauseButton(
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    Surface(
+        color = DramaColors.OverlayGlass.copy(alpha = PLAY_PAUSE_BG_ALPHA),
+        shape = DramaShapes.Pill,
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
         modifier =
             modifier
                 .size(PLAY_PAUSE_BUTTON_SIZE_DP.dp)
-                .background(Color.Black.copy(alpha = PLAY_PAUSE_BG_ALPHA), CircleShape)
                 .testTag("drama_play_pause_button")
                 .semantics {
                     contentDescription = if (isPaused) "播放" else "暂停"
                 }.clickable(onClick = onTogglePlayPause),
-        contentAlignment = Alignment.Center,
     ) {
-        if (isPaused) {
-            Text(
-                text = "▶\uFE0E",
-                color = Color.White,
-                fontSize = PLAY_PAUSE_ICON_SP.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(PAUSE_BAR_GAP_DP.dp)) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(PAUSE_BAR_WIDTH_DP.dp)
-                            .height(PAUSE_BAR_HEIGHT_DP.dp)
-                            .background(Color.White, RoundedCornerShape(PAUSE_BAR_CORNER_DP.dp)),
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (isPaused) {
+                Text(
+                    text = "▶\uFE0E",
+                    color = DramaColors.TextPrimary,
+                    fontSize = PLAY_PAUSE_ICON_SP.sp,
+                    fontWeight = FontWeight.Bold,
                 )
-                Box(
-                    modifier =
-                        Modifier
-                            .width(PAUSE_BAR_WIDTH_DP.dp)
-                            .height(PAUSE_BAR_HEIGHT_DP.dp)
-                            .background(Color.White, RoundedCornerShape(PAUSE_BAR_CORNER_DP.dp)),
-                )
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(PAUSE_BAR_GAP_DP.dp)) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(PAUSE_BAR_WIDTH_DP.dp)
+                                .height(PAUSE_BAR_HEIGHT_DP.dp)
+                                .background(DramaColors.TextPrimary, RoundedCornerShape(PAUSE_BAR_CORNER_DP.dp)),
+                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(PAUSE_BAR_WIDTH_DP.dp)
+                                .height(PAUSE_BAR_HEIGHT_DP.dp)
+                                .background(DramaColors.TextPrimary, RoundedCornerShape(PAUSE_BAR_CORNER_DP.dp)),
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * 顶部状态徽章组（当前集数 + 缓存状态），统一不换行、预留安全间距，避免与倍速胶囊或 DBG 悬浮球挤压重叠。
+ * 顶部状态徽章组（当前集数 + 缓存状态），统一采用中性玻璃胶囊与语义圆点家族，克制不抢画面焦点。
  */
 @Composable
 internal fun DramaTopStatusBadges(
@@ -375,40 +379,21 @@ internal fun DramaTopStatusBadges(
     isCached: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val cacheColor = if (isCached) Color(STATUS_CACHED_COLOR) else Color.Black
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            color = Color.Black.copy(alpha = STATUS_BADGE_BG_ALPHA),
-            shape = RoundedCornerShape(STATUS_BADGE_CORNER_DP.dp),
+        DramaStatusChip(
+            label = "第 ${episode.episodeNumber}/${episode.totalEpisodes} 集",
+            tone = DramaStatusTone.NEUTRAL,
             modifier = Modifier.testTag("drama_episode_badge"),
-        ) {
-            Text(
-                text = "第 ${episode.episodeNumber}/${episode.totalEpisodes} 集",
-                color = Color.White,
-                fontSize = TOGGLE_FONT_SP.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-        }
-        Surface(
-            color = cacheColor.copy(alpha = STATUS_BADGE_BG_ALPHA),
-            shape = RoundedCornerShape(STATUS_BADGE_CORNER_DP.dp),
-        ) {
-            Text(
-                text = if (isCached) "已缓存" else "流式缓冲",
-                color = Color.White,
-                fontSize = TOGGLE_FONT_SP.sp,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-        }
+        )
+        DramaStatusChip(
+            label = if (isCached) "已缓存" else "流式缓冲",
+            tone = if (isCached) DramaStatusTone.CACHED else DramaStatusTone.STREAMING,
+            showDot = true,
+        )
     }
 }
 
@@ -465,7 +450,7 @@ private fun Modifier.dramaTextZoneScrim(): Modifier =
         }
 
 /**
- * 底部剧名与简介列，叠加细腻文字投影以保障亮背景视频帧上的文字清晰可读。
+ * 底部剧名与简介列，叠加细腻文字投影并拉大主标题与简介的字号、灰度层级对比。
  */
 @Composable
 internal fun DramaBottomTextColumn(
@@ -477,44 +462,30 @@ internal fun DramaBottomTextColumn(
             modifier
                 .fillMaxWidth()
                 .padding(
-                    start = BOTTOM_TEXT_START_DP.dp,
+                    start = DramaSpacing.Lg,
                     end = BOTTOM_TEXT_END_DP.dp,
-                    bottom = BOTTOM_TEXT_GAP_DP.dp,
+                    bottom = DramaSpacing.Xs,
                 ),
-        verticalArrangement = Arrangement.spacedBy(BOTTOM_TEXT_GAP_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
     ) {
         Text(
             text = "《${episode.dramaTitle}》 · ${episode.episodeTitle}",
-            color = Color.White,
-            fontSize = BOTTOM_TITLE_FONT_SP.sp,
+            color = DramaColors.TextPrimary,
+            fontSize = DramaTypeTokens.FeedTitleSize,
+            lineHeight = DramaTypeTokens.FeedTitleLineHeight,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style =
-                LocalTextStyle.current.copy(
-                    shadow =
-                        Shadow(
-                            color = Color.Black.copy(alpha = TITLE_SHADOW_ALPHA),
-                            offset = Offset(0f, TITLE_SHADOW_OFFSET_Y),
-                            blurRadius = TITLE_SHADOW_BLUR_RADIUS,
-                        ),
-                ),
+            style = LocalTextStyle.current.copy(shadow = DramaTypeTokens.TextShadow),
         )
         Text(
             text = episode.synopsis,
-            color = Color.White.copy(alpha = BOTTOM_SYNOPSIS_ALPHA),
-            fontSize = BOTTOM_SYNOPSIS_FONT_SP.sp,
+            color = DramaColors.TextSecondary,
+            fontSize = DramaTypeTokens.BodySize,
+            lineHeight = DramaTypeTokens.BodyLineHeight,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            style =
-                LocalTextStyle.current.copy(
-                    shadow =
-                        Shadow(
-                            color = Color.Black.copy(alpha = SYNOPSIS_SHADOW_ALPHA),
-                            offset = Offset(0f, SYNOPSIS_SHADOW_OFFSET_Y),
-                            blurRadius = SYNOPSIS_SHADOW_BLUR_RADIUS,
-                        ),
-                ),
+            style = LocalTextStyle.current.copy(shadow = DramaTypeTokens.TextShadow),
         )
     }
 }

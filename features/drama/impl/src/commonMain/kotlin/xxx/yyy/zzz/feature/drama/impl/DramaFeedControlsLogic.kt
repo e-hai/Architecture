@@ -4,9 +4,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
+import xxx.yyy.zzz.core.ui.DramaMotion
 
 internal const val DEFAULT_CONTROLS_AUTO_HIDE_DELAY_MS: Long = 3_000L
-internal const val CONTROLS_FADE_DURATION_MS: Int = 220
+internal const val CONTROLS_FADE_DURATION_MS: Int = DramaMotion.DURATION_STANDARD_MS
 internal const val MIN_INTERACTIVE_TARGET_DP: Int = 48
 
 /**

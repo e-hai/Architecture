@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,8 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,11 +52,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import xxx.yyy.zzz.core.ui.DramaColors
+import xxx.yyy.zzz.core.ui.DramaMotion
+import xxx.yyy.zzz.core.ui.DramaShapes
+import xxx.yyy.zzz.core.ui.DramaSpacing
+import xxx.yyy.zzz.core.ui.DramaStatusChip
+import xxx.yyy.zzz.core.ui.DramaStatusTone
+import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.core.video.DramaFeedMicroProgressBar
 import xxx.yyy.zzz.core.video.DramaFeedPlayer
 import xxx.yyy.zzz.core.video.DramaFeedPlayerHandle
@@ -65,13 +72,9 @@ import xxx.yyy.zzz.core.video.rememberDramaFeedPlayerHandle
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val PAGE_OFFSCREEN_PRELOAD_COUNT = 1
-private const val TOP_CHIP_ALPHA = 0.48f
-private const val PICKER_BUTTON_BG_ALPHA = 0.44f
 private const val BOTTOM_SCRIM_HEADROOM_DP = 56
-private const val BOTTOM_PICKER_PROGRESS_GAP_DP = 10
-private const val BOTTOM_PROGRESS_NAV_GAP_DP = 8
 private const val RIGHT_RAIL_BOTTOM_OFFSET_DP = 64
-private const val LIKE_ACTIVE_COLOR = 0xFFFF3868
+private const val END_RAIL_RESERVE_DP = 76
 private const val THOUSAND_THRESHOLD = 1000
 private const val TENTH_MOD = 10
 private const val HUNDRED_DIVISOR = 100
@@ -233,7 +236,10 @@ private fun DramaFeedLifecycleEffects(
 
     LaunchedEffect(activeIndex, episodeCount) {
         if (activeIndex in 0 until episodeCount && pagerState.currentPage != activeIndex) {
-            pagerState.animateScrollToPage(activeIndex)
+            pagerState.animateScrollToPage(
+                page = activeIndex,
+                animationSpec = tween(durationMillis = CONTROLS_FADE_DURATION_MS, easing = DramaMotion.Easing),
+            )
         }
     }
 
@@ -354,8 +360,8 @@ private fun DramaFeedControlsOverlay(
 ) {
     AnimatedVisibility(
         visible = controlsVisible,
-        enter = fadeIn(animationSpec = tween(durationMillis = CONTROLS_FADE_DURATION_MS)),
-        exit = fadeOut(animationSpec = tween(durationMillis = CONTROLS_FADE_DURATION_MS)),
+        enter = fadeIn(animationSpec = tween(durationMillis = CONTROLS_FADE_DURATION_MS, easing = DramaMotion.Easing)),
+        exit = fadeOut(animationSpec = tween(durationMillis = CONTROLS_FADE_DURATION_MS, easing = DramaMotion.Easing)),
     ) {
         Box(modifier = Modifier.fillMaxSize().testTag("drama_controls_layer_${episode.id}")) {
             DramaTopOverlay(
@@ -413,7 +419,12 @@ private fun DramaTopOverlay(
             modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                .padding(
+                    start = DramaSpacing.Lg,
+                    end = DramaSpacing.Lg,
+                    top = DramaSpacing.Lg,
+                    bottom = DramaSpacing.Sm,
+                ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -432,17 +443,18 @@ private fun DramaTopOverlay(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Surface(
-                        color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
-                        shape = CircleShape,
+                        color = DramaColors.OverlayGlassTranslucent,
+                        shape = DramaShapes.Pill,
+                        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
                     ) {
                         Text(
                             text = "← 返回",
-                            color = Color.White,
-                            fontSize = 13.sp,
+                            color = DramaColors.TextPrimary,
+                            fontSize = DramaTypeTokens.BodySize,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = 6.dp),
                         )
                     }
                 }
@@ -455,7 +467,7 @@ private fun DramaTopOverlay(
             DramaTopStatusBadges(
                 episode = episode,
                 isCached = isCached,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = DramaSpacing.Xs),
             )
         }
     }
@@ -478,22 +490,27 @@ private fun DramaRightActionRail(
         )
     val insetsModifier = if (applyBottomInsets) modifier.windowInsetsPadding(bottomSafeInsets) else modifier
     Column(
-        modifier = insetsModifier.padding(end = 12.dp, bottom = RIGHT_RAIL_BOTTOM_OFFSET_DP.dp),
+        modifier = insetsModifier.padding(end = DramaSpacing.Md, bottom = RIGHT_RAIL_BOTTOM_OFFSET_DP.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
     ) {
+        val likeLabel = formatActionCount(displayedLikes)
         val commentLabel = formatActionCount(episode.metrics.commentCount)
         val shareLabel = formatActionCount(episode.metrics.shareCount)
         DramaActionItem(
-            icon = if (isLiked) "♥" else "♡",
-            label = formatActionCount(displayedLikes),
-            iconTint = if (isLiked) Color(LIKE_ACTIVE_COLOR) else Color.White,
-            modifier = Modifier.testTag("drama_like_button_${episode.id}").clickable(onClick = onToggleLike),
+            iconType = DramaRailIconType.LIKE,
+            isActive = isLiked,
+            label = likeLabel,
+            modifier =
+                Modifier
+                    .testTag("drama_like_button_${episode.id}")
+                    .semantics { contentDescription = if (isLiked) "已赞 $likeLabel" else "点赞 $likeLabel" }
+                    .clickable(onClick = onToggleLike),
         )
         DramaActionItem(
-            icon = "💬",
+            iconType = DramaRailIconType.COMMENT,
+            isActive = false,
             label = commentLabel,
-            iconTint = Color.White,
             modifier =
                 Modifier
                     .testTag("drama_comment_button_${episode.id}")
@@ -501,37 +518,24 @@ private fun DramaRightActionRail(
                     .clickable(onClick = onOpenComment),
         )
         DramaActionItem(
-            icon = "↗",
+            iconType = DramaRailIconType.SHARE,
+            isActive = false,
             label = shareLabel,
-            iconTint = Color.White,
             modifier =
                 Modifier
                     .testTag("drama_share_button_${episode.id}")
                     .semantics { contentDescription = "分享 $shareLabel" }
                     .clickable(onClick = onOpenShare),
         )
-        Surface(
-            color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
-            shape = RoundedCornerShape(10.dp),
-        ) {
-            Text(
-                text = "EP ${episode.episodeNumber}",
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            )
-        }
+        DramaStatusChip(label = "EP ${episode.episodeNumber}", tone = DramaStatusTone.NEUTRAL)
     }
 }
 
 @Composable
 private fun DramaActionItem(
-    icon: String,
+    iconType: DramaRailIconType,
+    isActive: Boolean,
     label: String,
-    iconTint: Color,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -543,19 +547,16 @@ private fun DramaActionItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            text = icon,
-            color = iconTint,
-            fontSize = 24.sp,
-        )
-        Spacer(modifier = Modifier.height(2.dp))
+        DramaRailVectorIcon(type = iconType, isActive = isActive)
+        Spacer(modifier = Modifier.height(DramaSpacing.Xs))
         Text(
             text = label,
-            color = Color.White,
-            fontSize = 12.sp,
+            color = DramaColors.TextPrimary,
+            fontSize = DramaTypeTokens.ChipSize,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
+            style = LocalTextStyle.current.copy(shadow = DramaTypeTokens.TextShadow),
         )
     }
 }
@@ -595,7 +596,7 @@ private fun DramaBottomInfoOverlay(
                 onOpenEpisodePicker = onOpenEpisodePicker,
             )
 
-            Spacer(modifier = Modifier.height(BOTTOM_PICKER_PROGRESS_GAP_DP.dp))
+            Spacer(modifier = Modifier.height(DramaSpacing.ProgressTopGap))
 
             DramaFeedMicroProgressBar(
                 positionMs = progress.positionMs,
@@ -610,7 +611,7 @@ private fun DramaBottomInfoOverlay(
                 instanceKey = instanceKey,
             )
 
-            Spacer(modifier = Modifier.height(BOTTOM_PROGRESS_NAV_GAP_DP.dp))
+            Spacer(modifier = Modifier.height(DramaSpacing.ProgressBottomGap))
         }
     }
 }
@@ -624,9 +625,9 @@ private fun DramaEpisodePickerBar(
     onOpenEpisodePicker: () -> Unit,
 ) {
     FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 76.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = DramaSpacing.Lg, end = END_RAIL_RESERVE_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+        horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
     ) {
         Box(
             modifier =
@@ -639,17 +640,18 @@ private fun DramaEpisodePickerBar(
             contentAlignment = Alignment.CenterStart,
         ) {
             Surface(
-                color = Color.Black.copy(alpha = PICKER_BUTTON_BG_ALPHA),
-                shape = RoundedCornerShape(14.dp),
+                color = DramaColors.OverlayGlassTranslucent,
+                shape = DramaShapes.Pill,
+                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
             ) {
                 Text(
                     text = "≡ 选集 · 第 $episodeNumber/$totalEpisodes 集 ▾",
-                    color = Color.White,
-                    fontSize = 12.sp,
+                    color = DramaColors.TextPrimary,
+                    fontSize = DramaTypeTokens.ChipSize,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = 6.dp),
                 )
             }
         }
