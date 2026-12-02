@@ -73,8 +73,8 @@ private final class DramaPlayerHostUIView: UIView {
                 if !hasAppliedInitialSeek, initialMs > 0 {
                     pendingInitialSeekMs = initialMs
                 }
+                applyPlaybackSpeedToCurrentPlayer(logChange: true)
                 itemPlayer?.play()
-                applyPlaybackSpeedToCurrentPlayer(logChange: false)
             }
         } else if isActivePage {
             isActivePage = false
@@ -91,8 +91,8 @@ private final class DramaPlayerHostUIView: UIView {
             hasDispatchedCompletion = false
             itemPlayer?.seek(to: 0)
         }
-        itemPlayer?.play()
         applyPlaybackSpeedToCurrentPlayer(logChange: false)
+        itemPlayer?.play()
         emitProgress(forcePlaying: true)
     }
 
@@ -114,20 +114,17 @@ private final class DramaPlayerHostUIView: UIView {
         applyPlaybackSpeedToCurrentPlayer(logChange: true)
     }
 
-    // 宿主临时路径：VideoKit-iOS 1.0.2 FeedItemPlayer 未暴露公开 setSpeed API，
-    // 仅公开底层 AVPlayer（player），因此在宿主桥接层直接设置 defaultRate 与 rate。
-    // swiftlint:disable:next todo
-    // TODO(VideoKit): 待 VideoKit-iOS FeedItemPlayer 新增公开 setSpeed(_:) API 后替换此临时路径。
+    /// 1.0.3 起由 `FeedItemPlayer` 内部持有 `playbackRate` 并在起播、就绪及循环回绕时自动 re-apply；
+    /// 宿主在新建 `FeedItemPlayer` 及动态切档时调用公开 API `setPlaybackRate(_:)`，
+    /// 并通过 `FeedPlayerPool.shared.setPlaybackRateForAll(_:)` 同步池内倍速（不改变单页发声调度）。
     private func applyPlaybackSpeedToCurrentPlayer(logChange: Bool) {
+        FeedPlayerPool.shared.setPlaybackRateForAll(playbackSpeed)
         guard let feedPlayer = itemPlayer else { return }
-        feedPlayer.player.defaultRate = playbackSpeed
-        if feedPlayer.isPlaying || feedPlayer.player.timeControlStatus != .paused {
-            feedPlayer.player.rate = playbackSpeed
-        }
+        feedPlayer.setPlaybackRate(playbackSpeed)
         if logChange {
             CoreLog.shared.i(
                 tag: LogTags.shared.VIDEO,
-                message: "IosFeed speed applied: key=\(instanceKey), speed=\(playbackSpeed)"
+                message: "IosFeed speed applied: key=\(instanceKey), speed=\(feedPlayer.playbackRate)"
             )
         }
     }
@@ -155,7 +152,7 @@ private final class DramaPlayerHostUIView: UIView {
         let stableId = abs(instanceKey.hashValue)
         let feedPlayer = FeedItemPlayer(id: stableId, videoUrl: videoUrl)
         itemPlayer = feedPlayer
-        feedPlayer.player.defaultRate = playbackSpeed
+        feedPlayer.setPlaybackRate(playbackSpeed)
         if let playerLayer = layer as? AVPlayerLayer {
             playerLayer.player = feedPlayer.player
         }
@@ -229,10 +226,7 @@ private final class DramaPlayerHostUIView: UIView {
 
         feedPlayer.$isPlaying
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] playing in
-                if playing {
-                    self?.applyPlaybackSpeedToCurrentPlayer(logChange: false)
-                }
+            .sink { [weak self] _ in
                 self?.emitProgress()
             }
             .store(in: &cancellables)

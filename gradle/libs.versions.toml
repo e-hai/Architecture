@@ -54,7 +54,7 @@ adsKit = "1.0.3"
 payKit = "1.1.1"
 pushKit = "1.0.1"
 logKit = "1.0.1"
-videoKit = "1.0.2"
+videoKit = "1.0.3"
 pagKit = "0.1.4"
 
 # Image Loading (Coil 3 KMP)

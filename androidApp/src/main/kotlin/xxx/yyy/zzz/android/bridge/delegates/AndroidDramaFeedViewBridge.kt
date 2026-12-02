@@ -283,7 +283,7 @@ internal object AndroidDramaFeedViewBridge {
             isBuffering = true
 
             manager.playVideoFromCoverView(coverView, videoUrl)
-            applyPlaybackSpeed(factor = playbackSpeed, logChange = false)
+            applyPlaybackSpeed(factor = playbackSpeed, logChange = true)
             val currentSize = manager.exoPlayer?.videoSize
             val resizeMode =
                 if (currentSize != null && currentSize.width > 0 && currentSize.height > 0) {
@@ -411,22 +411,19 @@ internal object AndroidDramaFeedViewBridge {
         /**
          * 在当前活跃会话内调整倍速（不重建 [FeedPlayerManager] 会话）。
          *
-         * 宿主临时路径：VideoKit-Android 1.0.2 `FeedPlayerManager` 未暴露公开 `setSpeed` API，
-         * 仅公开底层 `exoPlayer` 实例，因此在宿主桥接层直接对当前会话 ExoPlayer 调速。
-         * TODO(VideoKit): 待 VideoKit-Android `FeedPlayerManager` 新增公开 `setSpeed(factor)` API 后替换此临时路径。
+         * 1.0.3 起由 `FeedPlayerManager` 自己持有 `playbackSpeed`，换集/重建播放器后自动 re-apply；
+         * 因 `FeedPlayerManager` 为 per-manager 实例，宿主在每次创建新 manager 并开始播放时主动调用 `setSpeed` 同步当前倍速。
          */
         private fun applyPlaybackSpeed(
             factor: Float,
             logChange: Boolean,
         ) {
-            if (factor <= 0f) return
+            if (!factor.isFinite() || factor <= 0f) return
             playbackSpeed = factor
-            val exoPlayer = feedManager?.exoPlayer
-            if (exoPlayer != null) {
-                exoPlayer.setPlaybackSpeed(playbackSpeed)
-                if (logChange) {
-                    CoreLog.i(LogTags.VIDEO, "AndroidFeed speed applied: key=$instanceKey, speed=$playbackSpeed")
-                }
+            val manager = feedManager ?: return
+            manager.setSpeed(playbackSpeed)
+            if (logChange) {
+                CoreLog.i(LogTags.VIDEO, "AndroidFeed speed applied: key=$instanceKey, speed=${manager.currentSpeed}")
             }
         }
 
