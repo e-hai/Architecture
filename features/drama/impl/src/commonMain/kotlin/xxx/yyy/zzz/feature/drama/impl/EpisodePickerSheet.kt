@@ -208,37 +208,65 @@ private fun EpisodePickerCell(
                 .clickable(onClick = onClick),
     ) {
         Box(modifier = Modifier.fillMaxSize().padding(DramaSpacing.Xs)) {
-            if (isWatched) {
-                EpisodeWatchedBadge(
-                    episodeNumber = episode.episodeNumber,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
-            }
-
-            Column(
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(top = if (isWatched) NUMBER_OFFSET_WITH_BADGE_DP.dp else 0.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "${episode.episodeNumber}",
-                    color = if (isSelected) DramaColors.AccentBrand else DramaColors.TextPrimary,
-                    fontSize = NUMBER_FONT_SIZE_SP.sp,
-                    lineHeight = NUMBER_LINE_HEIGHT_SP.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (isSelected) {
-                    Text(
-                        text = "播放中",
-                        color = DramaColors.AccentBrand,
-                        fontSize = DramaTypeTokens.MicroBadgeSize,
-                        lineHeight = DramaTypeTokens.MicroBadgeLineHeight,
-                        fontWeight = FontWeight.SemiBold,
+            if (isWatched && isSelected) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    EpisodeWatchedBadge(
+                        episodeNumber = episode.episodeNumber,
+                        modifier = Modifier.align(Alignment.End),
+                    )
+                    Spacer(modifier = Modifier.height(DramaSpacing.Xs))
+                    EpisodeCellLabelColumn(
+                        episodeNumber = episode.episodeNumber,
+                        isSelected = true,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                     )
                 }
+            } else {
+                if (isWatched) {
+                    EpisodeWatchedBadge(
+                        episodeNumber = episode.episodeNumber,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                }
+
+                EpisodeCellLabelColumn(
+                    episodeNumber = episode.episodeNumber,
+                    isSelected = isSelected,
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .padding(top = if (isWatched) NUMBER_OFFSET_WITH_BADGE_DP.dp else 0.dp),
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeCellLabelColumn(
+    episodeNumber: Int,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "$episodeNumber",
+            color = if (isSelected) DramaColors.AccentBrand else DramaColors.TextPrimary,
+            fontSize = NUMBER_FONT_SIZE_SP.sp,
+            lineHeight = NUMBER_LINE_HEIGHT_SP.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        if (isSelected) {
+            Text(
+                text = "播放中",
+                color = DramaColors.AccentBrand,
+                fontSize = DramaTypeTokens.MicroBadgeSize,
+                lineHeight = DramaTypeTokens.MicroBadgeLineHeight,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
