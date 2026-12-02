@@ -11,10 +11,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,7 +72,6 @@ private const val BOTTOM_SCRIM_ALPHA = 0.72f
 private const val SUBTITLE_TEXT_ALPHA = 0.85f
 private const val PICKER_BUTTON_BG_ALPHA = 0.16f
 private const val LIKE_ACTIVE_COLOR = 0xFFFF3868
-private const val CACHED_CHIP_COLOR = 0xFF2E7D32
 private const val THOUSAND_THRESHOLD = 1000
 private const val TENTH_MOD = 10
 private const val HUNDRED_DIVISOR = 100
@@ -405,55 +406,55 @@ private fun DramaTopOverlay(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = if (showBackButton) Arrangement.SpaceBetween else Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
     ) {
-        if (showBackButton) {
-            Surface(
-                color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
-                shape = CircleShape,
-                modifier = Modifier.testTag("drama_back_button").clickable(onClick = onBack),
-            ) {
-                Text(
-                    text = "← 返回",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showBackButton) {
+                Box(
+                    modifier =
+                        Modifier
+                            .defaultMinSize(
+                                minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                                minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                            ).testTag("drama_back_button")
+                            .clickable(onClick = onBack),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Surface(
+                        color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = "← 返回",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            } else {
+                DramaTopStatusBadges(episode = episode, isCached = isCached)
             }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PlaybackSpeedCapsule(playbackSpeed = playbackSpeed, onClick = onOpenSpeedPanel)
-            val cacheColor = if (isCached) Color(CACHED_CHIP_COLOR) else Color.Black
-            Surface(
-                color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("drama_episode_badge"),
-            ) {
-                Text(
-                    text = "第 ${episode.episodeNumber}/${episode.totalEpisodes} 集",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-            }
-            Surface(color = cacheColor.copy(alpha = TOP_CHIP_ALPHA), shape = RoundedCornerShape(12.dp)) {
-                Text(
-                    text = if (isCached) "已缓存" else "流式缓冲",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-            }
+        }
+        if (showBackButton) {
+            DramaTopStatusBadges(
+                episode = episode,
+                isCached = isCached,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
@@ -473,9 +474,9 @@ private fun DramaRightActionRail(
         )
     val insetsModifier = if (applyBottomInsets) modifier.windowInsetsPadding(bottomSafeInsets) else modifier
     Column(
-        modifier = insetsModifier.padding(end = 14.dp, bottom = 76.dp),
+        modifier = insetsModifier.padding(end = 12.dp, bottom = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         DramaActionItem(
             icon = if (isLiked) "♥" else "♡",
@@ -502,6 +503,8 @@ private fun DramaRightActionRail(
                 color = Color.White,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             )
         }
@@ -516,13 +519,18 @@ private fun DramaActionItem(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier,
+        modifier =
+            modifier.defaultMinSize(
+                minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = icon,
             color = iconTint,
-            fontSize = 26.sp,
+            fontSize = 24.sp,
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
@@ -530,6 +538,8 @@ private fun DramaActionItem(
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -560,10 +570,10 @@ private fun DramaBottomInfoOverlay(
             ).let { base -> if (applyBottomInsets) base.windowInsetsPadding(bottomSafeInsets) else base }
 
     Column(
-        modifier = insetsModifier.padding(top = 24.dp),
+        modifier = insetsModifier.padding(top = 16.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 84.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 76.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
@@ -596,7 +606,11 @@ private fun DramaBottomInfoOverlay(
             bufferedMs = progress.bufferedMs,
             durationMs = progress.durationMs,
             onSeekTo = onSeekTo,
-            modifier = Modifier.fillMaxWidth().height(36.dp).testTag("drama_micro_progress_${episode.id}"),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(MIN_INTERACTIVE_TARGET_DP.dp)
+                    .testTag("drama_micro_progress_${episode.id}"),
             instanceKey = instanceKey,
         )
     }
@@ -610,26 +624,35 @@ private fun DramaEpisodePickerBar(
     onToggleAutoPlayNext: () -> Unit,
     onOpenEpisodePicker: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 76.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Surface(
-            color = Color.White.copy(alpha = PICKER_BUTTON_BG_ALPHA),
-            shape = RoundedCornerShape(14.dp),
+        Box(
             modifier =
                 Modifier
-                    .testTag("drama_episode_picker_button")
+                    .defaultMinSize(
+                        minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                        minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                    ).testTag("drama_episode_picker_button")
                     .clickable(onClick = onOpenEpisodePicker),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Text(
-                text = "≡ 选集 · 第 $episodeNumber/$totalEpisodes 集 ▾",
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-            )
+            Surface(
+                color = Color.White.copy(alpha = PICKER_BUTTON_BG_ALPHA),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    text = "≡ 选集 · 第 $episodeNumber/$totalEpisodes 集 ▾",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
         AutoPlayToggleChip(enabled = autoPlayNext, onToggle = onToggleAutoPlayNext)
     }

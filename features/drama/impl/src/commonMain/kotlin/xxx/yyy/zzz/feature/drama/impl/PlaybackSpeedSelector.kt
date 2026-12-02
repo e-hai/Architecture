@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,8 +50,8 @@ private const val PANEL_BG_COLOR = 0xFF1A1A22
 private const val PANEL_BG_ALPHA = 0.94f
 private const val PANEL_BORDER_ALPHA = 0.16f
 private const val PANEL_WIDTH_DP = 148
-private const val PANEL_TOP_OFFSET_DP = 48
-private const val PANEL_END_OFFSET_DP = 76
+private const val PANEL_TOP_OFFSET_DP = 68
+private const val PANEL_END_OFFSET_DP = 72
 private const val PANEL_CORNER_DP = 14
 private const val CAPSULE_CORNER_DP = 12
 private const val OPTION_CORNER_DP = 8
@@ -98,18 +99,30 @@ internal fun PlaybackSpeedCapsule(
             Color.Black.copy(alpha = CAPSULE_DEFAULT_BG_ALPHA)
         }
 
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(CAPSULE_CORNER_DP.dp),
-        modifier = modifier.testTag("drama_speed_button").clickable(onClick = onClick),
+    Box(
+        modifier =
+            modifier
+                .defaultMinSize(
+                    minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                    minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                ).testTag("drama_speed_button")
+                .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = formatPlaybackSpeed(normalized),
-            color = Color.White,
-            fontSize = CAPSULE_FONT_SP.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
+        Surface(
+            color = containerColor,
+            shape = RoundedCornerShape(CAPSULE_CORNER_DP.dp),
+        ) {
+            Text(
+                text = formatPlaybackSpeed(normalized),
+                color = Color.White,
+                fontSize = CAPSULE_FONT_SP.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 
@@ -180,7 +193,10 @@ private fun PlaybackSpeedOptionRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .testTag("drama_speed_option_$label")
+                .defaultMinSize(
+                    minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                    minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                ).testTag("drama_speed_option_$label")
                 .clickable(onClick = onClick),
     ) {
         Row(

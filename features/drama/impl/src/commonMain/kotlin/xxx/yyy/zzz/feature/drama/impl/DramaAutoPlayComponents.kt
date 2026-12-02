@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,6 +57,9 @@ private const val PAUSE_BAR_GAP_DP = 6
 private const val PAUSE_BAR_WIDTH_DP = 5
 private const val PAUSE_BAR_HEIGHT_DP = 22
 private const val PAUSE_BAR_CORNER_DP = 2
+private const val STATUS_BADGE_BG_ALPHA = 0.48f
+private const val STATUS_CACHED_COLOR = 0xFF2E7D32
+private const val STATUS_BADGE_CORNER_DP = 12
 
 /**
  * 打包传给单个 Pager 页面的业务交互回调，避免在多层 Composable 间重复透传零散参数。
@@ -111,19 +115,31 @@ internal fun AutoPlayToggleChip(
             Color.Black.copy(alpha = TOGGLE_OFF_ALPHA)
         }
 
-    Surface(
-        color = bgColor,
-        shape = RoundedCornerShape(TOGGLE_CORNER_DP.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = OVERLAY_BORDER_ALPHA)),
-        modifier = modifier.testTag("drama_autoplay_toggle").clickable(onClick = onToggle),
+    Box(
+        modifier =
+            modifier
+                .defaultMinSize(
+                    minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                    minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                ).testTag("drama_autoplay_toggle")
+                .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = if (enabled) "连播 开" else "连播 关",
-            color = Color.White,
-            fontSize = TOGGLE_FONT_SP.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
+        Surface(
+            color = bgColor,
+            shape = RoundedCornerShape(TOGGLE_CORNER_DP.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = OVERLAY_BORDER_ALPHA)),
+        ) {
+            Text(
+                text = if (enabled) "连播 开" else "连播 关",
+                color = Color.White,
+                fontSize = TOGGLE_FONT_SP.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 
@@ -179,20 +195,38 @@ internal fun DramaCompletionOverlay(
                     fontSize = SUBTITLE_FONT_SP.sp,
                     textAlign = TextAlign.Center,
                 )
-                Surface(
-                    color = Color(TOGGLE_ON_COLOR),
-                    shape = RoundedCornerShape(TOGGLE_CORNER_DP.dp),
-                    modifier = Modifier.padding(top = 4.dp).testTag("drama_replay_button").clickable(onClick = onReplay),
-                ) {
-                    Text(
-                        text = "↻ 重播本集",
-                        color = Color.White,
-                        fontSize = SUBTITLE_FONT_SP.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                    )
-                }
+                DramaReplayButton(onReplay = onReplay)
             }
+        }
+    }
+}
+
+@Composable
+private fun DramaReplayButton(onReplay: () -> Unit) {
+    Box(
+        modifier =
+            Modifier
+                .padding(top = 4.dp)
+                .defaultMinSize(
+                    minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                    minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                ).testTag("drama_replay_button")
+                .clickable(onClick = onReplay),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = Color(TOGGLE_ON_COLOR),
+            shape = RoundedCornerShape(TOGGLE_CORNER_DP.dp),
+        ) {
+            Text(
+                text = "↻ 重播本集",
+                color = Color.White,
+                fontSize = SUBTITLE_FONT_SP.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
     }
 }
@@ -278,6 +312,52 @@ internal fun DramaCenterPlayPauseButton(
                             .background(Color.White, RoundedCornerShape(PAUSE_BAR_CORNER_DP.dp)),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 顶部状态徽章组（当前集数 + 缓存状态），统一不换行、预留安全间距，避免与倍速胶囊或 DBG 悬浮球挤压重叠。
+ */
+@Composable
+internal fun DramaTopStatusBadges(
+    episode: DramaEpisode,
+    isCached: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cacheColor = if (isCached) Color(STATUS_CACHED_COLOR) else Color.Black
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            color = Color.Black.copy(alpha = STATUS_BADGE_BG_ALPHA),
+            shape = RoundedCornerShape(STATUS_BADGE_CORNER_DP.dp),
+            modifier = Modifier.testTag("drama_episode_badge"),
+        ) {
+            Text(
+                text = "第 ${episode.episodeNumber}/${episode.totalEpisodes} 集",
+                color = Color.White,
+                fontSize = TOGGLE_FONT_SP.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+        Surface(
+            color = cacheColor.copy(alpha = STATUS_BADGE_BG_ALPHA),
+            shape = RoundedCornerShape(STATUS_BADGE_CORNER_DP.dp),
+        ) {
+            Text(
+                text = if (isCached) "已缓存" else "流式缓冲",
+                color = Color.White,
+                fontSize = TOGGLE_FONT_SP.sp,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
         }
     }
 }

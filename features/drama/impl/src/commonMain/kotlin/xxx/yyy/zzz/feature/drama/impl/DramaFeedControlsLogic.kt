@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 
 internal const val DEFAULT_CONTROLS_AUTO_HIDE_DELAY_MS: Long = 3_000L
 internal const val CONTROLS_FADE_DURATION_MS: Int = 220
+internal const val MIN_INTERACTIVE_TARGET_DP: Int = 48
 
 /**
  * 纯函数判断是否应启动或保持播放控件 3 秒自动隐藏倒计时。

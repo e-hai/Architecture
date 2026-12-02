@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -152,17 +153,29 @@ private fun EpisodePickerHeader(
             )
         }
 
-        Surface(
-            color = Color(CELL_BG_COLOR),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.testTag("episode_picker_close").clickable(onClick = onDismiss),
+        Box(
+            modifier =
+                Modifier
+                    .defaultMinSize(
+                        minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                        minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                    ).testTag("episode_picker_close")
+                    .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "关闭",
-                color = Color.White,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+            Surface(
+                color = Color(CELL_BG_COLOR),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    text = "关闭",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }

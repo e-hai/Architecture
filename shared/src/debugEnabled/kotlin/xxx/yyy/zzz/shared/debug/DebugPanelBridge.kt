@@ -4,10 +4,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,9 +49,9 @@ import xxx.yyy.zzz.feature.debug.impl.debugModule
 import xxx.yyy.zzz.feature.debug.impl.navigation.debugEntry
 import kotlin.math.roundToInt
 
-private const val BALL_SIZE_DP = 44
+private const val BALL_SIZE_DP = 48
 private const val BALL_HORIZONTAL_MARGIN_DP = 12
-private const val BALL_TOP_MARGIN_DP = 108
+private const val BALL_TOP_CLEARANCE_DP = 80
 private const val BALL_BOTTOM_MARGIN_DP = 96
 private const val BALL_SURFACE_COLOR = 0xFF1E1E26
 private const val BALL_SURFACE_ALPHA = 0.72f
@@ -134,8 +140,18 @@ private fun FloatingDebugBallLayer(
         val density = LocalDensity.current
         val ballSizePx = with(density) { BALL_SIZE_DP.dp.toPx() }
         val minXPx = with(density) { BALL_HORIZONTAL_MARGIN_DP.dp.toPx() }
-        val minYPx = with(density) { BALL_TOP_MARGIN_DP.dp.toPx() }
-        val bottomMarginPx = with(density) { BALL_BOTTOM_MARGIN_DP.dp.toPx() }
+        val topInsetPx =
+            WindowInsets.statusBars
+                .union(WindowInsets.displayCutout)
+                .getTop(density)
+                .toFloat()
+        val bottomInsetPx =
+            WindowInsets.navigationBars
+                .union(WindowInsets.mandatorySystemGestures)
+                .getBottom(density)
+                .toFloat()
+        val minYPx = topInsetPx + with(density) { BALL_TOP_CLEARANCE_DP.dp.toPx() }
+        val bottomMarginPx = bottomInsetPx + with(density) { BALL_BOTTOM_MARGIN_DP.dp.toPx() }
         val maxXPx = (constraints.maxWidth.toFloat() - ballSizePx - minXPx).coerceAtLeast(minXPx)
         val maxYPx = (constraints.maxHeight.toFloat() - ballSizePx - bottomMarginPx).coerceAtLeast(minYPx)
 
@@ -149,8 +165,12 @@ private fun FloatingDebugBallLayer(
             border = BorderStroke(1.dp, Color.White.copy(alpha = BALL_BORDER_ALPHA)),
             modifier =
                 Modifier
-                    .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-                    .size(BALL_SIZE_DP.dp)
+                    .offset {
+                        IntOffset(
+                            x = offsetX.coerceIn(minXPx, maxXPx).roundToInt(),
+                            y = offsetY.coerceIn(minYPx, maxYPx).roundToInt(),
+                        )
+                    }.size(BALL_SIZE_DP.dp)
                     .pointerInput(maxXPx, maxYPx) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
