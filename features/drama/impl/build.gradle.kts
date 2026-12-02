@@ -10,6 +10,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":features:drama:api"))
+            implementation(project(":core:datastore"))
             implementation(project(":core:video"))
             implementation(project(":core:log"))
             implementation(libs.kotlinx.collections.immutable)

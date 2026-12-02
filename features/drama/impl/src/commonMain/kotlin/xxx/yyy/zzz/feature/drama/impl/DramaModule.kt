@@ -10,6 +10,9 @@ val dramaModule =
     module {
         viewModel { params ->
             val initialIndex = params.getOrNull<Int>() ?: 0
-            DramaFeedViewModel(initialIndex = initialIndex)
+            DramaFeedViewModel(
+                initialIndex = initialIndex,
+                keyValueStorage = getOrNull(),
+            )
         }
     }

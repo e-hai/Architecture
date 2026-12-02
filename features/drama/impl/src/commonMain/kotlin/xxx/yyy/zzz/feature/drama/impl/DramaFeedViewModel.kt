@@ -1,14 +1,18 @@
 package xxx.yyy.zzz.feature.drama.impl
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import xxx.yyy.zzz.core.datastore.KeyValueStorage
 import xxx.yyy.zzz.core.log.CoreLog
 import xxx.yyy.zzz.core.log.LogTags
 import xxx.yyy.zzz.core.video.CoreVideo
@@ -21,20 +25,24 @@ private const val PROGRESS_SAVE_THRESHOLD_MS = 1000L
 
 /**
  * 短剧竖滑 Feed 状态管理器。
- * 统一调度切集、双向 2MB 预加载、本地缓存命中检测、断点续播读写与点赞/暂停状态。
+ * 统一调度切集、双向 2MB 预加载、本地缓存命中检测、断点续播读写、倍速设置持久化与点赞/暂停状态。
  */
 class DramaFeedViewModel(
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     initialIndex: Int = 0,
+    private val keyValueStorage: KeyValueStorage? = null,
+    private val storageScope: CoroutineScope? = null,
 ) : ViewModel() {
     private val safeStartIndex: Int =
         if (episodes.isEmpty()) 0 else initialIndex.coerceIn(0, episodes.lastIndex)
     private val lastSavedPositionsMs = mutableMapOf<String, Long>()
+    private val lastLoggedPositionsMs = mutableMapOf<String, Long>()
     private val mutableUiState = MutableStateFlow(buildInitialState(episodes, safeStartIndex))
 
     val uiState: StateFlow<DramaFeedUiState> = mutableUiState.asStateFlow()
 
     init {
+        restorePersistedPlaybackSpeed()
         if (episodes.isNotEmpty()) {
             val current = episodes[safeStartIndex]
             val prevUrl = episodes.getOrNull(safeStartIndex - 1)?.videoUrl
@@ -167,6 +175,37 @@ class DramaFeedViewModel(
                 durationMs = progress.durationMs,
             )
         }
+        val lastLogged = lastLoggedPositionsMs[episodeId] ?: -PROGRESS_SAVE_THRESHOLD_MS
+        val wrapped = progress.positionMs < lastLogged
+        if (progress.positionMs > 0L && (wrapped || progress.positionMs - lastLogged >= PROGRESS_SAVE_THRESHOLD_MS)) {
+            lastLoggedPositionsMs[episodeId] = progress.positionMs
+            CoreLog.i(
+                LogTags.VIDEO,
+                "DramaFeed progress ep=$episodeId pos=${progress.positionMs}ms " +
+                    "dur=${progress.durationMs}ms speed=${formatPlaybackSpeed(mutableUiState.value.playbackSpeed)}",
+            )
+        }
+    }
+
+    /**
+     * 切换播放倍速并在当前会话立即生效，同时持久化至统一 `settings.playback.speed` 键空间。
+     */
+    fun onSelectPlaybackSpeed(
+        speed: Float,
+        activeHandle: DramaFeedPlayerHandle?,
+    ) {
+        val normalized = sanitizePlaybackSpeed(speed)
+        mutableUiState.update { state -> state.copy(playbackSpeed = normalized) }
+        activeHandle?.setPlaybackSpeed(normalized)
+        keyValueStorage?.let { storage ->
+            (storageScope ?: viewModelScope).launch {
+                storage.putString(DramaSettingsKeys.PLAYBACK_SPEED, normalized.toString())
+            }
+        }
+        CoreLog.i(
+            LogTags.VIDEO,
+            "DramaFeed selected playbackSpeed=${formatPlaybackSpeed(normalized)}",
+        )
     }
 
     /**
@@ -291,6 +330,20 @@ class DramaFeedViewModel(
         )
     }
 
-    private fun computeCachedEpisodeIds(episodes: List<DramaEpisode>) =
-        episodes.filter { CoreVideo.isCached(it.videoUrl) }.map { it.id }.toImmutableSet()
+    private fun restorePersistedPlaybackSpeed() {
+        val storage = keyValueStorage ?: return
+        val scope = storageScope ?: viewModelScope
+        scope.launch {
+            val savedRaw = storage.getString(DramaSettingsKeys.PLAYBACK_SPEED)?.toFloatOrNull()
+            val restored = sanitizePlaybackSpeed(savedRaw)
+            mutableUiState.update { state -> state.copy(playbackSpeed = restored) }
+            CoreLog.i(
+                LogTags.VIDEO,
+                "DramaFeed restored playbackSpeed=${formatPlaybackSpeed(restored)}",
+            )
+        }
+    }
 }
+
+private fun computeCachedEpisodeIds(episodes: List<DramaEpisode>) =
+    episodes.filter { CoreVideo.isCached(it.videoUrl) }.map { it.id }.toImmutableSet()

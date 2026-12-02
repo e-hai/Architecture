@@ -1,6 +1,11 @@
 package xxx.yyy.zzz.feature.drama.impl
 
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import xxx.yyy.zzz.core.datastore.FakeKeyValueStorage
 import xxx.yyy.zzz.core.video.CoreVideo
 import xxx.yyy.zzz.core.video.DefaultVideoDelegate
 import xxx.yyy.zzz.core.video.DramaFeedPlayerController
@@ -22,6 +27,7 @@ private class FakeFeedController : DramaFeedPlayerController {
     var playCount = 0
     var pauseCount = 0
     val seeks = mutableListOf<Long>()
+    val speedChanges = mutableListOf<Float>()
 
     override fun play() {
         playCount += 1
@@ -33,6 +39,10 @@ private class FakeFeedController : DramaFeedPlayerController {
 
     override fun seekTo(positionMs: Long) {
         seeks.add(positionMs)
+    }
+
+    override fun setPlaybackSpeed(factor: Float) {
+        speedChanges.add(factor)
     }
 
     override fun preloadNext(
@@ -250,4 +260,45 @@ class DramaFeedViewModelTest {
         viewModel.switchToIndex(99)
         assertEquals(2, viewModel.uiState.value.activeIndex)
     }
+
+    @Test
+    fun testSelectPlaybackSpeedAppliesToControllerAndPersistsToSettingsKey() =
+        runBlocking {
+            val storage = FakeKeyValueStorage()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val controller = FakeFeedController()
+            DramaFeedPlayerRegistry.attachController("feed_ep_1", controller)
+            val handle = DramaFeedPlayerHandle("feed_ep_1")
+            val viewModel =
+                DramaFeedViewModel(
+                    episodes = sampleEpisodes,
+                    keyValueStorage = storage,
+                    storageScope = scope,
+                )
+
+            viewModel.onSelectPlaybackSpeed(2.0f, handle)
+
+            assertEquals(2.0f, viewModel.uiState.value.playbackSpeed)
+            assertEquals(listOf(2.0f), controller.speedChanges)
+            assertEquals(0, controller.playCount)
+            assertEquals(0, controller.pauseCount)
+            assertEquals("2.0", storage.getString(DramaSettingsKeys.PLAYBACK_SPEED))
+        }
+
+    @Test
+    fun testRestoresPersistedPlaybackSpeedOnInit() =
+        runBlocking {
+            val storage = FakeKeyValueStorage()
+            storage.putString(DramaSettingsKeys.PLAYBACK_SPEED, "1.5")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+            val restoredViewModel =
+                DramaFeedViewModel(
+                    episodes = sampleEpisodes,
+                    keyValueStorage = storage,
+                    storageScope = scope,
+                )
+            assertEquals(1.5f, restoredViewModel.uiState.value.playbackSpeed)
+            assertEquals("1.0x", formatPlaybackSpeed(sanitizePlaybackSpeed(9.9f)))
+        }
 }

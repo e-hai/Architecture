@@ -31,6 +31,7 @@ import xxx.yyy.zzz.core.video.DramaPlaybackProgress
 
 private const val PROGRESS_POLL_INTERVAL_MS = 200L
 private const val ULTRA_WIDE_FIT_ASPECT_THRESHOLD = 2.4f
+private const val DEFAULT_PLAYBACK_SPEED = 1.0f
 
 /**
  * 根据视频实际宽高比选择短剧播放填充模式：
@@ -136,6 +137,11 @@ internal object AndroidDramaFeedViewBridge {
         private var currentRequest: NativeViewRequest = initialRequest
         private var feedManager: FeedPlayerManager? = null
         private var currentVideoUrl: String = ""
+        private var playbackSpeed: Float =
+            initialRequest.params[DramaFeedViewTypes.PARAM_PLAYBACK_SPEED]
+                ?.toFloatOrNull()
+                ?.takeIf { it > 0f }
+                ?: DEFAULT_PLAYBACK_SPEED
         private var isActivePage: Boolean = false
         private var hasAppliedInitialSeek: Boolean = false
         private var pendingSeekMs: Long = 0L
@@ -196,6 +202,10 @@ internal object AndroidDramaFeedViewBridge {
                     dispatchCurrentProgress()
                 }
 
+                override fun setPlaybackSpeed(factor: Float) {
+                    applyPlaybackSpeed(factor = factor, logChange = true)
+                }
+
                 override fun preloadNext(
                     nextUrl: String?,
                     prevUrl: String?,
@@ -219,6 +229,13 @@ internal object AndroidDramaFeedViewBridge {
             val videoUrl = updatedRequest.params[DramaFeedViewTypes.PARAM_VIDEO_URL].orEmpty()
             val isActive = updatedRequest.params[DramaFeedViewTypes.PARAM_IS_ACTIVE]?.toBooleanStrictOrNull() == true
             val initialPosMs = updatedRequest.params[DramaFeedViewTypes.PARAM_INITIAL_POSITION_MS]?.toLongOrNull() ?: 0L
+            val requestedSpeed =
+                updatedRequest.params[DramaFeedViewTypes.PARAM_PLAYBACK_SPEED]
+                    ?.toFloatOrNull()
+                    ?.takeIf { it > 0f }
+            if (requestedSpeed != null && requestedSpeed != playbackSpeed) {
+                applyPlaybackSpeed(factor = requestedSpeed, logChange = true)
+            }
 
             if (isActive && videoUrl.isNotBlank()) {
                 val urlChanged = currentVideoUrl != videoUrl
@@ -259,6 +276,7 @@ internal object AndroidDramaFeedViewBridge {
             isBuffering = true
 
             manager.playVideoFromCoverView(coverView, videoUrl)
+            applyPlaybackSpeed(factor = playbackSpeed, logChange = false)
             val currentSize = manager.exoPlayer?.videoSize
             val resizeMode =
                 if (currentSize != null && currentSize.width > 0 && currentSize.height > 0) {
@@ -357,6 +375,28 @@ internal object AndroidDramaFeedViewBridge {
         private fun stopPolling() {
             isPolling = false
             mainHandler.removeCallbacks(progressPollRunnable)
+        }
+
+        /**
+         * 在当前活跃会话内调整倍速（不重建 [FeedPlayerManager] 会话）。
+         *
+         * 宿主临时路径：VideoKit-Android 1.0.2 `FeedPlayerManager` 未暴露公开 `setSpeed` API，
+         * 仅公开底层 `exoPlayer` 实例，因此在宿主桥接层直接对当前会话 ExoPlayer 调速。
+         * TODO(VideoKit): 待 VideoKit-Android `FeedPlayerManager` 新增公开 `setSpeed(factor)` API 后替换此临时路径。
+         */
+        private fun applyPlaybackSpeed(
+            factor: Float,
+            logChange: Boolean,
+        ) {
+            if (factor <= 0f) return
+            playbackSpeed = factor
+            val exoPlayer = feedManager?.exoPlayer
+            if (exoPlayer != null) {
+                exoPlayer.setPlaybackSpeed(playbackSpeed)
+                if (logChange) {
+                    CoreLog.i(LogTags.VIDEO, "AndroidFeed speed applied: key=$instanceKey, speed=$playbackSpeed")
+                }
+            }
         }
 
         private fun dispatchCurrentProgress(forcePlaying: Boolean? = null) {

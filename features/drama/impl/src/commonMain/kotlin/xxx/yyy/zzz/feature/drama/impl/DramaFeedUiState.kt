@@ -20,6 +20,7 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
  * @property cachedIds 本地已命中的缓存剧集 ID 集合
  * @property progressMap 各剧集实时播放进度映射表
  * @property initialPositionsMs 各剧集断点续播起始毫秒映射表
+ * @property playbackSpeed 当前生效的全局播放倍速因子
  */
 @Immutable
 data class DramaFeedUiState(
@@ -30,4 +31,5 @@ data class DramaFeedUiState(
     val cachedIds: ImmutableSet<String> = persistentSetOf(),
     val progressMap: ImmutableMap<String, DramaPlaybackProgress> = persistentMapOf(),
     val initialPositionsMs: ImmutableMap<String, Long> = persistentMapOf(),
+    val playbackSpeed: Float = DEFAULT_PLAYBACK_SPEED,
 )

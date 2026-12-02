@@ -7,6 +7,7 @@ import UIKit
 import VideoKit
 
 private let preloadChunkBytes: Int64 = 2 * 1024 * 1024
+private let defaultPlaybackSpeed: Float = 1.0
 
 /// iOS 短剧竖滑播放器视图宿主，封装 VideoKit `FeedItemPlayer` 与 `AVPlayerLayer`。
 @MainActor
@@ -18,6 +19,7 @@ private final class DramaPlayerHostUIView: UIView {
     private let instanceKey: String
     private var itemPlayer: FeedItemPlayer?
     private var currentVideoUrl: String = ""
+    private var playbackSpeed: Float = defaultPlaybackSpeed
     private var isActivePage: Bool = false
     private var hasAppliedInitialSeek: Bool = false
     private var pendingInitialSeekMs: Int64 = 0
@@ -27,6 +29,11 @@ private final class DramaPlayerHostUIView: UIView {
 
     init(request: NativeViewRequest) {
         self.instanceKey = request.instanceKey
+        if let rawSpeed = request.params[DramaFeedViewTypes.shared.PARAM_PLAYBACK_SPEED],
+           let parsedSpeed = Float(rawSpeed),
+           parsedSpeed > 0 {
+            self.playbackSpeed = parsedSpeed
+        }
         super.init(frame: .zero)
         backgroundColor = .black
         if let playerLayer = layer as? AVPlayerLayer {
@@ -46,6 +53,12 @@ private final class DramaPlayerHostUIView: UIView {
         let videoUrl = request.params[DramaFeedViewTypes.shared.PARAM_VIDEO_URL] ?? ""
         let isActive = request.params[DramaFeedViewTypes.shared.PARAM_IS_ACTIVE] == "true"
         let initialMs = Int64(request.params[DramaFeedViewTypes.shared.PARAM_INITIAL_POSITION_MS] ?? "0") ?? 0
+        if let rawSpeed = request.params[DramaFeedViewTypes.shared.PARAM_PLAYBACK_SPEED],
+           let parsedSpeed = Float(rawSpeed),
+           parsedSpeed > 0,
+           abs(parsedSpeed - playbackSpeed) > 0.001 {
+            setPlaybackSpeed(parsedSpeed)
+        }
 
         if videoUrl != currentVideoUrl, !videoUrl.isEmpty {
             rebuildPlayer(for: videoUrl)
@@ -58,6 +71,7 @@ private final class DramaPlayerHostUIView: UIView {
                     pendingInitialSeekMs = initialMs
                 }
                 itemPlayer?.play()
+                applyPlaybackSpeedToCurrentPlayer(logChange: false)
             }
         } else if isActivePage {
             isActivePage = false
@@ -70,6 +84,7 @@ private final class DramaPlayerHostUIView: UIView {
 
     func play() {
         itemPlayer?.play()
+        applyPlaybackSpeedToCurrentPlayer(logChange: false)
         emitProgress(forcePlaying: true)
     }
 
@@ -81,6 +96,31 @@ private final class DramaPlayerHostUIView: UIView {
     func seek(to positionMs: Int64) {
         itemPlayer?.seek(to: Double(positionMs) / 1000.0)
         emitProgress(overridePositionMs: positionMs)
+    }
+
+    /// 在当前活跃播放会话内动态调整播放倍速（不重建 FeedItemPlayer 会话）。
+    func setPlaybackSpeed(_ factor: Float) {
+        guard factor > 0 else { return }
+        playbackSpeed = factor
+        applyPlaybackSpeedToCurrentPlayer(logChange: true)
+    }
+
+    // 宿主临时路径：VideoKit-iOS 1.0.2 FeedItemPlayer 未暴露公开 setSpeed API，
+    // 仅公开底层 AVPlayer（player），因此在宿主桥接层直接设置 defaultRate 与 rate。
+    // swiftlint:disable:next todo
+    // TODO(VideoKit): 待 VideoKit-iOS FeedItemPlayer 新增公开 setSpeed(_:) API 后替换此临时路径。
+    private func applyPlaybackSpeedToCurrentPlayer(logChange: Bool) {
+        guard let feedPlayer = itemPlayer else { return }
+        feedPlayer.player.defaultRate = playbackSpeed
+        if feedPlayer.isPlaying || feedPlayer.player.timeControlStatus != .paused {
+            feedPlayer.player.rate = playbackSpeed
+        }
+        if logChange {
+            CoreLog.shared.i(
+                tag: LogTags.shared.VIDEO,
+                message: "IosFeed speed applied: key=\(instanceKey), speed=\(playbackSpeed)"
+            )
+        }
     }
 
     func releaseResources() {
@@ -103,6 +143,7 @@ private final class DramaPlayerHostUIView: UIView {
         let stableId = abs(instanceKey.hashValue)
         let feedPlayer = FeedItemPlayer(id: stableId, videoUrl: videoUrl)
         itemPlayer = feedPlayer
+        feedPlayer.player.defaultRate = playbackSpeed
         if let playerLayer = layer as? AVPlayerLayer {
             playerLayer.player = feedPlayer.player
         }
@@ -134,7 +175,10 @@ private final class DramaPlayerHostUIView: UIView {
 
         feedPlayer.$isPlaying
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
+            .sink { [weak self] playing in
+                if playing {
+                    self?.applyPlaybackSpeedToCurrentPlayer(logChange: false)
+                }
                 self?.emitProgress()
             }
             .store(in: &cancellables)
@@ -195,6 +239,12 @@ private final class IosDramaFeedController: NSObject, DramaFeedPlayerController 
     func seekTo(positionMs: Int64) {
         DispatchQueue.main.async { [weak self] in
             self?.hostView?.seek(to: positionMs)
+        }
+    }
+
+    func setPlaybackSpeed(factor: Float) {
+        DispatchQueue.main.async { [weak self] in
+            self?.hostView?.setPlaybackSpeed(factor)
         }
     }
 

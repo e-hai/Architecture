@@ -36,7 +36,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -52,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import xxx.yyy.zzz.core.video.DramaFeedMicroProgressBar
@@ -99,13 +97,15 @@ fun DramaFeedScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = uiState.activeIndex) { uiState.episodes.size }
     var isEpisodePickerOpen by rememberSaveable { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
+    var isSpeedPanelOpen by rememberSaveable { mutableStateOf(false) }
+    val activeEpisodeId = uiState.episodes.getOrNull(uiState.activeIndex)?.id
+    val activeHandle = activeEpisodeId?.let { rememberDramaFeedPlayerHandle("${instanceKeyPrefix}_$it") }
 
     DramaFeedLifecycleEffects(
         pagerState = pagerState,
         episodeCount = uiState.episodes.size,
         activeIndex = uiState.activeIndex,
-        activeEpisodeId = uiState.episodes.getOrNull(uiState.activeIndex)?.id,
+        activeEpisodeId = activeEpisodeId,
         instanceKeyPrefix = instanceKeyPrefix,
         isPlaybackAllowed = isPlaybackAllowed,
         onPageSettle = viewModel::onPageSettled,
@@ -113,46 +113,42 @@ fun DramaFeedScreen(
         onHostPause = viewModel::onHostPaused,
     )
 
-    Box(
-        modifier = modifier.fillMaxSize().background(Color.Black),
-    ) {
+    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(
             state = pagerState,
             beyondViewportPageCount = PAGE_OFFSCREEN_PRELOAD_COUNT,
             modifier = Modifier.fillMaxSize().testTag("drama_feed_pager"),
         ) { pageIndex ->
             DramaFeedPagerItem(
-                pageIndex = pageIndex,
-                uiState = uiState,
-                instanceKeyPrefix = instanceKeyPrefix,
-                isPlaybackAllowed = isPlaybackAllowed,
-                showBackButton = showBackButton,
-                onBack = onBack,
-                onTogglePlayPause = viewModel::onTogglePlayPause,
-                onToggleLike = viewModel::onToggleLike,
-                onProgress = viewModel::onProgressUpdate,
-                onSeekTo = viewModel::onSeekTo,
+                pageIndex,
+                uiState,
+                instanceKeyPrefix,
+                isPlaybackAllowed,
+                showBackButton,
+                onBack,
+                viewModel::onTogglePlayPause,
+                viewModel::onToggleLike,
+                viewModel::onProgressUpdate,
+                viewModel::onSeekTo,
                 onOpenEpisodePicker = {
                     viewModel.flushActiveProgress()
+                    isSpeedPanelOpen = false
                     isEpisodePickerOpen = true
                 },
+                onOpenSpeedPanel = { isSpeedPanelOpen = !isSpeedPanelOpen },
             )
         }
-
-        if (isEpisodePickerOpen && uiState.episodes.isNotEmpty()) {
-            EpisodePickerSheet(
-                episodes = uiState.episodes,
-                activeIndex = uiState.activeIndex,
-                onSelectEpisode = { targetIndex ->
-                    isEpisodePickerOpen = false
-                    if (targetIndex in uiState.episodes.indices && targetIndex != uiState.activeIndex) {
-                        viewModel.switchToIndex(targetIndex)
-                        coroutineScope.launch { pagerState.scrollToPage(targetIndex) }
-                    }
-                },
-                onDismiss = { isEpisodePickerOpen = false },
-            )
-        }
+        DramaFeedOverlays(
+            uiState = uiState,
+            pagerState = pagerState,
+            activeHandle = activeHandle,
+            isEpisodePickerOpen = isEpisodePickerOpen,
+            isSpeedPanelOpen = isSpeedPanelOpen,
+            onSwitchToIndex = viewModel::switchToIndex,
+            onDismissEpisodePicker = { isEpisodePickerOpen = false },
+            onSelectSpeed = viewModel::onSelectPlaybackSpeed,
+            onDismissSpeedPanel = { isSpeedPanelOpen = false },
+        )
     }
 }
 
@@ -169,12 +165,13 @@ private fun DramaFeedPagerItem(
     onProgress: (String, DramaPlaybackProgress) -> Unit,
     onSeekTo: (String, Long, DramaFeedPlayerHandle) -> Unit,
     onOpenEpisodePicker: () -> Unit,
+    onOpenSpeedPanel: () -> Unit,
 ) {
     val episode = uiState.episodes[pageIndex]
     val instanceKey = "${instanceKeyPrefix}_${episode.id}"
     val handle = rememberDramaFeedPlayerHandle(instanceKey)
     val pageActions =
-        remember(episode.id, handle, onBack, onOpenEpisodePicker) {
+        remember(episode.id, handle, onBack, onOpenEpisodePicker, onOpenSpeedPanel) {
             DramaPageActions(
                 onBack = onBack,
                 onTogglePlayPause = { onTogglePlayPause(episode.id, handle) },
@@ -182,6 +179,7 @@ private fun DramaFeedPagerItem(
                 onProgress = { snapshot -> onProgress(episode.id, snapshot) },
                 onSeekTo = { targetMs -> onSeekTo(episode.id, targetMs, handle) },
                 onOpenEpisodePicker = onOpenEpisodePicker,
+                onOpenSpeedPanel = onOpenSpeedPanel,
             )
         }
 
@@ -193,6 +191,7 @@ private fun DramaFeedPagerItem(
         isLiked = episode.id in uiState.likedIds,
         isCached = episode.id in uiState.cachedIds,
         showBackButton = showBackButton,
+        playbackSpeed = uiState.playbackSpeed,
         progress = uiState.progressMap[episode.id] ?: DramaPlaybackProgress(),
         initialPositionMs = uiState.initialPositionsMs[episode.id] ?: 0L,
         handle = handle,
@@ -256,6 +255,7 @@ private data class DramaPageActions(
     val onProgress: (DramaPlaybackProgress) -> Unit,
     val onSeekTo: (Long) -> Unit,
     val onOpenEpisodePicker: () -> Unit,
+    val onOpenSpeedPanel: () -> Unit,
 )
 
 @Composable
@@ -267,6 +267,7 @@ private fun DramaFeedPage(
     isLiked: Boolean,
     isCached: Boolean,
     showBackButton: Boolean,
+    playbackSpeed: Float,
     progress: DramaPlaybackProgress,
     initialPositionMs: Long,
     handle: DramaFeedPlayerHandle,
@@ -288,6 +289,7 @@ private fun DramaFeedPage(
             instanceKey = instanceKey,
             isActive = isActive,
             initialPositionMs = initialPositionMs,
+            playbackSpeed = playbackSpeed,
         )
 
         DramaTapGestureLayer(
@@ -300,6 +302,8 @@ private fun DramaFeedPage(
             episode = episode,
             isCached = isCached,
             showBackButton = showBackButton,
+            playbackSpeed = playbackSpeed,
+            onOpenSpeedPanel = actions.onOpenSpeedPanel,
             onBack = actions.onBack,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -368,6 +372,8 @@ private fun DramaTopOverlay(
     episode: DramaEpisode,
     isCached: Boolean,
     showBackButton: Boolean,
+    playbackSpeed: Float,
+    onOpenSpeedPanel: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -397,6 +403,8 @@ private fun DramaTopOverlay(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlaybackSpeedCapsule(playbackSpeed = playbackSpeed, onClick = onOpenSpeedPanel)
+            val cacheColor = if (isCached) Color(CACHED_CHIP_COLOR) else Color.Black
             Surface(
                 color = Color.Black.copy(alpha = TOP_CHIP_ALPHA),
                 shape = RoundedCornerShape(12.dp),
@@ -410,15 +418,7 @@ private fun DramaTopOverlay(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
-            Surface(
-                color =
-                    if (isCached) {
-                        Color(CACHED_CHIP_COLOR).copy(alpha = TOP_CHIP_ALPHA)
-                    } else {
-                        Color.Black.copy(alpha = TOP_CHIP_ALPHA)
-                    },
-                shape = RoundedCornerShape(12.dp),
-            ) {
+            Surface(color = cacheColor.copy(alpha = TOP_CHIP_ALPHA), shape = RoundedCornerShape(12.dp)) {
                 Text(
                     text = if (isCached) "已缓存" else "流式缓冲",
                     color = Color.White,

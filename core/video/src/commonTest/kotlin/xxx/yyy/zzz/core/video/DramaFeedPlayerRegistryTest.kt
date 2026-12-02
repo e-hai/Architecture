@@ -9,6 +9,7 @@ private class FakeDramaFeedPlayerController : DramaFeedPlayerController {
     var playCalls = 0
     var pauseCalls = 0
     val seekTargets = mutableListOf<Long>()
+    val speedCalls = mutableListOf<Float>()
     val preloadCalls = mutableListOf<Pair<String?, String?>>()
 
     override fun play() {
@@ -21,6 +22,10 @@ private class FakeDramaFeedPlayerController : DramaFeedPlayerController {
 
     override fun seekTo(positionMs: Long) {
         seekTargets.add(positionMs)
+    }
+
+    override fun setPlaybackSpeed(factor: Float) {
+        speedCalls.add(factor)
     }
 
     override fun preloadNext(
@@ -58,11 +63,13 @@ class DramaFeedPlayerRegistryTest {
         handle.play()
         handle.pause()
         handle.seekTo(12_500L)
+        handle.setPlaybackSpeed(2.0f)
         handle.preloadNext(nextUrl = "https://example.com/ep2.mp4", prevUrl = "https://example.com/ep0.mp4")
 
         assertEquals(1, controller.playCalls)
         assertEquals(1, controller.pauseCalls)
         assertEquals(listOf(12_500L), controller.seekTargets)
+        assertEquals(listOf(2.0f), controller.speedCalls)
         assertEquals(
             listOf<Pair<String?, String?>>("https://example.com/ep0.mp4" to "https://example.com/ep2.mp4"),
             controller.preloadCalls,

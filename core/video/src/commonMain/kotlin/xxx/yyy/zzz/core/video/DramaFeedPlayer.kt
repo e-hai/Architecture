@@ -44,6 +44,7 @@ object DramaFeedViewTypes {
     const val PARAM_POSITION_MS: String = "position_ms"
     const val PARAM_BUFFERED_MS: String = "buffered_ms"
     const val PARAM_DURATION_MS: String = "duration_ms"
+    const val PARAM_PLAYBACK_SPEED: String = "playback_speed"
 }
 
 /**
@@ -80,6 +81,13 @@ interface DramaFeedPlayerController {
      * @param positionMs 目标播放毫秒数
      */
     fun seekTo(positionMs: Long)
+
+    /**
+     * 动态调整当前活跃播放会话的倍速（不重建会话）。
+     *
+     * @param factor 播放倍速因子（如 1.0f / 1.25f / 1.5f / 2.0f）
+     */
+    fun setPlaybackSpeed(factor: Float)
 
     /**
      * 触发下一集（及可选上一集）视频预加载。
@@ -175,6 +183,14 @@ object DramaFeedPlayerRegistry {
         controllers[instanceKey]?.seekTo(positionMs)
     }
 
+    /** 触发指定 [instanceKey] 在当前会话内更新播放倍速。 */
+    fun setPlaybackSpeed(
+        instanceKey: String,
+        factor: Float,
+    ) {
+        controllers[instanceKey]?.setPlaybackSpeed(factor)
+    }
+
     /**
      * 触发邻接剧集预加载；若对应控制器已挂载则委托原生播放引擎预加载，否则回退至 [CoreVideo.preloadBidirectional]。
      */
@@ -217,6 +233,9 @@ class DramaFeedPlayerHandle(
     /** 跳转至指定毫秒位置。 */
     fun seekTo(positionMs: Long) = DramaFeedPlayerRegistry.seekTo(instanceKey, positionMs)
 
+    /** 动态设置当前播放实例的倍速。 */
+    fun setPlaybackSpeed(factor: Float) = DramaFeedPlayerRegistry.setPlaybackSpeed(instanceKey, factor)
+
     /** 预加载相邻剧集视频资源。 */
     fun preloadNext(
         nextUrl: String?,
@@ -250,6 +269,7 @@ fun DramaFeedPlayer(
     instanceKey: String = videoUrl,
     isActive: Boolean = true,
     initialPositionMs: Long = 0L,
+    playbackSpeed: Float = 1.0f,
 ) {
     DisposableEffect(instanceKey, onProgress) {
         DramaFeedPlayerRegistry.registerProgressListener(instanceKey, onProgress)
@@ -259,7 +279,7 @@ fun DramaFeedPlayer(
     }
 
     val request =
-        remember(videoUrl, instanceKey, isActive, initialPositionMs) {
+        remember(videoUrl, instanceKey, isActive, initialPositionMs, playbackSpeed) {
             NativeViewRequest(
                 viewType = DramaFeedViewTypes.FEED_PLAYER,
                 instanceKey = instanceKey,
@@ -269,6 +289,7 @@ fun DramaFeedPlayer(
                         DramaFeedViewTypes.PARAM_EPISODE_ID to instanceKey,
                         DramaFeedViewTypes.PARAM_IS_ACTIVE to isActive.toString(),
                         DramaFeedViewTypes.PARAM_INITIAL_POSITION_MS to initialPositionMs.toString(),
+                        DramaFeedViewTypes.PARAM_PLAYBACK_SPEED to playbackSpeed.toString(),
                     ),
             )
         }
