@@ -705,4 +705,30 @@ class DramaFeedViewModelTest {
         promptVm.onScrubStart("ep_2", ep2Handle)
         assertEquals(null, promptVm.uiState.value.resumePrompt)
     }
+
+    @Test
+    fun testDetailVerticalSwipeUpdatesActiveIndexSpeedAndAutoPlayAcrossTenTransitions() {
+        val detailViewModel = DramaFeedViewModel(episodes = sampleEpisodes, initialIndex = 0)
+        assertEquals(0, detailViewModel.uiState.value.activeIndex)
+
+        val handle = DramaFeedPlayerHandle("detail_0_ep_1")
+        val controller = FakeFeedController()
+        DramaFeedPlayerRegistry.attachController("detail_0_ep_1", controller)
+
+        // 先在详情页调整倍速与连播偏好，再连续上下滑 10 次验证集数指示与状态一致性
+        detailViewModel.onSelectPlaybackSpeed(1.5f, handle)
+        detailViewModel.onToggleAutoPlayNext()
+        assertEquals(1.5f, detailViewModel.uiState.value.playbackSpeed)
+        assertFalse(detailViewModel.uiState.value.autoPlayNext)
+
+        val swipeSequence = listOf(1, 2, 1, 2, 1, 2, 1, 2, 0, 1)
+        swipeSequence.forEach { targetIndex ->
+            detailViewModel.onPageSettled(targetIndex)
+            val state = detailViewModel.uiState.value
+            assertEquals(targetIndex, state.activeIndex)
+            assertEquals(targetIndex + 1, state.episodes[state.activeIndex].episodeNumber)
+            assertEquals(1.5f, state.playbackSpeed)
+            assertFalse(state.autoPlayNext)
+        }
+    }
 }

@@ -66,6 +66,7 @@ internal fun resolveFeedResizeMode(
  */
 internal object AndroidDramaFeedViewBridge {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeManagerCount: Int = 0
 
     /** 注册短剧播放器与底部微型进度条原生工厂（幂等可重入）。 */
     fun register() {
@@ -303,7 +304,10 @@ internal object AndroidDramaFeedViewBridge {
                 CoreLog.d(LogTags.VIDEO, "AndroidFeed immediate seekTo=${seekTarget}ms")
             }
             startPolling()
-            CoreLog.i(LogTags.VIDEO, "AndroidFeed activated: key=$instanceKey, initialPos=$pendingSeekMs")
+            CoreLog.i(
+                LogTags.VIDEO,
+                "AndroidFeed activated: key=$instanceKey, initialPos=$pendingSeekMs, active=$activeManagerCount",
+            )
         }
 
         private fun deactivate() {
@@ -320,7 +324,11 @@ internal object AndroidDramaFeedViewBridge {
             feedManager = null
             if (manager != null) {
                 manager.destroy()
-                CoreLog.i(LogTags.VIDEO, "AndroidFeed destroyed: key=$instanceKey, reason=$reason")
+                activeManagerCount = (activeManagerCount - 1).coerceAtLeast(0)
+                CoreLog.i(
+                    LogTags.VIDEO,
+                    "AndroidFeed destroyed: key=$instanceKey, reason=$reason, active=$activeManagerCount",
+                )
             }
             coverView.playerView.player = null
             coverView.resetPlayerState()
@@ -337,7 +345,10 @@ internal object AndroidDramaFeedViewBridge {
                         context = coverView.context,
                         loop = false,
                         listener = createPlayerListener(),
-                    ).also { feedManager = it }
+                    ).also {
+                        feedManager = it
+                        activeManagerCount += 1
+                    }
                 }
             return created
         }

@@ -16,6 +16,8 @@ private final class DramaPlayerHostUIView: UIView {
         AVPlayerLayer.self
     }
 
+    private static var activePlayerCount: Int = 0
+
     private let instanceKey: String
     private var itemPlayer: FeedItemPlayer?
     private var currentVideoUrl: String = ""
@@ -62,31 +64,23 @@ private final class DramaPlayerHostUIView: UIView {
             setPlaybackSpeed(parsedSpeed)
         }
 
-        if videoUrl != currentVideoUrl, !videoUrl.isEmpty {
-            rebuildPlayer(for: videoUrl)
-        }
-
-        if isActive {
-            if !isActivePage {
-                isActivePage = true
-                hasDispatchedCompletion = false
-                if !hasAppliedInitialSeek, initialMs > 0 {
-                    pendingInitialSeekMs = initialMs
-                }
-                applyPlaybackSpeedToCurrentPlayer(logChange: true)
-                itemPlayer?.play()
+        if isActive && !videoUrl.isEmpty {
+            let urlChanged = currentVideoUrl != videoUrl
+            if !isActivePage || urlChanged || itemPlayer == nil {
+                activatePlayer(videoUrl: videoUrl, initialMs: initialMs)
             }
-        } else if isActivePage {
-            isActivePage = false
-            hasAppliedInitialSeek = false
-            hasDispatchedCompletion = false
-            pendingInitialSeekMs = 0
-            itemPlayer?.pause()
-            emitProgress(forcePlaying: false)
+        } else if !isActive && isActivePage {
+            deactivatePlayer()
+        } else if !isActive && !videoUrl.isEmpty {
+            currentVideoUrl = videoUrl
         }
     }
 
     func play() {
+        if itemPlayer == nil, !currentVideoUrl.isEmpty {
+            activatePlayer(videoUrl: currentVideoUrl, initialMs: 0)
+            return
+        }
         if hasDispatchedCompletion {
             hasDispatchedCompletion = false
             itemPlayer?.seek(to: 0)
@@ -130,34 +124,63 @@ private final class DramaPlayerHostUIView: UIView {
     }
 
     func releaseResources() {
-        removeEndObserver()
-        cancellables.removeAll()
-        itemPlayer?.pause()
-        if let playerLayer = layer as? AVPlayerLayer {
-            playerLayer.player = nil
-        }
-        itemPlayer = nil
+        isActivePage = false
+        destroyPlayer(reason: "release")
         DramaFeedPlayerRegistry.shared.detachController(instanceKey: instanceKey)
     }
 
-    private func rebuildPlayer(for videoUrl: String) {
-        removeEndObserver()
-        cancellables.removeAll()
-        itemPlayer?.pause()
+    /// 仅在页面成为活跃焦点时创建 `FeedItemPlayer` 并起播，避免预组合邻页与已滑走页面堆积多实例。
+    private func activatePlayer(videoUrl: String, initialMs: Int64) {
+        if itemPlayer != nil {
+            destroyPlayer(reason: currentVideoUrl == videoUrl ? "reactivate" : "url_change")
+        }
         currentVideoUrl = videoUrl
+        isActivePage = true
         hasAppliedInitialSeek = false
         hasDispatchedCompletion = false
-        pendingInitialSeekMs = 0
+        pendingInitialSeekMs = initialMs > 0 ? initialMs : 0
 
         let stableId = abs(instanceKey.hashValue)
         let feedPlayer = FeedItemPlayer(id: stableId, videoUrl: videoUrl)
         itemPlayer = feedPlayer
-        feedPlayer.setPlaybackRate(playbackSpeed)
+        Self.activePlayerCount += 1
         if let playerLayer = layer as? AVPlayerLayer {
             playerLayer.player = feedPlayer.player
         }
         observeProgress(of: feedPlayer)
         feedPlayer.prepare()
+        applyPlaybackSpeedToCurrentPlayer(logChange: true)
+        feedPlayer.play()
+        CoreLog.shared.i(
+            tag: LogTags.shared.VIDEO,
+            message: "IosFeed activated: key=\(instanceKey), initialPos=\(initialMs), active=\(Self.activePlayerCount)"
+        )
+    }
+
+    private func deactivatePlayer() {
+        isActivePage = false
+        hasAppliedInitialSeek = false
+        hasDispatchedCompletion = false
+        pendingInitialSeekMs = 0
+        emitProgress(forcePlaying: false)
+        destroyPlayer(reason: "deactivate")
+    }
+
+    private func destroyPlayer(reason: String) {
+        removeEndObserver()
+        cancellables.removeAll()
+        if let existing = itemPlayer {
+            existing.pause()
+            itemPlayer = nil
+            Self.activePlayerCount = max(0, Self.activePlayerCount - 1)
+            CoreLog.shared.i(
+                tag: LogTags.shared.VIDEO,
+                message: "IosFeed destroyed: key=\(instanceKey), reason=\(reason), active=\(Self.activePlayerCount)"
+            )
+        }
+        if let playerLayer = layer as? AVPlayerLayer {
+            playerLayer.player = nil
+        }
     }
 
     private func removeEndObserver() {
