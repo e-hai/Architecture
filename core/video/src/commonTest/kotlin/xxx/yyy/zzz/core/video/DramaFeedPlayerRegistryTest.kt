@@ -4,6 +4,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 private class FakeDramaFeedPlayerController : DramaFeedPlayerController {
     var playCalls = 0
@@ -134,4 +136,109 @@ class DramaFeedPlayerRegistryTest {
         assertEquals(10_000L, calculateScrubPositionMs(touchX = 1200f, widthPx = 1000f, durationMs = 10_000L))
         assertEquals(0L, calculateScrubPositionMs(touchX = 200f, widthPx = 0f, durationMs = 10_000L))
     }
+
+    @Test
+    fun testTapBelowTouchSlopCancelsWithoutSeekOrBreakpointWrite() {
+        val controller = FakeDramaFeedPlayerController()
+        val handle = DramaFeedPlayerHandle(instanceKey = "ep_scrub")
+        DramaFeedPlayerRegistry.attachController("ep_scrub", controller)
+        fakeVideo.saveProgress("ep_scrub", 4_200L, 10_000L)
+        fakeVideo.savedProgressCalls.clear()
+
+        var starts = 0
+        val moves = mutableListOf<Long>()
+        val finishes = mutableListOf<Long>()
+        var cancels = 0
+        val tapSession =
+            buildScrubSession(
+                downX = 756f,
+                handle = handle,
+                onStart = { starts += 1 },
+                onMove = { moves.add(it) },
+                onFinish = { finishes.add(it) },
+                onCancel = { cancels += 1 },
+            )
+
+        // 轻微抖动 <= touchSlop（12px 及临界 21px）直接抬起：不触发 start/seek/持久化，保留原 4200ms
+        assertFalse(tapSession.step(x = 768f, y = 64f, isPressed = true, hasMoved = true))
+        assertFalse(tapSession.step(x = 777f, y = 64f, isPressed = true, hasMoved = true))
+        assertTrue(tapSession.step(x = 777f, y = 64f, isPressed = false, hasMoved = false))
+        assertTrue(tapSession.finished)
+        assertFalse(tapSession.startedDrag)
+        assertEquals(0, starts)
+        assertTrue(moves.isEmpty())
+        assertTrue(finishes.isEmpty())
+        assertEquals(1, cancels)
+        assertEquals(0, controller.pauseCalls)
+        assertEquals(0, controller.playCalls)
+        assertTrue(controller.seekTargets.isEmpty())
+        assertTrue(fakeVideo.savedProgressCalls.isEmpty())
+        assertEquals(4_200L, fakeVideo.getProgress("ep_scrub"))
+    }
+
+    @Test
+    fun testDragAboveTouchSlopPreviewsAndCommitsOnce() {
+        val controller = FakeDramaFeedPlayerController()
+        val handle = DramaFeedPlayerHandle(instanceKey = "ep_scrub")
+        DramaFeedPlayerRegistry.attachController("ep_scrub", controller)
+        var starts = 0
+        val moves = mutableListOf<Long>()
+        val finishes = mutableListOf<Long>()
+        var cancels = 0
+        val dragSession =
+            buildScrubSession(
+                downX = 200f,
+                handle = handle,
+                onStart = { starts += 1 },
+                onMove = { moves.add(it) },
+                onFinish = { finishes.add(it) },
+                onCancel = { cancels += 1 },
+            )
+
+        assertTrue(dragSession.step(x = 260f, y = 62f, isPressed = true, hasMoved = true))
+        assertTrue(dragSession.step(x = 540f, y = 62f, isPressed = true, hasMoved = true))
+        assertTrue(fakeVideo.savedProgressCalls.isEmpty())
+        assertTrue(dragSession.step(x = 540f, y = 62f, isPressed = false, hasMoved = false))
+        assertEquals(1, starts)
+        assertEquals(2, moves.size)
+        assertEquals(listOf(5_000L), finishes)
+        assertEquals(5_000L, controller.seekTargets.last())
+        assertEquals(1, controller.pauseCalls)
+        assertEquals(1, controller.playCalls)
+        assertEquals(listOf("ep_scrub" to 5_000L), fakeVideo.savedProgressCalls)
+        assertEquals(5_000L, fakeVideo.getProgress("ep_scrub"))
+        assertEquals(0, cancels)
+    }
+
+    @Suppress("LongParameterList")
+    private fun buildScrubSession(
+        downX: Float,
+        handle: DramaFeedPlayerHandle,
+        onStart: () -> Unit,
+        onMove: (Long) -> Unit,
+        onFinish: (Long) -> Unit,
+        onCancel: () -> Unit,
+    ): HorizontalScrubGestureSession =
+        HorizontalScrubGestureSession(
+            downX = downX,
+            downY = 60f,
+            touchSlop = 21f,
+            widthPx = 1080f,
+            durationMs = 10_000L,
+            onStart = {
+                onStart()
+                handle.pause()
+            },
+            onMove = { _, posMs ->
+                onMove(posMs)
+                handle.seekTo(posMs)
+            },
+            onFinish = { posMs ->
+                onFinish(posMs)
+                handle.seekTo(posMs)
+                handle.play()
+                CoreVideo.saveProgress("ep_scrub", posMs, 10_000L)
+            },
+            onCancel = onCancel,
+        )
 }

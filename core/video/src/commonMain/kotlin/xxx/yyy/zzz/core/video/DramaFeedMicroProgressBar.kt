@@ -262,7 +262,84 @@ private fun MicroProgressTrack(
     }
 }
 
-@Suppress("LongParameterList", "CyclomaticComplexMethod")
+/**
+ * 水平拖拽判定状态机：严格以平台 `touchSlop` 区分「纯轻点」与「真实拖拽」。
+ * 在手指位移未超过 [touchSlop] 前抬起时仅静默取消本次手势，不触发任何 `onStart` / `onMove` / `onFinish` 副作用。
+ */
+@Suppress("LongParameterList")
+internal class HorizontalScrubGestureSession(
+    private val downX: Float,
+    private val downY: Float,
+    private val touchSlop: Float,
+    private val widthPx: Float,
+    private val durationMs: Long,
+    private val onStart: () -> Unit,
+    private val onMove: (Float, Long) -> Unit,
+    private val onFinish: (Long) -> Unit,
+    private val onCancel: () -> Unit,
+) {
+    var startedDrag: Boolean = false
+        private set
+    var decidedVertical: Boolean = false
+        private set
+    var finished: Boolean = false
+        private set
+    private var lastX: Float = downX
+
+    /** 处理单步指针坐标或抬起状态，返回本次指针变化是否应被消费。 */
+    fun step(
+        x: Float,
+        y: Float,
+        isPressed: Boolean,
+        hasMoved: Boolean,
+    ): Boolean {
+        var consumed = false
+        if (!finished && !decidedVertical) {
+            lastX = x
+            val totalDx = abs(x - downX)
+            val totalDy = abs(y - downY)
+
+            if (!startedDrag && totalDy > touchSlop && totalDy > totalDx) {
+                // 垂直滑动优先让渡给外层 VerticalPager，不消费事件
+                decidedVertical = true
+            } else {
+                if (!startedDrag && totalDx > touchSlop && totalDx >= totalDy) {
+                    startedDrag = true
+                    onStart()
+                    onMove(lastX, calculateScrubPositionMs(lastX, widthPx, durationMs))
+                    consumed = true
+                }
+                if (!isPressed) {
+                    if (startedDrag) {
+                        onFinish(calculateScrubPositionMs(lastX, widthPx, durationMs))
+                    } else {
+                        // 未超过 touchSlop 的纯轻点：静默丢弃，不下发 Seek 与断点写入
+                        onCancel()
+                    }
+                    finished = true
+                    consumed = true
+                } else if (!consumed && startedDrag && hasMoved) {
+                    onMove(lastX, calculateScrubPositionMs(lastX, widthPx, durationMs))
+                    consumed = true
+                }
+            }
+        }
+        return consumed
+    }
+
+    /** 在指针消失或多指介入时中止手势。 */
+    fun abort() {
+        if (finished || decidedVertical) return
+        if (startedDrag) {
+            onFinish(calculateScrubPositionMs(lastX, widthPx, durationMs))
+        } else {
+            onCancel()
+        }
+        finished = true
+    }
+}
+
+@Suppress("LongParameterList")
 private suspend fun PointerInputScope.detectHorizontalScrubGesture(
     resolveDurationMs: () -> Long,
     resolveWidthPx: () -> Float,
@@ -276,42 +353,38 @@ private suspend fun PointerInputScope.detectHorizontalScrubGesture(
         val durationMs = resolveDurationMs()
         if (durationMs <= 0L) return@awaitEachGesture
 
-        val widthPx = resolveWidthPx()
-        val touchSlop = viewConfiguration.touchSlop
-        var startedDrag = false
-        var decidedVertical = false
-        var finished = false
-        var lastX = down.position.x
+        val session =
+            HorizontalScrubGestureSession(
+                downX = down.position.x,
+                downY = down.position.y,
+                touchSlop = viewConfiguration.touchSlop,
+                widthPx = resolveWidthPx(),
+                durationMs = durationMs,
+                onStart = onStart,
+                onMove = onMove,
+                onFinish = onFinish,
+                onCancel = onCancel,
+            )
 
-        while (!finished && !decidedVertical) {
+        while (!session.finished && !session.decidedVertical) {
             val event = awaitPointerEvent(PointerEventPass.Main)
             val active = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
             if (active == null || event.changes.count { it.pressed } > 1) {
-                if (startedDrag) onFinish(calculateScrubPositionMs(lastX, widthPx, durationMs)) else onCancel()
-                finished = true
+                session.abort()
             } else {
-                lastX = active.position.x
-                val totalDx = abs(active.position.x - down.position.x)
-                val totalDy = abs(active.position.y - down.position.y)
-
-                if (!startedDrag && totalDy > touchSlop && totalDy > totalDx) {
-                    // 垂直滑动优先让渡给外层 VerticalPager，不消费事件
-                    decidedVertical = true
-                } else if (!startedDrag && totalDx > touchSlop && totalDx >= totalDy) {
-                    startedDrag = true
-                    down.consume()
+                val wasStarted = session.startedDrag
+                val consumed =
+                    session.step(
+                        x = active.position.x,
+                        y = active.position.y,
+                        isPressed = active.pressed,
+                        hasMoved = active.positionChange() != Offset.Zero,
+                    )
+                if (consumed) {
+                    if (!wasStarted && session.startedDrag) {
+                        down.consume()
+                    }
                     active.consume()
-                    onStart()
-                    onMove(lastX, calculateScrubPositionMs(lastX, widthPx, durationMs))
-                } else if (!active.pressed) {
-                    active.consume()
-                    val tapMs = calculateScrubPositionMs(lastX, widthPx, durationMs)
-                    if (!startedDrag) onStart()
-                    onFinish(tapMs)
-                    finished = true
-                } else if (startedDrag && active.positionChange() != Offset.Zero) {
-                    active.consume()
-                    onMove(lastX, calculateScrubPositionMs(lastX, widthPx, durationMs))
                 }
             }
         }

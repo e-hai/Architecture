@@ -18,7 +18,7 @@
    - **选集/连播紧邻下缘 10 连击回归**：
      - **Android (`Pixel_9`)**：在 `选集` 下缘 `(213, 1953)px` 连点 **10 次**，`EpisodePickerSheet` **10/10** 次正常弹出，`logcat` 捕获 `scrubStart`/`seekTo` 为 **`0`** 次，进度条区域 `[0, 1983, 1080, 2109]` 像素 diff 为 **`0`**；在 `连播` 下缘 `(491, 1953)px` 连点 **10 次**，`连播 关/开` 交替切换 **10/10**，`seek`/`scrubStart` 为 **`0`** 次，像素 diff 为 **`0`**。
      - **iOS (`iPhone 17e` `XCUITest`)**：在 `drama_episode_picker_button` 下缘（`dy=0.92`）连点 **10 次**，`episode_picker_sheet` **10/10** 次弹出，进度条 `[0, 2022, 1170, 2166]` 像素 diff 为 **`0`**；在 `drama_autoplay_toggle` 下缘（`dy=0.92`）连点 **10 次**，`连播 关/开` 交替切换 **10/10**，进度条像素 diff 为 **`0`**。
-   - **微进度条“仅轻点不拖动”防误触实测（已知待修缺陷，本次按规范不改逻辑）**：在暂停态轻点进度条 `70%` 处（Android `(756, 2046)px` / iOS `dx=0.70, dy=0.50` 不拖动）会触发 `scrubStart` 与 `seekTo=7008ms`（Android 进度条 `2.dp` 区域 `y=121..126 px` 出现 `3,870 px` 跳变；iOS 出现 `168,480 px` 画面与进度条联动变化），未能忽略未超过 `touchSlop` 的纯点击事件。
+   - **微进度条“仅轻点不拖动”防误触实测（已修复）**：在 [`DramaFeedMicroProgressBar.kt`](../../core/video/src/commonMain/kotlin/xxx/yyy/zzz/core/video/DramaFeedMicroProgressBar.kt) 中抽出 `HorizontalScrubGestureSession` 并严格基于平台 `viewConfiguration.touchSlop` 过滤纯点击（未超 `touchSlop` 直接抬起时静默取消，零 `onStart` / `onMove` / `onFinish`）。修复后双端复测进度条 `70%` 处轻点（Android `(756, 2046)px` / iOS `dx=0.70, dy=0.50`）：Android `logcat` `scrubStart`/`seekTo`/`saveProgress` 为 **`0`** 次、进度条与视频画布像素 diff 均为 **`0`**；iOS 进度条与画布像素 diff 均为 **`0`**、重启无误写断点；正常拖拽至 5 秒（Android `seekTo=5006ms` / `restoredPos=5006ms`，iOS 重启显示 `"上次看到 00:05"`）保持完好。
 3. **已看角标与详情安全区实测补充**：
    - **选集面板「已看」角标（`episode_picker_watched_*`）**：已通过有历史观看进度的热态会话在双端实拍与视图树复测确认（覆盖非当前集独立展示及当前播放集「已看 + 播放中」同格共存场景，均零重叠；未看集数不渲染该角标）。
    - **详情页底部微进度条安全区留白**：Android 详情页下底边实测 `883.4 dp`（距 `923.4 dp` 屏底留 `40.0 dp`）；iOS 详情页下底边实测 `802.0 pt`（距 `844.0 pt` 屏底留 `42.0 pt`）。
