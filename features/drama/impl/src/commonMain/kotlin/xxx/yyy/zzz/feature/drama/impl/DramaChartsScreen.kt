@@ -51,7 +51,7 @@ private const val TOP_THREE_RANK_LIMIT = 3
 private const val CHART_TAB_VERTICAL_PADDING_DP = 8
 
 /**
- * 剧场发现域独立榜单页（热播榜 / 飙升榜 / 新剧榜），排序规则与指标均基于本地目录真实字段实时计算。
+ * 剧场发现域独立榜单页（热播榜 / 飙升榜），排序规则与指标均基于本地目录真实字段实时计算。
  */
 @Composable
 fun DramaChartsScreen(

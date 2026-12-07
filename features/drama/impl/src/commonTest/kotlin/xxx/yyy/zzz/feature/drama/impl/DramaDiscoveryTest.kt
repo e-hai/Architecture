@@ -17,7 +17,7 @@ class DramaDiscoveryTest {
                 Triple<String?, Int, Int>(null, 4, 9),
                 Triple(ALL_GENRE_LABEL, 4, 9),
                 Triple("都市", 3, 7),
-                Triple("悬疑", 4, 9),
+                Triple("悬疑", 3, 7),
                 Triple("情感", 2, 5),
                 Triple("反转", 2, 4),
                 Triple("商战", 1, 2),
@@ -56,8 +56,10 @@ class DramaDiscoveryTest {
     }
 
     @Test
-    fun testThreeChartsRankingsStrictlyFollowLocalCatalogFields() {
+    fun testTwoChartsRankingsStrictlyFollowLocalCatalogFields() {
         val catalog = DramaSampleCatalog.defaultEpisodes
+        assertEquals(listOf(DramaChartType.HOT, DramaChartType.RISING), DramaChartType.entries)
+        assertEquals(0, DramaChartType.entries.count { it.tabTitle.contains("新剧") })
 
         // 热播榜：按全剧累计点赞数降序
         val hot = buildDramaChartEntries(DramaChartType.HOT, catalog)
@@ -68,9 +70,5 @@ class DramaDiscoveryTest {
         val rising = buildDramaChartEntries(DramaChartType.RISING, catalog)
         assertEquals(listOf("玻璃不在场", "暮色回响", "午夜账簿", "星夜契约"), rising.map { it.series.dramaTitle })
         assertEquals(listOf(453L, 359L, 241L, 204L), rising.map { it.metricRawValue })
-
-        // 新剧榜：连载中优先，同状态按目录收录序倒序
-        val newRelease = buildDramaChartEntries(DramaChartType.NEW_RELEASE, catalog)
-        assertEquals(listOf("午夜账簿", "星夜契约", "玻璃不在场", "暮色回响"), newRelease.map { it.series.dramaTitle })
     }
 }

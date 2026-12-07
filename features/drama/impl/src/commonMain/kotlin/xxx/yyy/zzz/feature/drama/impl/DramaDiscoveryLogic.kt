@@ -12,7 +12,6 @@ private const val PERMILLE_MULTIPLIER = 1000L
 private const val TENTH_DIVISOR = 10L
 private const val THOUSAND_THRESHOLD = 1000L
 private const val HUNDRED_DIVISOR = 100L
-private const val ONGOING_PRIORITY_WEIGHT = 10_000L
 
 /**
  * 剧场页题材筛选后的计数快照，确保页眉「共 N 部短剧 · M 集」与实际展示网格严格一致。
@@ -162,7 +161,6 @@ internal enum class DramaChartType(
 ) {
     HOT("热播榜", "按全剧各集累计点赞总数（likeCount 之和）降序"),
     RISING("飙升榜", "按最新集较首集点赞增幅（(末集-首集)/首集）降序"),
-    NEW_RELEASE("新剧榜", "连载中新剧优先，同状态按目录收录序倒序"),
 }
 
 /**
@@ -177,7 +175,7 @@ internal data class DramaChartEntry(
 )
 
 /**
- * 严格基于当前本地目录剧集指标与元信息计算三榜排名，确保每名都有明确可验证字段依据。
+ * 严格基于当前本地目录剧集指标与元信息计算榜单排名，确保每名都有明确可验证字段依据。
  */
 internal fun buildDramaChartEntries(
     chartType: DramaChartType,
@@ -185,11 +183,10 @@ internal fun buildDramaChartEntries(
 ): ImmutableList<DramaChartEntry> {
     val grouped = episodes.groupBy { it.dramaId }
     val candidates =
-        grouped.entries.mapIndexedNotNull { catalogIndex, (dramaId, dramaEpisodes) ->
-            val series = DramaSampleCatalog.findSeriesById(dramaId = dramaId, episodes = episodes) ?: return@mapIndexedNotNull null
+        grouped.entries.mapNotNull { (dramaId, dramaEpisodes) ->
+            val series = DramaSampleCatalog.findSeriesById(dramaId = dramaId, episodes = episodes) ?: return@mapNotNull null
             computeChartCandidate(
                 chartType = chartType,
-                catalogOrder = catalogIndex + 1,
                 series = series,
                 dramaEpisodes = dramaEpisodes,
             )
@@ -208,7 +205,6 @@ internal fun buildDramaChartEntries(
 
 private fun computeChartCandidate(
     chartType: DramaChartType,
-    catalogOrder: Int,
     series: DramaSeriesInfo,
     dramaEpisodes: List<DramaEpisode>,
 ): Pair<Pair<DramaSeriesInfo, String>, Long> =
@@ -235,12 +231,6 @@ private fun computeChartCandidate(
             val tenth = abs(growthPermille % TENTH_DIVISOR)
             val sign = if (growthPermille >= 0L) "+" else ""
             (series to "集均涨粉 $sign$whole.$tenth% ($firstLikes→$lastLikes)") to growthPermille
-        }
-
-        DramaChartType.NEW_RELEASE -> {
-            val score = (if (!series.isCompleted) ONGOING_PRIORITY_WEIGHT else 0L) + catalogOrder.toLong()
-            val stateLabel = if (!series.isCompleted) "连载中" else "已完结"
-            (series to "$stateLabel · 目录收录 #$catalogOrder") to score
         }
     }
 

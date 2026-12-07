@@ -74,7 +74,7 @@ internal object DramaSampleCatalog {
                     "凌晨一点的投行档案室里，实习分析师周予安意外翻出一本未录入系统的双面账簿，" +
                         "每一笔离岸拆借都对应着同一家连锁院线的神秘收购案。随着总部的突击稽核逼近，" +
                         "她在合伙人陆景深的试探与掩护之间反复权衡，逐渐揭开三年前父亲公司突然退市背后的真正棋手。",
-                genres = listOf("都市", "悬疑", "商战"),
+                genres = listOf("都市", "商战"),
             ),
             DramaSeriesInfo(
                 dramaId = FOURTH_DRAMA_ID,
