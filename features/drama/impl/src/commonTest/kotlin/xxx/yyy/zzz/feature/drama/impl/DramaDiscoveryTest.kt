@@ -54,4 +54,23 @@ class DramaDiscoveryTest {
         val empty = searchLocalCatalogSeries("修仙霸总", catalog)
         assertEquals(0, empty.size)
     }
+
+    @Test
+    fun testThreeChartsRankingsStrictlyFollowLocalCatalogFields() {
+        val catalog = DramaSampleCatalog.defaultEpisodes
+
+        // 热播榜：按全剧累计点赞数降序
+        val hot = buildDramaChartEntries(DramaChartType.HOT, catalog)
+        assertEquals(listOf("暮色回响", "星夜契约", "玻璃不在场", "午夜账簿"), hot.map { it.series.dramaTitle })
+        assertEquals(listOf(43210L, 37860L, 35950L, 25100L), hot.map { it.metricRawValue })
+
+        // 飙升榜：按最新集较首集点赞增幅降序
+        val rising = buildDramaChartEntries(DramaChartType.RISING, catalog)
+        assertEquals(listOf("玻璃不在场", "暮色回响", "午夜账簿", "星夜契约"), rising.map { it.series.dramaTitle })
+        assertEquals(listOf(453L, 359L, 241L, 204L), rising.map { it.metricRawValue })
+
+        // 新剧榜：连载中优先，同状态按目录收录序倒序
+        val newRelease = buildDramaChartEntries(DramaChartType.NEW_RELEASE, catalog)
+        assertEquals(listOf("午夜账簿", "星夜契约", "玻璃不在场", "暮色回响"), newRelease.map { it.series.dramaTitle })
+    }
 }

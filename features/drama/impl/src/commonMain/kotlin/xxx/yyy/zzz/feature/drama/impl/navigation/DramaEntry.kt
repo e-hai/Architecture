@@ -6,6 +6,7 @@ import xxx.yyy.zzz.core.log.LogTags
 import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
+import xxx.yyy.zzz.feature.drama.api.DramaChartsNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
@@ -14,6 +15,7 @@ import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
 import xxx.yyy.zzz.feature.drama.api.MineSectionNavKey
 import xxx.yyy.zzz.feature.drama.api.TheaterNavKey
+import xxx.yyy.zzz.feature.drama.impl.DramaChartsScreen
 import xxx.yyy.zzz.feature.drama.impl.DramaFeedScreen
 import xxx.yyy.zzz.feature.drama.impl.DramaSampleCatalog
 import xxx.yyy.zzz.feature.drama.impl.DramaSearchScreen
@@ -73,6 +75,23 @@ private fun EntryProviderScope<NavKey>.registerFeedAndTheaterEntries(
             onOpenSearch = {
                 CoreLog.d(LogTags.NAV, "Navigate from Theater to DramaSearch")
                 navigator.navigate(DramaSearchNavKey)
+            },
+            onOpenCharts = {
+                CoreLog.d(LogTags.NAV, "Navigate from Theater to DramaCharts")
+                navigator.navigate(DramaChartsNavKey)
+            },
+        )
+    }
+
+    entry<DramaChartsNavKey> {
+        DramaChartsScreen(
+            onBack = {
+                CoreLog.d(LogTags.NAV, "Go back from DramaCharts")
+                navigator.goBack()
+            },
+            onOpenDramaInfo = { dramaId ->
+                CoreLog.d(LogTags.NAV, "Navigate from DramaCharts to DramaInfo dramaId=$dramaId")
+                navigator.navigate(DramaInfoNavKey(dramaId = dramaId))
             },
         )
     }

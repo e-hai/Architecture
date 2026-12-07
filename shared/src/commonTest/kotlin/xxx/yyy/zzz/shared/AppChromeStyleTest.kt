@@ -1,6 +1,7 @@
 package xxx.yyy.zzz.shared
 
 import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
+import xxx.yyy.zzz.feature.drama.api.DramaChartsNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaSearchNavKey
@@ -36,6 +37,11 @@ class AppChromeStyleTest {
         assertTrue(searchStyle.isDarkSurface)
         assertTrue(searchStyle.useDarkNavBar)
         assertFalse(searchStyle.isFullscreenPlayer)
+
+        val chartsStyle = resolveAppChromeStyle(currentKey = DramaChartsNavKey, currentTopLevelKey = TheaterNavKey)
+        assertTrue(chartsStyle.isDarkSurface)
+        assertTrue(chartsStyle.useDarkNavBar)
+        assertFalse(chartsStyle.isFullscreenPlayer)
 
         val mineStyle = resolveAppChromeStyle(currentKey = MineNavKey, currentTopLevelKey = MineNavKey)
         assertTrue(mineStyle.isDarkSurface)

@@ -91,6 +91,7 @@ fun TheaterScreen(
     onEpisodeClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     onOpenSearch: () -> Unit = {},
+    onOpenCharts: () -> Unit = {},
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
@@ -108,7 +109,11 @@ fun TheaterScreen(
     val coroutineScope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface)) {
-        TheaterHeaderBar(dramaCount = dramaGroups.size, episodeCount = filteredEpisodes.size)
+        TheaterHeaderBar(
+            dramaCount = dramaGroups.size,
+            episodeCount = filteredEpisodes.size,
+            onOpenCharts = onOpenCharts,
+        )
         TheaterSearchEntryBar(onOpenSearch = onOpenSearch)
         TheaterCategoryFilterBar(
             availableGenres = availableGenres,
@@ -188,20 +193,54 @@ private fun TheaterEpisodeGrid(
 private fun TheaterHeaderBar(
     dramaCount: Int,
     episodeCount: Int,
+    onOpenCharts: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = DramaSpacing.Lg, vertical = DramaSpacing.Md),
         verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
     ) {
-        Text(
-            text = "剧场选集",
-            style = MaterialTheme.typography.titleLarge,
-            color = DramaColors.TextPrimary,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("theater_header_title"),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "剧场选集",
+                style = MaterialTheme.typography.titleLarge,
+                color = DramaColors.TextPrimary,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("theater_header_title"),
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .defaultMinSize(
+                            minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                            minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                        ).testTag("theater_charts_entry")
+                        .semantics { contentDescription = "打开短剧榜单" }
+                        .clickable(onClick = onOpenCharts),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = DramaShapes.Pill,
+                    color = DramaColors.AccentSurfaceTint,
+                    border = BorderStroke(DramaStrokes.Hairline, DramaColors.AccentBrand),
+                ) {
+                    Text(
+                        text = "榜单 ▸",
+                        color = DramaColors.AccentBrand,
+                        fontSize = DramaTypeTokens.ChipSize,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = 6.dp),
+                    )
+                }
+            }
+        }
         Text(
             text = "共 $dramaCount 部短剧 · $episodeCount 集 · 点击任意卡片进入剧集详情页",
             style = MaterialTheme.typography.bodySmall,

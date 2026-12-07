@@ -4,6 +4,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import xxx.yyy.zzz.core.navigation.NavigationState
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
+import xxx.yyy.zzz.feature.drama.api.DramaChartsNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaSearchNavKey
@@ -78,6 +79,20 @@ class ThreeTabNavigationTest {
         assertEquals(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID), state.currentKey)
         navigator.goBack()
         assertEquals(DramaSearchNavKey, state.currentKey)
+        navigator.goBack()
+        assertEquals(TheaterNavKey, state.currentKey)
+
+        // 榜单七节点路径：剧场 -> 榜单 -> 详情 -> 播放 -> 返回详情 -> 返回榜单 -> 返回剧场
+        navigator.navigate(DramaChartsNavKey)
+        assertEquals(DramaChartsNavKey, state.currentKey)
+        navigator.navigate(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID))
+        assertEquals(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID), state.currentKey)
+        navigator.navigate(DramaDetailNavKey(initialEpisodeIndex = 0))
+        assertEquals(DramaDetailNavKey(initialEpisodeIndex = 0), state.currentKey)
+        navigator.goBack()
+        assertEquals(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID), state.currentKey)
+        navigator.goBack()
+        assertEquals(DramaChartsNavKey, state.currentKey)
         navigator.goBack()
         assertEquals(TheaterNavKey, state.currentKey)
     }

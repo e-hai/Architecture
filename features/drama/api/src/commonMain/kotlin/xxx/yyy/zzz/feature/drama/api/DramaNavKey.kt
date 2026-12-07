@@ -54,6 +54,12 @@ data class DramaInfoNavKey(
 data object DramaSearchNavKey : NavKey
 
 /**
+ * 剧场发现域独立榜单页路由（热播 / 飙升 / 新剧三榜，均基于本地目录真实字段实时计算排序）。
+ */
+@Serializable
+data object DramaChartsNavKey : NavKey
+
+/**
  * 「我的」Tab 下二级占位页面类型。
  */
 @Serializable
