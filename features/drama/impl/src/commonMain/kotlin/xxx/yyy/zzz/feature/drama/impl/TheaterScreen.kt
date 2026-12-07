@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,7 +68,6 @@ private const val GRID_COLUMNS = 2
 private const val POSTER_ASPECT_RATIO = 0.78f
 private const val PERCENT_MAX = 100
 private const val SUBTITLE_WHITE_ALPHA = 0.86f
-private const val GENRE_CHIP_VERTICAL_PADDING_DP = 6
 
 private val posterPalettes: List<Pair<Color, Color>> =
     listOf(
@@ -93,6 +90,7 @@ private val posterPalettes: List<Pair<Color, Color>> =
 fun TheaterScreen(
     onEpisodeClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSearch: () -> Unit = {},
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
@@ -111,6 +109,7 @@ fun TheaterScreen(
 
     Column(modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface)) {
         TheaterHeaderBar(dramaCount = dramaGroups.size, episodeCount = filteredEpisodes.size)
+        TheaterSearchEntryBar(onOpenSearch = onOpenSearch)
         TheaterCategoryFilterBar(
             availableGenres = availableGenres,
             selectedGenre = selectedGenre,
@@ -135,68 +134,6 @@ fun TheaterScreen(
             },
             onEpisodeClick = onEpisodeClick,
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TheaterCategoryFilterBar(
-    availableGenres: ImmutableList<String>,
-    selectedGenre: String?,
-    onSelectGenre: (String?) -> Unit,
-) {
-    val chips = remember(availableGenres) { listOf(ALL_GENRE_LABEL) + availableGenres }
-    FlowRow(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = DramaSpacing.Lg)
-                .padding(bottom = DramaSpacing.Sm)
-                .testTag("theater_genre_filter_row"),
-        horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
-    ) {
-        chips.forEach { label ->
-            val targetValue = if (label == ALL_GENRE_LABEL) null else label
-            val isSelected = selectedGenre == targetValue
-            val containerColor =
-                if (isSelected) DramaColors.AccentSurfaceTint else DramaColors.CardSurfaceElevated
-            val borderColor =
-                if (isSelected) DramaColors.AccentBrand else DramaColors.BorderHairline
-            val textColor =
-                if (isSelected) DramaColors.AccentBrand else DramaColors.TextSecondary
-            Box(
-                modifier =
-                    Modifier
-                        .defaultMinSize(
-                            minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
-                            minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
-                        ).testTag("theater_genre_chip_$label")
-                        .semantics { contentDescription = "题材筛选 $label" }
-                        .clickable { onSelectGenre(targetValue) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = DramaShapes.Pill,
-                    color = containerColor,
-                    border = BorderStroke(DramaStrokes.Hairline, borderColor),
-                ) {
-                    Text(
-                        text = label,
-                        color = textColor,
-                        fontSize = DramaTypeTokens.ChipSize,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier =
-                            Modifier.padding(
-                                horizontal = DramaSpacing.Md,
-                                vertical = GENRE_CHIP_VERTICAL_PADDING_DP.dp,
-                            ),
-                    )
-                }
-            }
-        }
     }
 }
 

@@ -28,4 +28,30 @@ class DramaDiscoveryTest {
             assertEquals(expectedEpisodes, summary.episodeCount, "Mismatch episode count for $genre")
         }
     }
+
+    @Test
+    fun testSearchSupportsFullTitlePartialTitleGenreAndNoMatchEmpty() {
+        val catalog = DramaSampleCatalog.defaultEpisodes
+
+        // 1. 完整剧名命中
+        val exact = searchLocalCatalogSeries("星夜契约", catalog)
+        assertEquals(1, exact.size)
+        assertEquals("星夜契约", exact.first().series.dramaTitle)
+        assertEquals("剧名匹配", exact.first().matchedReason)
+
+        // 2. 剧名片段命中
+        val partial = searchLocalCatalogSeries("回响", catalog)
+        assertEquals(1, partial.size)
+        assertEquals("暮色回响", partial.first().series.dramaTitle)
+
+        // 3. 题材关键词命中
+        val byGenre = searchLocalCatalogSeries("反转", catalog)
+        assertEquals(2, byGenre.size)
+        assertEquals("暮色回响", byGenre.first().series.dramaTitle)
+        assertEquals("题材匹配", byGenre.first().matchedReason)
+
+        // 4. 查不到的词返回空列表
+        val empty = searchLocalCatalogSeries("修仙霸总", catalog)
+        assertEquals(0, empty.size)
+    }
 }

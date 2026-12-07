@@ -107,3 +107,42 @@ internal fun computeGenreCountSummary(
         episodeCount = filtered.size,
     )
 }
+
+/**
+ * 独立搜索页单条结果模型（100% 源自本地目录真实剧目，不伪造服务端热搜或历史）。
+ */
+@Immutable
+internal data class DramaSearchResultItem(
+    val series: DramaSeriesInfo,
+    val matchedReason: String,
+)
+
+/**
+ * 按剧名或题材关键词实时检索本地目录，返回匹配的剧集卡片条目（空关键词返回完整目录以便浏览）。
+ */
+internal fun searchLocalCatalogSeries(
+    query: String,
+    episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
+): ImmutableList<DramaSearchResultItem> {
+    val normalizedQuery = query.trim().lowercase()
+    val seriesList =
+        episodes
+            .asSequence()
+            .map { it.dramaId }
+            .distinct()
+            .mapNotNull { dramaId -> DramaSampleCatalog.findSeriesById(dramaId = dramaId, episodes = episodes) }
+            .toList()
+    if (normalizedQuery.isEmpty()) {
+        return seriesList.map { DramaSearchResultItem(series = it, matchedReason = "全部目录") }.toImmutableList()
+    }
+    return seriesList
+        .mapNotNull { series ->
+            val titleMatched = series.dramaTitle.lowercase().contains(normalizedQuery)
+            val genreMatched = series.genres.any { genre -> genre.lowercase().contains(normalizedQuery) }
+            when {
+                titleMatched -> DramaSearchResultItem(series = series, matchedReason = "剧名匹配")
+                genreMatched -> DramaSearchResultItem(series = series, matchedReason = "题材匹配")
+                else -> null
+            }
+        }.toImmutableList()
+}

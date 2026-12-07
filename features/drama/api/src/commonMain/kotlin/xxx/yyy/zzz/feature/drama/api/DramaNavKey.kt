@@ -48,6 +48,12 @@ data class DramaInfoNavKey(
 ) : NavKey
 
 /**
+ * 剧场发现域独立搜索页路由（支持按剧名/题材实时检索本地目录并跳转至 [DramaInfoNavKey]）。
+ */
+@Serializable
+data object DramaSearchNavKey : NavKey
+
+/**
  * 「我的」Tab 下二级占位页面类型。
  */
 @Serializable

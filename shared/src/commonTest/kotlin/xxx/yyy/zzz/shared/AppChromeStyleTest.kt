@@ -3,6 +3,7 @@ package xxx.yyy.zzz.shared
 import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
+import xxx.yyy.zzz.feature.drama.api.DramaSearchNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
 import xxx.yyy.zzz.feature.drama.api.MineSection
@@ -30,6 +31,11 @@ class AppChromeStyleTest {
         assertTrue(infoStyle.isDarkSurface)
         assertTrue(infoStyle.useDarkNavBar)
         assertFalse(infoStyle.isFullscreenPlayer)
+
+        val searchStyle = resolveAppChromeStyle(currentKey = DramaSearchNavKey, currentTopLevelKey = TheaterNavKey)
+        assertTrue(searchStyle.isDarkSurface)
+        assertTrue(searchStyle.useDarkNavBar)
+        assertFalse(searchStyle.isFullscreenPlayer)
 
         val mineStyle = resolveAppChromeStyle(currentKey = MineNavKey, currentTopLevelKey = MineNavKey)
         assertTrue(mineStyle.isDarkSurface)

@@ -6,6 +6,7 @@ import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
+import xxx.yyy.zzz.feature.drama.api.DramaSearchNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
 import xxx.yyy.zzz.feature.drama.api.MineSection
@@ -67,6 +68,16 @@ class ThreeTabNavigationTest {
         assertEquals(DramaInfoNavKey(dramaId = SECOND_DRAMA_ID), state.currentKey)
         navigator.goBack()
         assertEquals(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID), state.currentKey)
+        navigator.goBack()
+        assertEquals(TheaterNavKey, state.currentKey)
+
+        // 搜索路径：剧场 -> 搜索 -> 详情 -> 返回搜索 -> 返回剧场
+        navigator.navigate(DramaSearchNavKey)
+        assertEquals(DramaSearchNavKey, state.currentKey)
+        navigator.navigate(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID))
+        assertEquals(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID), state.currentKey)
+        navigator.goBack()
+        assertEquals(DramaSearchNavKey, state.currentKey)
         navigator.goBack()
         assertEquals(TheaterNavKey, state.currentKey)
     }

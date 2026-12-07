@@ -49,6 +49,7 @@ import xxx.yyy.zzz.core.ui.SystemBarsImmersiveEffect
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
+import xxx.yyy.zzz.feature.drama.api.DramaSearchNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
 import xxx.yyy.zzz.feature.drama.api.MineSectionNavKey
@@ -142,7 +143,8 @@ internal fun resolveAppChromeStyle(
         currentKey == MineNavKey ||
             currentKey is MineSectionNavKey ||
             currentKey == TheaterNavKey ||
-            currentKey is DramaInfoNavKey
+            currentKey is DramaInfoNavKey ||
+            currentKey == DramaSearchNavKey
     val useDarkNavBar = currentTopLevelKey == FeedNavKey || isDarkSurface
     val isFullscreenPlayer =
         currentKey == FeedNavKey || currentKey is DramaDetailNavKey || currentKey == DramaNavKey
@@ -162,6 +164,7 @@ private fun AppMainScaffold(
     val showBottomBar =
         currentKey !is DramaDetailNavKey &&
             currentKey !is DramaInfoNavKey &&
+            currentKey != DramaSearchNavKey &&
             currentKey != DramaNavKey &&
             !DebugPanelBridge.isDebugKey(currentKey)
     val chromeStyle =
