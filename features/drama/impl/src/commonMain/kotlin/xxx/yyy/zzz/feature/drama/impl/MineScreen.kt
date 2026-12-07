@@ -46,6 +46,7 @@ import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
 import xxx.yyy.zzz.core.video.CoreVideo
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
+import xxx.yyy.zzz.feature.drama.api.DramaSettingsResult
 import xxx.yyy.zzz.feature.drama.api.MineSection
 
 private const val PROGRESS_PERCENT_DIVISOR = 100f
@@ -66,6 +67,8 @@ fun MineScreen(
     onOpenSection: (MineSection) -> Unit,
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    appliedSettings: DramaSettingsResult? = null,
+    settingsResultCount: Int = 0,
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
@@ -85,6 +88,8 @@ fun MineScreen(
     MineEntryList(
         watchedRecords = watchedRecords,
         followedCount = followedCount,
+        appliedSettings = appliedSettings,
+        settingsResultCount = settingsResultCount,
         onOpenSection = onOpenSection,
         onOpenEpisode = onOpenEpisode,
         modifier = modifier,
@@ -95,6 +100,8 @@ fun MineScreen(
 private fun MineEntryList(
     watchedRecords: ImmutableList<WatchedEpisodeRecord>,
     followedCount: Int,
+    appliedSettings: DramaSettingsResult?,
+    settingsResultCount: Int,
     onOpenSection: (MineSection) -> Unit,
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -142,8 +149,13 @@ private fun MineEntryList(
         item {
             MineEntryCard(
                 title = "设置",
-                subtitle = "缓存清理、清晰度偏好与隐私设置（P0 占位页）",
-                badge = "占位",
+                subtitle =
+                    if (appliedSettings != null) {
+                        "已应用：${formatDramaSettingsSummary(appliedSettings)}（第 $settingsResultCount 次回传）"
+                    } else {
+                        "清晰度偏好与预加载策略（点击进入二级页回传验证）"
+                    },
+                badge = if (appliedSettings != null) "#$settingsResultCount" else "未设置",
                 testTag = "mine_entry_settings",
                 onClick = { onOpenSection(MineSection.SETTINGS) },
             )
@@ -169,7 +181,7 @@ private fun MineScreenHeader() {
 }
 
 /**
- * 「我的」Tab 压栈二级页面：支持观看历史续播清单、我的收藏（真实追剧单）与设置占位。
+ * 「我的」Tab 压栈二级页面：支持观看历史续播清单、我的收藏（真实追剧单）与可回传数据的设置页。
  */
 @Composable
 fun MineSectionScreen(
@@ -177,6 +189,9 @@ fun MineSectionScreen(
     onBack: () -> Unit,
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    initialSettings: DramaSettingsResult? = null,
+    onConfirmSettings: (DramaSettingsResult) -> Unit = {},
+    onStageSettings: (DramaSettingsResult) -> Unit = {},
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
@@ -215,9 +230,10 @@ fun MineSectionScreen(
             }
 
             MineSection.SETTINGS -> {
-                PlaceholderSectionContent(
-                    headline = "播放与缓存设置（占位页）",
-                    description = "后续可挂载自动连播、移动网络省流及 CoreVideo.clearCache 开关。",
+                SettingsDetailContent(
+                    initialSettings = initialSettings,
+                    onConfirmReturn = onConfirmSettings,
+                    onStageResult = onStageSettings,
                 )
             }
         }
