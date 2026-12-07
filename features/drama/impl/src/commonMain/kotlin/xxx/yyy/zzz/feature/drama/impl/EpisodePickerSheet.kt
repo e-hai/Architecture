@@ -18,13 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,12 +35,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import xxx.yyy.zzz.core.ui.DramaColors
 import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
 import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
+import xxx.yyy.zzz.feature.drama.api.DramaWatchHistoryRecord
 
 private const val PICKER_GRID_COLUMNS = 5
 private const val CELL_HEIGHT_DP = 64
@@ -51,14 +58,60 @@ private const val CLOSE_VERTICAL_PADDING_DP = 6
 private const val NUMBER_OFFSET_WITH_BADGE_DP = 6
 private const val GRID_MIN_HEIGHT_DP = 160
 private const val GRID_MAX_HEIGHT_DP = 320
+private const val DEFAULT_PICKER_TAG_PREFIX = "episode_picker"
+
+/**
+ * 选集面板与剧集详情页选集区共用的单集展示项状态（同源于 `DramaUserStateRepository`）。
+ *
+ * @property globalIndex 该集在全局片单中的下标索引（直接作为播放页 `DramaDetailNavKey` 入参）
+ * @property episode 剧集领域模型
+ * @property isPlaying 当前是否正处于播放器活跃播放中状态
+ * @property isWatched 是否存在有效观看历史记录
+ */
+@Immutable
+internal data class EpisodeSelectionItem(
+    val globalIndex: Int,
+    val episode: DramaEpisode,
+    val isPlaying: Boolean,
+    val isWatched: Boolean,
+)
+
+/**
+ * 从统一观看历史流中提取已看单集 ID 集合（与「我的 → 历史」过滤规则严格一致）。
+ */
+internal fun buildWatchedEpisodeIdSet(historyRecords: List<DramaWatchHistoryRecord>): ImmutableSet<String> =
+    historyRecords
+        .asSequence()
+        .filter { it.episodeId.isNotBlank() && it.positionMs > MIN_VALID_BREAKPOINT_MS }
+        .map { it.episodeId }
+        .toImmutableSet()
+
+/**
+ * 构建选集格子标准状态模型：播放中高亮、已看角标与全局播放索引均由此统一映射。
+ */
+internal fun buildEpisodeSelectionItems(
+    episodes: List<IndexedValue<DramaEpisode>>,
+    activeEpisodeId: String?,
+    watchedEpisodeIds: Set<String>,
+): ImmutableList<EpisodeSelectionItem> =
+    episodes
+        .map { (globalIndex, episode) ->
+            EpisodeSelectionItem(
+                globalIndex = globalIndex,
+                episode = episode,
+                isPlaying = !activeEpisodeId.isNullOrBlank() && episode.id == activeEpisodeId,
+                isWatched = episode.id in watchedEpisodeIds,
+            )
+        }.toImmutableList()
 
 /**
  * 播放页半屏选集面板（`ModalBottomSheet`）：
  * 顶部展示剧名与「第 N/M 集」，以 5 列网格呈现来自 [DramaFeedViewModel] 的全部剧集，
- * 对当前播放集高亮描边并复用 [resolveEpisodeWatchPercent] 显示已看角标。
+ * 对当前播放集高亮描边并消费与详情页、历史页完全同源的 `watchedEpisodeIds` 显示已看角标。
  *
  * @param episodes 当前剧集列表（来自 [DramaFeedViewModel] 状态）
  * @param activeIndex 当前播放集索引
+ * @param watchedEpisodeIds 已看剧集 ID 集合（来自 [DramaUserStateRepository.watchHistoryFlow]）
  * @param onSelectEpisode 点击剧集回调，内部走与上下滑相同的 `switchToIndex` 链路
  * @param onDismiss 关闭面板回调
  * @param modifier Compose 布局修饰符
@@ -71,9 +124,18 @@ internal fun EpisodePickerSheet(
     onSelectEpisode: (Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    watchedEpisodeIds: ImmutableSet<String> = persistentSetOf(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val currentEpisode = episodes.getOrNull(activeIndex)
+    val selectionItems =
+        remember(episodes, activeIndex, watchedEpisodeIds) {
+            buildEpisodeSelectionItems(
+                episodes = episodes.withIndex().toList(),
+                activeEpisodeId = currentEpisode?.id,
+                watchedEpisodeIds = watchedEpisodeIds,
+            )
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -105,15 +167,52 @@ internal fun EpisodePickerSheet(
                         .heightIn(min = GRID_MIN_HEIGHT_DP.dp, max = GRID_MAX_HEIGHT_DP.dp)
                         .testTag("episode_picker_grid"),
             ) {
-                itemsIndexed(episodes, key = { _, episode -> episode.id }) { index, episode ->
-                    val isSelected = index == activeIndex
-                    val isWatched = resolveEpisodeWatchPercent(episode) > 0
+                items(selectionItems, key = { item -> item.episode.id }) { item ->
                     EpisodePickerCell(
-                        episode = episode,
-                        isSelected = isSelected,
-                        isWatched = isWatched,
-                        onClick = { onSelectEpisode(index) },
+                        episode = item.episode,
+                        isSelected = item.isPlaying,
+                        isWatched = item.isWatched,
+                        testTagPrefix = DEFAULT_PICKER_TAG_PREFIX,
+                        onClick = { onSelectEpisode(item.globalIndex) },
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 可嵌入纵向滚动详情页的 5 列选集网格组件，复用与半屏选集面板完全一致的 [EpisodePickerCell] 交互与状态表达。
+ */
+@Composable
+internal fun EpisodeSelectionGrid(
+    items: ImmutableList<EpisodeSelectionItem>,
+    onSelectEpisode: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    testTagPrefix: String = DEFAULT_PICKER_TAG_PREFIX,
+) {
+    val rows = remember(items) { items.chunked(PICKER_GRID_COLUMNS) }
+    Column(
+        modifier = modifier.fillMaxWidth().testTag("${testTagPrefix}_grid"),
+        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
+    ) {
+        rows.forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
+            ) {
+                rowItems.forEach { item ->
+                    EpisodePickerCell(
+                        episode = item.episode,
+                        isSelected = item.isPlaying,
+                        isWatched = item.isWatched,
+                        testTagPrefix = testTagPrefix,
+                        onClick = { onSelectEpisode(item.globalIndex) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(PICKER_GRID_COLUMNS - rowItems.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -187,6 +286,8 @@ private fun EpisodePickerCell(
     isSelected: Boolean,
     isWatched: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTagPrefix: String = DEFAULT_PICKER_TAG_PREFIX,
 ) {
     val containerColor = if (isSelected) DramaColors.AccentSurfaceTint else DramaColors.CardSurface
     val borderStroke =
@@ -201,10 +302,10 @@ private fun EpisodePickerCell(
         color = containerColor,
         border = borderStroke,
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .height(CELL_HEIGHT_DP.dp)
-                .testTag("episode_picker_item_${episode.episodeNumber}")
+                .testTag("${testTagPrefix}_item_${episode.episodeNumber}")
                 .clickable(onClick = onClick),
     ) {
         Box(modifier = Modifier.fillMaxSize().padding(DramaSpacing.Xs)) {
@@ -212,6 +313,7 @@ private fun EpisodePickerCell(
                 Column(modifier = Modifier.fillMaxSize()) {
                     EpisodeWatchedBadge(
                         episodeNumber = episode.episodeNumber,
+                        testTagPrefix = testTagPrefix,
                         modifier = Modifier.align(Alignment.End),
                     )
                     Spacer(modifier = Modifier.height(DramaSpacing.Xs))
@@ -225,6 +327,7 @@ private fun EpisodePickerCell(
                 if (isWatched) {
                     EpisodeWatchedBadge(
                         episodeNumber = episode.episodeNumber,
+                        testTagPrefix = testTagPrefix,
                         modifier = Modifier.align(Alignment.TopEnd),
                     )
                 }
@@ -275,12 +378,13 @@ private fun EpisodeCellLabelColumn(
 private fun EpisodeWatchedBadge(
     episodeNumber: Int,
     modifier: Modifier = Modifier,
+    testTagPrefix: String = DEFAULT_PICKER_TAG_PREFIX,
 ) {
     Surface(
         shape = DramaShapes.Small,
         color = DramaColors.CardSurfaceElevated,
         border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
-        modifier = modifier.testTag("episode_picker_watched_$episodeNumber"),
+        modifier = modifier.testTag("${testTagPrefix}_watched_$episodeNumber"),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = DramaSpacing.Xs, vertical = 1.dp),

@@ -213,7 +213,7 @@ private fun TheaterHeaderBar(
             modifier = Modifier.testTag("theater_header_title"),
         )
         Text(
-            text = "共 $dramaCount 部短剧 · $episodeCount 集 · 点击任意集数压栈进入播放页",
+            text = "共 $dramaCount 部短剧 · $episodeCount 集 · 点击任意卡片进入剧集详情页",
             style = MaterialTheme.typography.bodySmall,
             color = DramaColors.TextSecondary,
         )

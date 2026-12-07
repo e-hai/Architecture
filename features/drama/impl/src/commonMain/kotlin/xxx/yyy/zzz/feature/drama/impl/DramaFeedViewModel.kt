@@ -41,7 +41,11 @@ class DramaFeedViewModel(
     userStateRepository: DramaUserStateRepository? = null,
 ) : ViewModel() {
     private val effectiveUserStateRepository: DramaUserStateRepository =
-        userStateRepository ?: DramaUserStateRepository(keyValueStorage = keyValueStorage)
+        userStateRepository
+            ?: DramaUserStateRepository(
+                keyValueStorage = keyValueStorage,
+                durableWriteScope = storageScope ?: if (keyValueStorage == null) viewModelScope else null,
+            )
     private val safeStartIndex: Int =
         if (episodes.isEmpty()) 0 else initialIndex.coerceIn(0, episodes.lastIndex)
     private val lastSavedPositionsMs = mutableMapOf<String, Long>()
@@ -176,6 +180,7 @@ class DramaFeedViewModel(
         isHostPlaybackAllowed = true
         val currentState = mutableUiState.value
         val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
+        effectiveUserStateRepository.markActiveEpisode(activeEpisode.id)
         val restoredPosMs = resolveBestSavedProgressMs(activeEpisode.id, currentState)
         val cachedSnapshot = computeCachedEpisodeIds(currentState.episodes)
         mutableUiState.update { state ->

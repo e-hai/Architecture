@@ -100,13 +100,13 @@ fun DramaFeedScreen(
     showBackButton: Boolean = true,
     instanceKeyPrefix: String = "feed",
     isPlaybackAllowed: Boolean = true,
+    onOpenDramaInfo: ((String) -> Unit)? = null,
     viewModel: DramaFeedViewModel = koinViewModel(parameters = { parametersOf(initialEpisodeIndex) }),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = uiState.activeIndex) { uiState.episodes.size }
     val overlayState = rememberDramaOverlayState(viewModel)
-    val activeEpisode = uiState.episodes.getOrNull(uiState.activeIndex)
-    val activeEpisodeId = activeEpisode?.id
+    val activeEpisodeId = uiState.episodes.getOrNull(uiState.activeIndex)?.id
     val activeHandle = activeEpisodeId?.let { rememberDramaFeedPlayerHandle("${instanceKeyPrefix}_$it") }
     val eventSink =
         rememberDramaFeedEventSink(
@@ -115,6 +115,7 @@ fun DramaFeedScreen(
             onOpenEpisodePicker = overlayState::openEpisodePicker,
             onOpenSpeedPanel = overlayState::toggleSpeedPanel,
             onOpenActionSheet = overlayState::openActionSheet,
+            onOpenDramaInfo = onOpenDramaInfo,
         )
     LaunchedEffect(overlayState.hasVisibleModal) {
         viewModel.onModalOverlayVisibilityChanged(overlayState.hasVisibleModal)
@@ -155,7 +156,7 @@ fun DramaFeedScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
         DramaActionSheetsOverlay(
-            episode = activeEpisode,
+            episode = uiState.episodes.getOrNull(uiState.activeIndex),
             sheetType = overlayState.activeActionSheet,
             onDismiss = overlayState::dismissActionSheet,
         )
@@ -197,6 +198,7 @@ private fun DramaFeedPagerItem(
                 onOpenEpisodePicker = eventSink.onOpenEpisodePicker,
                 onOpenSpeedPanel = eventSink.onOpenSpeedPanel,
                 onOpenActionSheet = eventSink.onOpenActionSheet,
+                onOpenDramaInfo = eventSink.onOpenDramaInfo?.let { handler -> { handler(episode.dramaId) } },
             )
         }
 
@@ -301,6 +303,7 @@ private data class DramaPageActions(
     val onOpenEpisodePicker: () -> Unit,
     val onOpenSpeedPanel: () -> Unit,
     val onOpenActionSheet: (DramaActionSheetType) -> Unit,
+    val onOpenDramaInfo: (() -> Unit)? = null,
 )
 
 @Composable
@@ -439,6 +442,7 @@ private fun DramaFeedControlsOverlay(
                 onSeekTo = actions.onSeekTo,
                 onToggleAutoPlayNext = actions.onToggleAutoPlayNext,
                 onOpenEpisodePicker = actions.onOpenEpisodePicker,
+                onOpenDramaInfo = actions.onOpenDramaInfo,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -625,6 +629,7 @@ private fun DramaBottomInfoOverlay(
     onToggleAutoPlayNext: () -> Unit,
     onOpenEpisodePicker: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDramaInfo: (() -> Unit)? = null,
 ) {
     val bottomSafeInsets =
         WindowInsets.navigationBars.union(
@@ -639,7 +644,7 @@ private fun DramaBottomInfoOverlay(
                     .let { base -> if (applyBottomInsets) base.windowInsetsPadding(bottomSafeInsets) else base }
                     .padding(top = BOTTOM_SCRIM_HEADROOM_DP.dp),
         ) {
-            DramaBottomTextColumn(episode = episode)
+            DramaBottomTextColumn(episode = episode, onClick = onOpenDramaInfo)
 
             DramaEpisodePickerBar(
                 episodeNumber = episode.episodeNumber,

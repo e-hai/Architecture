@@ -127,6 +127,7 @@ internal data class DramaFeedEventSink(
     val onOpenEpisodePicker: () -> Unit,
     val onOpenSpeedPanel: () -> Unit,
     val onOpenActionSheet: (DramaActionSheetType) -> Unit,
+    val onOpenDramaInfo: ((String) -> Unit)? = null,
 )
 
 @Composable
@@ -136,8 +137,9 @@ internal fun rememberDramaFeedEventSink(
     onOpenEpisodePicker: () -> Unit,
     onOpenSpeedPanel: () -> Unit,
     onOpenActionSheet: (DramaActionSheetType) -> Unit,
+    onOpenDramaInfo: ((String) -> Unit)? = null,
 ): DramaFeedEventSink =
-    remember(onBack, viewModel, onOpenEpisodePicker, onOpenSpeedPanel, onOpenActionSheet) {
+    remember(onBack, viewModel, onOpenEpisodePicker, onOpenSpeedPanel, onOpenActionSheet, onOpenDramaInfo) {
         DramaFeedEventSink(
             onBack = onBack,
             onToggleControls = viewModel::onToggleControlsVisibility,
@@ -158,6 +160,7 @@ internal fun rememberDramaFeedEventSink(
             onOpenEpisodePicker = onOpenEpisodePicker,
             onOpenSpeedPanel = onOpenSpeedPanel,
             onOpenActionSheet = onOpenActionSheet,
+            onOpenDramaInfo = onOpenDramaInfo,
         )
     }
 
@@ -517,11 +520,23 @@ private fun Modifier.dramaTextZoneScrim(): Modifier =
 internal fun DramaBottomTextColumn(
     episode: DramaEpisode,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
+    val clickableModifier =
+        if (onClick != null) {
+            Modifier
+                .defaultMinSize(minHeight = MIN_INTERACTIVE_TARGET_DP.dp)
+                .testTag("drama_info_entry_${episode.dramaId}")
+                .semantics { contentDescription = "查看《${episode.dramaTitle}》剧集详情" }
+                .clickable(onClick = onClick)
+        } else {
+            Modifier
+        }
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
+                .then(clickableModifier)
                 .padding(
                     start = DramaSpacing.Lg,
                     end = BOTTOM_TEXT_END_DP.dp,

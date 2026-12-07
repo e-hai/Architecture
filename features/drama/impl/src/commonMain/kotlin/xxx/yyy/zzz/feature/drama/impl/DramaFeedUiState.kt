@@ -31,6 +31,7 @@ data class DramaResumePrompt(
  * @property activeIndex 当前焦点页索引
  * @property likedIds 已点赞剧集 ID 集合（跨页面实时同步持久化）
  * @property followedDramaIds 已追剧/收藏短剧 ID 集合（按整部剧维度跨页面实时同步持久化）
+ * @property watchedEpisodeIds 存在有效观看历史的单集 ID 集合（与「我的 → 历史」及详情页选集区严格同源）
  * @property pausedIds 手动暂停的剧集 ID 集合
  * @property cachedIds 本地已命中的缓存剧集 ID 集合
  * @property progressMap 各剧集实时播放进度映射表
@@ -48,6 +49,7 @@ data class DramaFeedUiState(
     val activeIndex: Int = 0,
     val likedIds: ImmutableSet<String> = persistentSetOf(),
     val followedDramaIds: ImmutableSet<String> = persistentSetOf(),
+    val watchedEpisodeIds: ImmutableSet<String> = persistentSetOf(),
     val pausedIds: ImmutableSet<String> = persistentSetOf(),
     val cachedIds: ImmutableSet<String> = persistentSetOf(),
     val progressMap: ImmutableMap<String, DramaPlaybackProgress> = persistentMapOf(),

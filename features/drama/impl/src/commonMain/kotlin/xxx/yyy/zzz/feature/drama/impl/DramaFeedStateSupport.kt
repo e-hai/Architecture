@@ -172,4 +172,9 @@ internal fun observeDramaUserStates(
             mutableUiState.update { state -> state.copy(autoPlayNext = restoredAutoPlay) }
         }
     }
+    scope.launch {
+        repository.watchHistoryFlow.collect { history ->
+            mutableUiState.update { state -> state.copy(watchedEpisodeIds = buildWatchedEpisodeIdSet(history)) }
+        }
+    }
 }

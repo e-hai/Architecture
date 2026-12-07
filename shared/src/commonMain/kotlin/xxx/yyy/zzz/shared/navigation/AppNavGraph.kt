@@ -25,6 +25,7 @@ import xxx.yyy.zzz.feature.home.impl.navigation.homeEntry
 // [FEATURE:home:END]
 // [FEATURE:drama:START]
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
+import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
@@ -66,6 +67,7 @@ val appSavedStateConfiguration: SavedStateConfiguration =
                     subclass(TheaterNavKey::class, TheaterNavKey.serializer())
                     subclass(MineNavKey::class, MineNavKey.serializer())
                     subclass(DramaDetailNavKey::class, DramaDetailNavKey.serializer())
+                    subclass(DramaInfoNavKey::class, DramaInfoNavKey.serializer())
                     subclass(MineSectionNavKey::class, MineSectionNavKey.serializer())
                     subclass(DramaNavKey::class, DramaNavKey.serializer())
                     // [FEATURE:drama:END]

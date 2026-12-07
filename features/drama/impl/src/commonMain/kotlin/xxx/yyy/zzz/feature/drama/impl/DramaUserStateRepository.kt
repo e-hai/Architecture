@@ -12,6 +12,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -120,7 +122,12 @@ class DramaUserStateRepository(
     private val memoryAutoPlayFlow = MutableStateFlow(true)
     private val memoryHistoryFlow = MutableStateFlow<ImmutableList<DramaWatchHistoryRecord>>(persistentListOf())
     private val suppressedUntilMsByEpisode = mutableMapOf<String, Long>()
-    private var activePlayingEpisodeId: String? = null
+    private val mutableActiveEpisodeIdFlow = MutableStateFlow<String?>(null)
+
+    /**
+     * 当前活跃播放单集 ID 响应式状态流，供选集面板与剧集详情页同源渲染「播放中」高亮标记。
+     */
+    val activeEpisodeIdFlow: StateFlow<String?> = mutableActiveEpisodeIdFlow.asStateFlow()
 
     val followedDramaIdsFlow: Flow<ImmutableSet<String>> =
         keyValueStorage?.stringFlow(DramaSettingsKeys.FOLLOWED_DRAMA_IDS)?.map(::decodeDramaIdSet)
@@ -150,7 +157,7 @@ class DramaUserStateRepository(
      * 登记当前播放器正处于活跃态的单集 ID，确保执行「清空历史」时即使该集仍在播放中也能纳入 30 秒防写回抑制。
      */
     fun markActiveEpisode(episodeId: String?) {
-        activePlayingEpisodeId = episodeId
+        mutableActiveEpisodeIdFlow.value = episodeId
     }
 
     /**
@@ -258,7 +265,7 @@ class DramaUserStateRepository(
             val targetIds =
                 buildSet {
                     current.forEach { add(it.episodeId) }
-                    activePlayingEpisodeId?.takeIf { it.isNotBlank() }?.let(::add)
+                    mutableActiveEpisodeIdFlow.value?.takeIf { it.isNotBlank() }?.let(::add)
                 }
             targetIds.forEach { episodeId ->
                 suppressedUntilMsByEpisode[episodeId] = nowMs + historySuppressionWindowMs

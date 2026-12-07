@@ -3,11 +3,14 @@ package xxx.yyy.zzz.shared.navigation
 import kotlinx.collections.immutable.persistentSetOf
 import xxx.yyy.zzz.core.navigation.NavigationState
 import xxx.yyy.zzz.core.navigation.Navigator
+import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
+import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
 import xxx.yyy.zzz.feature.drama.api.MineSection
 import xxx.yyy.zzz.feature.drama.api.MineSectionNavKey
+import xxx.yyy.zzz.feature.drama.api.SECOND_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.TheaterNavKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,5 +52,22 @@ class ThreeTabNavigationTest {
         assertEquals(MineSectionNavKey(section = MineSection.HISTORY), state.currentKey)
         navigator.goBack()
         assertEquals(MineNavKey, state.currentKey)
+
+        // D-19 五节点栈验证：剧场 -> 详情(A) -> 播放 -> 返回详情(A) -> 返回剧场
+        navigator.navigate(TheaterNavKey)
+        assertEquals(TheaterNavKey, state.currentKey)
+        navigator.navigate(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID))
+        assertEquals(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID), state.currentKey)
+        navigator.navigate(DramaDetailNavKey(initialEpisodeIndex = 1))
+        assertEquals(DramaDetailNavKey(initialEpisodeIndex = 1), state.currentKey)
+        navigator.goBack()
+        assertEquals(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID), state.currentKey)
+        // 相关推荐：详情(A) -> 详情(B) -> 返回详情(A) -> 返回剧场
+        navigator.navigate(DramaInfoNavKey(dramaId = SECOND_DRAMA_ID))
+        assertEquals(DramaInfoNavKey(dramaId = SECOND_DRAMA_ID), state.currentKey)
+        navigator.goBack()
+        assertEquals(DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID), state.currentKey)
+        navigator.goBack()
+        assertEquals(TheaterNavKey, state.currentKey)
     }
 }

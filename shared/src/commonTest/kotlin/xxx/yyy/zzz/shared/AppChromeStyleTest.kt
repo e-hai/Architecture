@@ -1,6 +1,8 @@
 package xxx.yyy.zzz.shared
 
+import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
+import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
 import xxx.yyy.zzz.feature.drama.api.MineSection
@@ -19,6 +21,15 @@ class AppChromeStyleTest {
         assertTrue(theaterStyle.isDarkSurface)
         assertTrue(theaterStyle.useDarkNavBar)
         assertFalse(theaterStyle.isFullscreenPlayer)
+
+        val infoStyle =
+            resolveAppChromeStyle(
+                currentKey = DramaInfoNavKey(dramaId = DEFAULT_DRAMA_ID),
+                currentTopLevelKey = TheaterNavKey,
+            )
+        assertTrue(infoStyle.isDarkSurface)
+        assertTrue(infoStyle.useDarkNavBar)
+        assertFalse(infoStyle.isFullscreenPlayer)
 
         val mineStyle = resolveAppChromeStyle(currentKey = MineNavKey, currentTopLevelKey = MineNavKey)
         assertTrue(mineStyle.isDarkSurface)

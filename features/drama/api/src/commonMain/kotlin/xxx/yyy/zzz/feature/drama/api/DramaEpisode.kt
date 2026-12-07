@@ -2,6 +2,8 @@ package xxx.yyy.zzz.feature.drama.api
 
 const val DEFAULT_DRAMA_ID: String = "drama_starlight_pact"
 const val SECOND_DRAMA_ID: String = "drama_twilight_echo"
+const val THIRD_DRAMA_ID: String = "drama_midnight_ledger"
+const val FOURTH_DRAMA_ID: String = "drama_glass_alibi"
 
 /**
  * 短剧单集右侧互动计数指标模型（纯不可变值对象）。
@@ -42,3 +44,30 @@ data class DramaEpisode(
     val durationMs: Long = 0L,
     val dramaId: String = DEFAULT_DRAMA_ID,
 )
+
+/**
+ * 短剧剧集（整部剧维度）基础元信息模型，服务剧集详情页（D-19）展示与同题材本地推荐。
+ *
+ * @property dramaId 短剧唯一标识
+ * @property dramaTitle 短剧剧名
+ * @property totalEpisodes 总集数
+ * @property isCompleted 是否已完结（`false` 时展示「更新至第 N 集」）
+ * @property updatedEpisodeCount 当前已更新集数
+ * @property synopsis 整部剧长篇简介（支持详情页展开/收起）
+ * @property genres 题材标签列表
+ */
+data class DramaSeriesInfo(
+    val dramaId: String,
+    val dramaTitle: String,
+    val totalEpisodes: Int,
+    val isCompleted: Boolean,
+    val updatedEpisodeCount: Int = totalEpisodes,
+    val synopsis: String,
+    val genres: List<String> = emptyList(),
+) {
+    /**
+     * 格式化剧集更新状态文案：已完结显示 `"已完结"`，连载中显示 `"更新至第 N 集"`。
+     */
+    val updateStatusLabel: String
+        get() = if (isCompleted) "已完结" else "更新至第 ${updatedEpisodeCount.coerceAtLeast(1)} 集"
+}

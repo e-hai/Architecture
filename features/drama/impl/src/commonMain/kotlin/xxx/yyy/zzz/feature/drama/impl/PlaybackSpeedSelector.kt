@@ -276,6 +276,7 @@ internal fun DramaFeedOverlays(
         EpisodePickerSheet(
             episodes = uiState.episodes,
             activeIndex = uiState.activeIndex,
+            watchedEpisodeIds = uiState.watchedEpisodeIds,
             onSelectEpisode = { targetIndex ->
                 onDismissEpisodePicker()
                 if (targetIndex in uiState.episodes.indices && targetIndex != uiState.activeIndex) {

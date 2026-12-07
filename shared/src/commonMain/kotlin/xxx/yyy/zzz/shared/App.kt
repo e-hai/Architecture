@@ -47,6 +47,7 @@ import xxx.yyy.zzz.core.ui.DramaColors
 import xxx.yyy.zzz.core.ui.MyProjectTheme
 import xxx.yyy.zzz.core.ui.SystemBarsImmersiveEffect
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
+import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
@@ -131,7 +132,7 @@ internal data class AppChromeStyle(
 )
 
 /**
- * 解析当前导航路由对应的壳层深浅色与沉浸态配置，确保剧场页、「我的」及 4 个二级页统一采用深色语言且不波及播放页。
+ * 解析当前导航路由对应的壳层深浅色与沉浸态配置，确保剧场页、剧集详情页、「我的」及 4 个二级页统一采用深色语言且不波及播放页。
  */
 internal fun resolveAppChromeStyle(
     currentKey: NavKey,
@@ -140,7 +141,8 @@ internal fun resolveAppChromeStyle(
     val isDarkSurface =
         currentKey == MineNavKey ||
             currentKey is MineSectionNavKey ||
-            currentKey == TheaterNavKey
+            currentKey == TheaterNavKey ||
+            currentKey is DramaInfoNavKey
     val useDarkNavBar = currentTopLevelKey == FeedNavKey || isDarkSurface
     val isFullscreenPlayer =
         currentKey == FeedNavKey || currentKey is DramaDetailNavKey || currentKey == DramaNavKey
@@ -159,6 +161,7 @@ private fun AppMainScaffold(
     val currentKey = navigator.state.currentKey
     val showBottomBar =
         currentKey !is DramaDetailNavKey &&
+            currentKey !is DramaInfoNavKey &&
             currentKey != DramaNavKey &&
             !DebugPanelBridge.isDebugKey(currentKey)
     val chromeStyle =

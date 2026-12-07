@@ -38,6 +38,16 @@ data class DramaDetailNavKey(
 ) : NavKey
 
 /**
+ * D-19 独立剧集详情落地页路由（展示剧集基础信息、简介展开、同源选集、续播入口与同题材推荐）。
+ *
+ * @property dramaId 目标短剧唯一标识
+ */
+@Serializable
+data class DramaInfoNavKey(
+    val dramaId: String,
+) : NavKey
+
+/**
  * 「我的」Tab 下二级占位页面类型。
  */
 @Serializable

@@ -5,13 +5,17 @@ import xxx.yyy.zzz.core.log.CoreLog
 import xxx.yyy.zzz.core.log.LogTags
 import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
+import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
+import xxx.yyy.zzz.feature.drama.api.DramaInfoNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
 import xxx.yyy.zzz.feature.drama.api.MineSectionNavKey
 import xxx.yyy.zzz.feature.drama.api.TheaterNavKey
 import xxx.yyy.zzz.feature.drama.impl.DramaFeedScreen
+import xxx.yyy.zzz.feature.drama.impl.DramaSampleCatalog
+import xxx.yyy.zzz.feature.drama.impl.DramaSeriesDetailScreen
 import xxx.yyy.zzz.feature.drama.impl.MineScreen
 import xxx.yyy.zzz.feature.drama.impl.MineSectionScreen
 import xxx.yyy.zzz.feature.drama.impl.TheaterScreen
@@ -50,14 +54,44 @@ private fun EntryProviderScope<NavKey>.registerFeedAndTheaterEntries(
             showBackButton = false,
             instanceKeyPrefix = "feed",
             isPlaybackAllowed = isPlaybackAllowed,
+            onOpenDramaInfo = { dramaId ->
+                CoreLog.d(LogTags.NAV, "Navigate from Feed to DramaInfo dramaId=$dramaId")
+                navigator.navigate(DramaInfoNavKey(dramaId = dramaId))
+            },
         )
     }
 
     entry<TheaterNavKey> {
         TheaterScreen(
             onEpisodeClick = { index ->
-                CoreLog.d(LogTags.NAV, "Navigate from Theater to DramaDetail index=$index")
+                val dramaId = DramaSampleCatalog.defaultEpisodes.getOrNull(index)?.dramaId ?: DEFAULT_DRAMA_ID
+                CoreLog.d(LogTags.NAV, "Navigate from Theater to DramaInfo dramaId=$dramaId index=$index")
+                navigator.navigate(DramaInfoNavKey(dramaId = dramaId))
+            },
+        )
+    }
+
+    registerDramaInfoAndPlaybackEntries(navigator = navigator, isPlaybackAllowed = isPlaybackAllowed)
+}
+
+private fun EntryProviderScope<NavKey>.registerDramaInfoAndPlaybackEntries(
+    navigator: Navigator,
+    isPlaybackAllowed: Boolean,
+) {
+    entry<DramaInfoNavKey> { infoKey ->
+        DramaSeriesDetailScreen(
+            dramaId = infoKey.dramaId,
+            onBack = {
+                CoreLog.d(LogTags.NAV, "Go back from DramaInfo dramaId=${infoKey.dramaId}")
+                navigator.goBack()
+            },
+            onOpenEpisode = { index ->
+                CoreLog.d(LogTags.NAV, "Navigate from DramaInfo to DramaDetail index=$index")
                 navigator.navigate(DramaDetailNavKey(initialEpisodeIndex = index))
+            },
+            onOpenRelatedDrama = { relatedId ->
+                CoreLog.d(LogTags.NAV, "Navigate from DramaInfo to related DramaInfo dramaId=$relatedId")
+                navigator.navigate(DramaInfoNavKey(dramaId = relatedId))
             },
         )
     }
@@ -72,6 +106,17 @@ private fun EntryProviderScope<NavKey>.registerFeedAndTheaterEntries(
             showBackButton = true,
             instanceKeyPrefix = "detail_${detailKey.initialEpisodeIndex}",
             isPlaybackAllowed = isPlaybackAllowed,
+            onOpenDramaInfo = { dramaId ->
+                val targetKey = DramaInfoNavKey(dramaId = dramaId)
+                val subStack = navigator.state.currentSubStack
+                if (subStack.size >= 2 && subStack[subStack.lastIndex - 1] == targetKey) {
+                    CoreLog.d(LogTags.NAV, "Pop back from DramaDetail to DramaInfo dramaId=$dramaId")
+                    navigator.goBack()
+                } else {
+                    CoreLog.d(LogTags.NAV, "Navigate from DramaDetail to DramaInfo dramaId=$dramaId")
+                    navigator.navigate(targetKey)
+                }
+            },
         )
     }
 }
