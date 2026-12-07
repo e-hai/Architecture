@@ -1,0 +1,109 @@
+package xxx.yyy.zzz.feature.drama.impl
+
+import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
+import xxx.yyy.zzz.feature.drama.api.DramaEpisode
+import xxx.yyy.zzz.feature.drama.api.DramaSeriesInfo
+
+internal const val ALL_GENRE_LABEL: String = "全部"
+
+/**
+ * 剧场页题材筛选后的计数快照，确保页眉「共 N 部短剧 · M 集」与实际展示网格严格一致。
+ */
+@Immutable
+internal data class DramaGenreCountSummary(
+    val genre: String,
+    val dramaCount: Int,
+    val episodeCount: Int,
+)
+
+/**
+ * 仅从当前本地片单覆盖到的剧目元信息按目录出现顺序提取真实存在的所有题材标签（不编造空题材）。
+ */
+internal fun extractAvailableGenres(episodes: ImmutableList<DramaEpisode>): ImmutableList<String> {
+    val genres = linkedSetOf<String>()
+    episodes
+        .asSequence()
+        .map { it.dramaId }
+        .distinct()
+        .forEach { dramaId ->
+            DramaSampleCatalog
+                .findSeriesById(dramaId = dramaId, episodes = episodes)
+                ?.genres
+                ?.forEach { genre ->
+                    if (genre.isNotBlank()) {
+                        genres.add(genre)
+                    }
+                }
+        }
+    return genres.toImmutableList()
+}
+
+/**
+ * 按单一题材筛选本地剧集列表；`null` 或 [ALL_GENRE_LABEL] 返回全部剧集。
+ */
+internal fun filterEpisodesByGenre(
+    episodes: ImmutableList<DramaEpisode>,
+    selectedGenre: String?,
+): ImmutableList<DramaEpisode> {
+    if (selectedGenre.isNullOrBlank() || selectedGenre == ALL_GENRE_LABEL) return episodes
+    val matchingDramaIds =
+        episodes
+            .asSequence()
+            .map { it.dramaId }
+            .distinct()
+            .filter { dramaId ->
+                val genres = DramaSampleCatalog.findSeriesById(dramaId = dramaId, episodes = episodes)?.genres.orEmpty()
+                selectedGenre in genres
+            }.toSet()
+    return episodes.filter { it.dramaId in matchingDramaIds }.toImmutableList()
+}
+
+/**
+ * 剧场页按短剧分组的数据结构，索引保留原全局片单位置以确保跳转播放定位准确。
+ */
+@Immutable
+internal data class TheaterDramaGroup(
+    val dramaId: String,
+    val dramaTitle: String,
+    val episodes: ImmutableList<IndexedValue<DramaEpisode>>,
+)
+
+/**
+ * 基于过滤后的片单构建剧场分组，同时把全局集数索引映射回每集。
+ */
+internal fun buildTheaterDramaGroups(
+    allEpisodes: ImmutableList<DramaEpisode>,
+    filteredEpisodes: ImmutableList<DramaEpisode>,
+): ImmutableList<TheaterDramaGroup> {
+    val globalIndexById = allEpisodes.withIndex().associate { (index, ep) -> ep.id to index }
+    return filteredEpisodes
+        .groupBy { it.dramaId }
+        .entries
+        .map { (dramaId, list) ->
+            TheaterDramaGroup(
+                dramaId = dramaId,
+                dramaTitle = list.first().dramaTitle,
+                episodes =
+                    list
+                        .map { episode -> IndexedValue(index = globalIndexById[episode.id] ?: 0, value = episode) }
+                        .toImmutableList(),
+            )
+        }.toImmutableList()
+}
+
+/**
+ * 计算指定题材筛选条件下的真实部数与集数统计。
+ */
+internal fun computeGenreCountSummary(
+    episodes: ImmutableList<DramaEpisode>,
+    selectedGenre: String?,
+): DramaGenreCountSummary {
+    val filtered = filterEpisodesByGenre(episodes = episodes, selectedGenre = selectedGenre)
+    return DramaGenreCountSummary(
+        genre = selectedGenre?.takeIf { it.isNotBlank() } ?: ALL_GENRE_LABEL,
+        dramaCount = filtered.map { it.dramaId }.distinct().size,
+        episodeCount = filtered.size,
+    )
+}

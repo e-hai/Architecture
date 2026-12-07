@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,13 +65,19 @@ private const val HERO_POSTER_HEIGHT_DP = 132
 private const val TOP_BAR_SPACER_WIDTH_DP = 56
 private const val HERO_TITLE_SP = 19
 private const val HERO_TITLE_LINE_HEIGHT_SP = 25
+private const val POSTER_TITLE_SP = 15
+private const val POSTER_TITLE_LINE_HEIGHT_SP = 20
+private const val POSTER_ACCENT_BAR_WIDTH_DP = 24
+private const val POSTER_ACCENT_BAR_HEIGHT_DP = 2
+private const val POSTER_ACCENT_GLOW_ALPHA = 0.24f
 private const val SYNOPSIS_COLLAPSED_LINES = 3
 private const val BUTTON_VERTICAL_PADDING_DP = 10
 
 private val posterGradientColors =
     listOf(
-        Color(0xFF262B3D),
-        Color(0xFF141620),
+        Color(0xFF2B2238),
+        Color(0xFF1A1E2E),
+        Color(0xFF12141E),
     )
 
 /**
@@ -212,7 +219,6 @@ private fun DramaSeriesDetailContent(
         }
         item {
             DramaInfoEpisodesCard(
-                series = uiModel.series,
                 selectionItems = uiModel.selectionItems,
                 onOpenEpisode = onOpenEpisode,
             )
@@ -253,7 +259,7 @@ private fun DramaInfoHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Md),
                 verticalAlignment = Alignment.Top,
             ) {
-                DramaSeriesPosterThumb(totalEpisodes = series.totalEpisodes)
+                DramaSeriesPosterThumb(series = series)
                 DramaHeroMetaColumn(
                     series = series,
                     modifier = Modifier.weight(1f),
@@ -279,8 +285,13 @@ private fun DramaInfoHeroCard(
     }
 }
 
+private val posterGlowBrush =
+    Brush.radialGradient(
+        colors = listOf(DramaColors.AccentBrand.copy(alpha = POSTER_ACCENT_GLOW_ALPHA), Color.Transparent),
+    )
+
 @Composable
-private fun DramaSeriesPosterThumb(totalEpisodes: Int) {
+private fun DramaSeriesPosterThumb(series: DramaSeriesInfo) {
     Surface(
         shape = DramaShapes.Medium,
         border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
@@ -291,13 +302,46 @@ private fun DramaSeriesPosterThumb(totalEpisodes: Int) {
                 Modifier
                     .fillMaxSize()
                     .background(Brush.verticalGradient(posterGradientColors))
+                    .background(posterGlowBrush)
                     .padding(DramaSpacing.Sm),
         ) {
             Text(
-                text = "全 $totalEpisodes 集",
-                color = DramaColors.TextPrimary,
+                text = series.genres.firstOrNull() ?: "短剧",
+                color = DramaColors.AccentBrand,
                 fontSize = DramaTypeTokens.MicroBadgeSize,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+            ) {
+                Text(
+                    text = series.dramaTitle,
+                    color = DramaColors.TextPrimary,
+                    fontSize = POSTER_TITLE_SP.sp,
+                    lineHeight = POSTER_TITLE_LINE_HEIGHT_SP.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(width = POSTER_ACCENT_BAR_WIDTH_DP.dp, height = POSTER_ACCENT_BAR_HEIGHT_DP.dp)
+                            .background(DramaColors.AccentBrand, DramaShapes.Pill),
+                )
+                Text(text = "精选短剧", color = DramaColors.TextTertiary, fontSize = DramaTypeTokens.MicroBadgeSize)
+            }
+            Text(
+                text = series.updateStatusLabel,
+                color = DramaColors.TextSecondary,
+                fontSize = DramaTypeTokens.MicroBadgeSize,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart),
             )
         }
@@ -524,7 +568,6 @@ private fun DramaInfoSynopsisCard(synopsis: String) {
 
 @Composable
 private fun DramaInfoEpisodesCard(
-    series: DramaSeriesInfo,
     selectionItems: ImmutableList<EpisodeSelectionItem>,
     onOpenEpisode: (Int) -> Unit,
 ) {
@@ -551,7 +594,7 @@ private fun DramaInfoEpisodesCard(
                     color = DramaColors.TextPrimary,
                 )
                 Text(
-                    text = "全 ${series.totalEpisodes} 集 · ${series.updateStatusLabel}",
+                    text = "点击集数直接播放",
                     fontSize = DramaTypeTokens.ChipSize,
                     color = DramaColors.TextSecondary,
                 )

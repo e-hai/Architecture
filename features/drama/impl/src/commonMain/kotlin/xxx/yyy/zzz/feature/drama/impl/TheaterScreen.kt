@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,12 +28,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +70,7 @@ private const val GRID_COLUMNS = 2
 private const val POSTER_ASPECT_RATIO = 0.78f
 private const val PERCENT_MAX = 100
 private const val SUBTITLE_WHITE_ALPHA = 0.86f
+private const val GENRE_CHIP_VERTICAL_PADDING_DP = 6
 
 private val posterPalettes: List<Pair<Color, Color>> =
     listOf(
@@ -76,13 +80,6 @@ private val posterPalettes: List<Pair<Color, Color>> =
         Color(0xFF1A2C30) to Color(0xFF101B1E),
         Color(0xFF28262A) to Color(0xFF161518),
     )
-
-@Immutable
-private data class TheaterDramaGroup(
-    val dramaId: String,
-    val dramaTitle: String,
-    val episodes: ImmutableList<IndexedValue<DramaEpisode>>,
-)
 
 /**
  * 剧场选集网格页（3 Tab 中的「剧场」Tab 根视图）。
@@ -106,28 +103,25 @@ fun TheaterScreen(
     val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(
         initialValue = persistentSetOf(),
     )
+    var selectedGenre by rememberSaveable { mutableStateOf<String?>(null) }
+    val availableGenres = remember(episodes) { extractAvailableGenres(episodes) }
+    val filteredEpisodes = remember(episodes, selectedGenre) { filterEpisodesByGenre(episodes, selectedGenre) }
+    val dramaGroups = remember(episodes, filteredEpisodes) { buildTheaterDramaGroups(episodes, filteredEpisodes) }
     val coroutineScope = rememberCoroutineScope()
-    val dramaGroups =
-        remember(episodes) {
-            episodes
-                .withIndex()
-                .groupBy { it.value.dramaId }
-                .entries
-                .map { (dramaId, list) ->
-                    TheaterDramaGroup(
-                        dramaId = dramaId,
-                        dramaTitle = list.first().value.dramaTitle,
-                        episodes = list.toImmutableList(),
-                    )
-                }.toImmutableList()
-        }
 
-    Column(
-        modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface),
-    ) {
-        TheaterHeaderBar(
-            dramaCount = dramaGroups.size,
-            episodeCount = episodes.size,
+    Column(modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface)) {
+        TheaterHeaderBar(dramaCount = dramaGroups.size, episodeCount = filteredEpisodes.size)
+        TheaterCategoryFilterBar(
+            availableGenres = availableGenres,
+            selectedGenre = selectedGenre,
+            onSelectGenre = { targetGenre ->
+                selectedGenre = targetGenre
+                val summary = computeGenreCountSummary(episodes = episodes, selectedGenre = targetGenre)
+                CoreLog.i(
+                    LogTags.VIDEO,
+                    "Theater filter genre=${summary.genre} dramas=${summary.dramaCount} episodes=${summary.episodeCount}",
+                )
+            },
         )
         TheaterEpisodeGrid(
             dramaGroups = dramaGroups,
@@ -136,14 +130,73 @@ fun TheaterScreen(
             onToggleFollowDrama = { dramaId ->
                 coroutineScope.launch {
                     val nextFollowed = userStateRepository.toggleFollowDrama(dramaId)
-                    CoreLog.i(
-                        LogTags.VIDEO,
-                        "DramaFeed toggled follow dramaId=$dramaId followed=$nextFollowed (theater)",
-                    )
+                    CoreLog.i(LogTags.VIDEO, "DramaFeed toggled follow dramaId=$dramaId followed=$nextFollowed (theater)")
                 }
             },
             onEpisodeClick = onEpisodeClick,
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TheaterCategoryFilterBar(
+    availableGenres: ImmutableList<String>,
+    selectedGenre: String?,
+    onSelectGenre: (String?) -> Unit,
+) {
+    val chips = remember(availableGenres) { listOf(ALL_GENRE_LABEL) + availableGenres }
+    FlowRow(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = DramaSpacing.Lg)
+                .padding(bottom = DramaSpacing.Sm)
+                .testTag("theater_genre_filter_row"),
+        horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+    ) {
+        chips.forEach { label ->
+            val targetValue = if (label == ALL_GENRE_LABEL) null else label
+            val isSelected = selectedGenre == targetValue
+            val containerColor =
+                if (isSelected) DramaColors.AccentSurfaceTint else DramaColors.CardSurfaceElevated
+            val borderColor =
+                if (isSelected) DramaColors.AccentBrand else DramaColors.BorderHairline
+            val textColor =
+                if (isSelected) DramaColors.AccentBrand else DramaColors.TextSecondary
+            Box(
+                modifier =
+                    Modifier
+                        .defaultMinSize(
+                            minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                            minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                        ).testTag("theater_genre_chip_$label")
+                        .semantics { contentDescription = "题材筛选 $label" }
+                        .clickable { onSelectGenre(targetValue) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = DramaShapes.Pill,
+                    color = containerColor,
+                    border = BorderStroke(DramaStrokes.Hairline, borderColor),
+                ) {
+                    Text(
+                        text = label,
+                        color = textColor,
+                        fontSize = DramaTypeTokens.ChipSize,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier =
+                            Modifier.padding(
+                                horizontal = DramaSpacing.Md,
+                                vertical = GENRE_CHIP_VERTICAL_PADDING_DP.dp,
+                            ),
+                    )
+                }
+            }
+        }
     }
 }
 
