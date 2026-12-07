@@ -42,11 +42,14 @@ data class DramaDetailNavKey(
  */
 @Serializable
 enum class MineSection {
+    /** 追剧收藏 */
+    FAVORITES,
+
     /** 观看历史 */
     HISTORY,
 
-    /** 我的收藏 */
-    FAVORITES,
+    /** 离线下载 */
+    DOWNLOADS,
 
     /** 应用设置 */
     SETTINGS,

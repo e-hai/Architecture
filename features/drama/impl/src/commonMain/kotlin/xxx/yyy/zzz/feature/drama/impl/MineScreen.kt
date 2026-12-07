@@ -4,30 +4,27 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -41,25 +38,33 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import xxx.yyy.zzz.core.log.CoreLog
 import xxx.yyy.zzz.core.log.LogTags
+import xxx.yyy.zzz.core.ui.DramaColors
 import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
-import xxx.yyy.zzz.feature.drama.api.DramaSettingsResult
 import xxx.yyy.zzz.feature.drama.api.MineSection
 
-private const val PROGRESS_PERCENT_DIVISOR = 100f
+private const val USER_AVATAR_SIZE_DP = 52
+private const val TOP_BAR_SPACER_WIDTH_DP = 56
 
 /**
- * 「我的」Tab 根页面，展示实时读取的 [CoreVideo] 观看断点摘要与观看历史、收藏、设置三大入口。
+ * 计算「我的 → 追剧」入口实时角标计数（按剧集目录去重后匹配已追 `dramaId`）。
+ */
+internal fun countFollowedDramas(
+    episodes: ImmutableList<DramaEpisode>,
+    followedDramaIds: Set<String>,
+): Int = episodes.map { it.dramaId }.distinct().count { it in followedDramaIds }
+
+/**
+ * D-12「我的」Tab 根页面：本地 mock 用户头 + 追剧/历史/下载/设置 4 大聚合入口与实时角标，全程采用阶段 B Token。
  */
 @Composable
 fun MineScreen(
     onOpenSection: (MineSection) -> Unit,
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    appliedSettings: DramaSettingsResult? = null,
-    settingsResultCount: Int = 0,
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
@@ -75,14 +80,17 @@ fun MineScreen(
     )
     val followedCount =
         remember(episodes, followedDramaIds) {
-            episodes.map { it.dramaId }.distinct().count { it in followedDramaIds }
+            countFollowedDramas(episodes, followedDramaIds)
         }
+    val autoPlayNext by userStateRepository.autoPlayNextFlow.collectAsStateWithLifecycle(initialValue = true)
+    val playbackSpeed by userStateRepository.playbackSpeedFlow.collectAsStateWithLifecycle(
+        initialValue = DEFAULT_PLAYBACK_SPEED,
+    )
 
     MineEntryList(
         historyItems = historyItems,
         followedCount = followedCount,
-        appliedSettings = appliedSettings,
-        settingsResultCount = settingsResultCount,
+        settingsBadgeText = "${formatPlaybackSpeed(playbackSpeed)} · ${if (autoPlayNext) "连播开" else "连播关"}",
         onOpenSection = onOpenSection,
         onOpenEpisode = onOpenEpisode,
         modifier = modifier,
@@ -93,19 +101,24 @@ fun MineScreen(
 private fun MineEntryList(
     historyItems: ImmutableList<WatchHistoryDisplayItem>,
     followedCount: Int,
-    appliedSettings: DramaSettingsResult?,
-    settingsResultCount: Int,
+    settingsBadgeText: String,
     onOpenSection: (MineSection) -> Unit,
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val latestWatched = historyItems.firstOrNull()
+    val historySubtitle =
+        if (latestWatched != null) {
+            "最近：《${latestWatched.episode.dramaTitle}》第 ${latestWatched.episode.episodeNumber} 集 · ${latestWatched.progressLabel}"
+        } else {
+            "暂无播放断点记录，去推荐或剧场看一集"
+        }
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface),
+        contentPadding = PaddingValues(DramaSpacing.Lg),
+        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Md),
     ) {
-        item { MineScreenHeader() }
+        item { MineUserHeaderCard(followedCount = followedCount, historyCount = historyItems.size) }
         item {
             WatchHistorySummaryCard(
                 latestWatched = latestWatched,
@@ -116,65 +129,116 @@ private fun MineEntryList(
             )
         }
         item {
-            MineEntryCard(
-                title = "观看历史",
-                subtitle =
-                    if (latestWatched != null) {
-                        "最近：《${latestWatched.episode.dramaTitle}》第 ${latestWatched.episode.episodeNumber} 集 · ${latestWatched.progressLabel}"
-                    } else {
-                        "暂无播放断点记录，去推荐或剧场看一集"
-                    },
-                badge = "${historyItems.size} 条",
-                testTag = "mine_entry_history",
-                onClick = { onOpenSection(MineSection.HISTORY) },
-            )
-        }
-        item {
-            MineEntryCard(
-                title = "我的收藏",
-                subtitle =
-                    if (followedCount > 0) "已追 $followedCount 部剧 · 点击继续追更" else "暂无追剧，去推荐或剧场点追剧",
-                badge = "$followedCount 部",
-                testTag = "mine_entry_favorites",
-                onClick = { onOpenSection(MineSection.FAVORITES) },
-            )
-        }
-        item {
-            MineEntryCard(
-                title = "设置",
-                subtitle =
-                    if (appliedSettings != null) {
-                        "已应用：${formatDramaSettingsSummary(appliedSettings)}（第 $settingsResultCount 次回传）"
-                    } else {
-                        "清晰度偏好与预加载策略（点击进入二级页回传验证）"
-                    },
-                badge = if (appliedSettings != null) "#$settingsResultCount" else "未设置",
-                testTag = "mine_entry_settings",
-                onClick = { onOpenSection(MineSection.SETTINGS) },
+            MineSectionEntriesColumn(
+                followedCount = followedCount,
+                historyCount = historyItems.size,
+                historySubtitle = historySubtitle,
+                settingsBadgeText = settingsBadgeText,
+                onOpenSection = onOpenSection,
             )
         }
     }
 }
 
 @Composable
-private fun MineScreenHeader() {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = "我的短剧空间",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.testTag("mine_header_title"),
+private fun MineSectionEntriesColumn(
+    followedCount: Int,
+    historyCount: Int,
+    historySubtitle: String,
+    settingsBadgeText: String,
+    onOpenSection: (MineSection) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(DramaSpacing.Md)) {
+        MineEntryCard(
+            title = "追剧",
+            subtitle = if (followedCount > 0) "已追 $followedCount 部短剧 · 进度与历史实时同步" else "暂无追剧，去推荐或剧场点追剧",
+            badgeText = "$followedCount",
+            badgeTag = "mine_badge_favorites",
+            testTag = "mine_entry_favorites",
+            onClick = { onOpenSection(MineSection.FAVORITES) },
         )
-        Text(
-            text = "观看进度通过 CoreVideo 持久化同步",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        MineEntryCard(
+            title = "历史",
+            subtitle = historySubtitle,
+            badgeText = "$historyCount",
+            badgeTag = "mine_badge_history",
+            testTag = "mine_entry_history",
+            onClick = { onOpenSection(MineSection.HISTORY) },
+        )
+        MineEntryCard(
+            title = "下载",
+            subtitle = "未开放 · 暂不支持离线缓存",
+            badgeText = "0",
+            badgeTag = "mine_badge_downloads",
+            testTag = "mine_entry_downloads",
+            onClick = { onOpenSection(MineSection.DOWNLOADS) },
+        )
+        MineEntryCard(
+            title = "设置",
+            subtitle = "自动连播、默认倍速、清缓存与青少年模式",
+            badgeText = settingsBadgeText,
+            badgeTag = "mine_badge_settings",
+            testTag = "mine_entry_settings",
+            onClick = { onOpenSection(MineSection.SETTINGS) },
         )
     }
 }
 
+@Composable
+private fun MineUserHeaderCard(
+    followedCount: Int,
+    historyCount: Int,
+) {
+    Card(
+        shape = DramaShapes.Large,
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+        colors = CardDefaults.cardColors(containerColor = DramaColors.CardSurface),
+        elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
+        modifier = Modifier.fillMaxWidth().testTag("mine_user_header"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
+            horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = DramaShapes.Pill,
+                color = DramaColors.AccentSurfaceTint,
+                border = BorderStroke(DramaStrokes.Active, DramaColors.AccentBrand),
+                modifier = Modifier.size(USER_AVATAR_SIZE_DP.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "体",
+                        fontSize = DramaTypeTokens.FeedTitleSize,
+                        fontWeight = FontWeight.Bold,
+                        color = DramaColors.AccentBrand,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+            ) {
+                Text(
+                    text = "短剧体验官",
+                    fontSize = DramaTypeTokens.FeedTitleSize,
+                    fontWeight = FontWeight.Bold,
+                    color = DramaColors.TextPrimary,
+                    modifier = Modifier.testTag("mine_user_nickname"),
+                )
+                Text(
+                    text = "本地体验账号 · 无需登录 · 追剧 $followedCount · 历史 $historyCount",
+                    fontSize = DramaTypeTokens.BodySize,
+                    color = DramaColors.TextSecondary,
+                )
+            }
+        }
+    }
+}
+
 /**
- * 「我的」Tab 压栈二级页面：支持观看历史续播清单、我的收藏（真实追剧单）与可回传数据的设置页。
+ * 「我的」Tab 压栈二级页面：统一承载追剧、历史、下载占位与设置 4 大功能页。
  */
 @Composable
 fun MineSectionScreen(
@@ -182,9 +246,6 @@ fun MineSectionScreen(
     onBack: () -> Unit,
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    initialSettings: DramaSettingsResult? = null,
-    onConfirmSettings: (DramaSettingsResult) -> Unit = {},
-    onStageSettings: (DramaSettingsResult) -> Unit = {},
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
@@ -204,26 +265,9 @@ fun MineSectionScreen(
         }
     val coroutineScope = rememberCoroutineScope()
 
-    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface)) {
         MineSectionTopBar(section = section, onBack = onBack)
         when (section) {
-            MineSection.HISTORY -> {
-                HistoryDetailContent(
-                    historyItems = historyItems,
-                    onOpenEpisode = onOpenEpisode,
-                    onDeleteEpisode = { episodeId ->
-                        coroutineScope.launch {
-                            userStateRepository.removeWatchHistory(episodeId)
-                        }
-                    },
-                    onClearAll = {
-                        coroutineScope.launch {
-                            userStateRepository.clearWatchHistory()
-                        }
-                    },
-                )
-            }
-
             MineSection.FAVORITES -> {
                 FavoritesDetailContent(
                     followedItems = followedItems,
@@ -237,12 +281,23 @@ fun MineSectionScreen(
                 )
             }
 
-            MineSection.SETTINGS -> {
-                SettingsDetailContent(
-                    initialSettings = initialSettings,
-                    onConfirmReturn = onConfirmSettings,
-                    onStageResult = onStageSettings,
+            MineSection.HISTORY -> {
+                HistoryDetailContent(
+                    historyItems = historyItems,
+                    onOpenEpisode = onOpenEpisode,
+                    onDeleteEpisode = { episodeId ->
+                        coroutineScope.launch { userStateRepository.removeWatchHistory(episodeId) }
+                    },
+                    onClearAll = { coroutineScope.launch { userStateRepository.clearWatchHistory() } },
                 )
+            }
+
+            MineSection.DOWNLOADS -> {
+                DownloadsPlaceholderContent()
+            }
+
+            MineSection.SETTINGS -> {
+                SettingsDetailContent(userStateRepository = userStateRepository, episodes = episodes)
             }
         }
     }
@@ -254,23 +309,33 @@ private fun MineSectionTopBar(
     onBack: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = DramaSpacing.Sm, vertical = DramaSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        TextButton(
-            onClick = onBack,
-            modifier = Modifier.testTag("mine_section_back"),
+        Box(
+            modifier =
+                Modifier
+                    .defaultMinSize(minWidth = MIN_INTERACTIVE_TARGET_DP.dp, minHeight = MIN_INTERACTIVE_TARGET_DP.dp)
+                    .testTag("mine_section_back")
+                    .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
         ) {
-            Text("← 返回")
+            Text(
+                text = "← 返回",
+                fontSize = DramaTypeTokens.BodySize,
+                fontWeight = FontWeight.SemiBold,
+                color = DramaColors.TextPrimary,
+            )
         }
         Text(
             text = sectionTitle(section),
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = DramaTypeTokens.SheetTitleSize,
             fontWeight = FontWeight.Bold,
+            color = DramaColors.TextPrimary,
             modifier = Modifier.testTag("mine_section_title"),
         )
-        Spacer(modifier = Modifier.padding(horizontal = 24.dp))
+        Spacer(modifier = Modifier.padding(horizontal = TOP_BAR_SPACER_WIDTH_DP.dp / 2))
     }
 }
 
@@ -282,13 +347,14 @@ private fun WatchHistorySummaryCard(
 ) {
     Card(
         shape = DramaShapes.Medium,
-        border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+        colors = CardDefaults.cardColors(containerColor = DramaColors.CardSurfaceElevated),
+        elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onContinueWatch),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -297,39 +363,40 @@ private fun WatchHistorySummaryCard(
             ) {
                 Text(
                     text = "最近观看",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontSize = DramaTypeTokens.ChipSize,
+                    color = DramaColors.AccentBrand,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = "已记录 $watchedCount 集",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontSize = DramaTypeTokens.ChipSize,
+                    color = DramaColors.TextSecondary,
                 )
             }
-
             if (latestWatched != null) {
                 val ep = latestWatched.episode
                 Text(
                     text = "${ep.dramaTitle} · 第 ${ep.episodeNumber} 集 (${latestWatched.progressLabel})",
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = DramaTypeTokens.CardTitleSize,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = DramaColors.TextPrimary,
                 )
                 LinearProgressIndicator(
                     progress = { latestWatched.progressFraction },
+                    color = DramaColors.AccentBrand,
+                    trackColor = DramaColors.PanelSurface,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
                     text = "${latestWatched.progressLabel} · 点击继续播放",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontSize = DramaTypeTokens.BodySize,
+                    color = DramaColors.TextSecondary,
                 )
             } else {
                 Text(
                     text = "暂无观看进度，前往推荐或剧场开始播放",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontSize = DramaTypeTokens.BodySize,
+                    color = DramaColors.TextSecondary,
                 )
             }
         }
@@ -340,45 +407,62 @@ private fun WatchHistorySummaryCard(
 private fun MineEntryCard(
     title: String,
     subtitle: String,
-    badge: String,
+    badgeText: String,
+    badgeTag: String,
     testTag: String,
     onClick: () -> Unit,
 ) {
     Card(
         shape = DramaShapes.Medium,
-        border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+        colors = CardDefaults.cardColors(containerColor = DramaColors.CardSurface),
+        elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
         modifier = Modifier.fillMaxWidth().testTag(testTag).clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f).padding(end = DramaSpacing.Md),
+                verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = DramaTypeTokens.CardTitleSize,
                     fontWeight = FontWeight.SemiBold,
+                    color = DramaColors.TextPrimary,
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = DramaTypeTokens.BodySize,
+                    color = DramaColors.TextSecondary,
                 )
             }
             Surface(
                 shape = DramaShapes.Pill,
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = DramaColors.CardSurfaceElevated,
+                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
             ) {
-                Text(
-                    text = "$badge →",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = DramaSpacing.Xs),
+                    horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = badgeText,
+                        fontSize = DramaTypeTokens.ChipSize,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DramaColors.AccentBrand,
+                        modifier = Modifier.testTag(badgeTag),
+                    )
+                    Text(
+                        text = "→",
+                        fontSize = DramaTypeTokens.ChipSize,
+                        color = DramaColors.TextSecondary,
+                    )
+                }
             }
         }
     }
@@ -390,27 +474,29 @@ internal fun PlaceholderSectionContent(
     description: String,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().padding(DramaSpacing.Xl),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = headline,
-            style = MaterialTheme.typography.titleLarge,
+            fontSize = DramaTypeTokens.SheetTitleSize,
             fontWeight = FontWeight.Bold,
+            color = DramaColors.TextPrimary,
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(DramaSpacing.Sm))
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = DramaTypeTokens.BodySize,
+            color = DramaColors.TextSecondary,
         )
     }
 }
 
 private fun sectionTitle(section: MineSection): String =
     when (section) {
-        MineSection.HISTORY -> "观看历史"
-        MineSection.FAVORITES -> "我的收藏"
+        MineSection.FAVORITES -> "追剧"
+        MineSection.HISTORY -> "历史"
+        MineSection.DOWNLOADS -> "下载"
         MineSection.SETTINGS -> "设置"
     }

@@ -17,14 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,13 +35,12 @@ import xxx.yyy.zzz.core.ui.DramaColors
 import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import xxx.yyy.zzz.feature.drama.api.DramaWatchHistoryRecord
 
 private const val FAVORITE_POSTER_WIDTH_DP = 64
 private const val FAVORITE_POSTER_HEIGHT_DP = 84
-private const val FAVORITE_POSTER_TOP_HEX = 0xFF232B3E
-private const val FAVORITE_POSTER_BOTTOM_HEX = 0xFF131823
 private const val UNFOLLOW_CHIP_VERTICAL_PADDING_DP = 6
 
 /**
@@ -142,7 +139,8 @@ private fun FavoriteDramaCard(
 ) {
     Card(
         shape = DramaShapes.Medium,
-        border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+        colors = CardDefaults.cardColors(containerColor = DramaColors.CardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
         modifier =
             Modifier
@@ -181,8 +179,8 @@ private fun FavoritePosterThumb(episodeCount: Int) {
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color(FAVORITE_POSTER_TOP_HEX),
-                                Color(FAVORITE_POSTER_BOTTOM_HEX),
+                                DramaColors.CardSurfaceElevated,
+                                DramaColors.PanelSurface,
                             ),
                         ),
                     ).padding(DramaSpacing.Xs),
@@ -190,7 +188,7 @@ private fun FavoritePosterThumb(episodeCount: Int) {
         ) {
             Text(
                 text = "共 $episodeCount 集",
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = DramaTypeTokens.MicroBadgeSize,
                 color = DramaColors.TextPrimary,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -212,8 +210,9 @@ private fun FavoriteDramaMeta(
     ) {
         Text(
             text = "《$dramaTitle》",
-            style = MaterialTheme.typography.titleSmall,
+            fontSize = DramaTypeTokens.CardTitleSize,
             fontWeight = FontWeight.Bold,
+            color = DramaColors.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -225,8 +224,8 @@ private fun FavoriteDramaMeta(
             }
         Text(
             text = progressText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            fontSize = DramaTypeTokens.BodySize,
+            color = DramaColors.AccentBrand,
             modifier = Modifier.testTag("mine_favorite_progress_$dramaId"),
         )
     }
@@ -250,13 +249,13 @@ private fun FavoriteUnfollowButton(
     ) {
         Surface(
             shape = DramaShapes.Pill,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
+            color = DramaColors.CardSurfaceElevated,
+            border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
         ) {
             Text(
                 text = "取消追剧",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = DramaTypeTokens.ChipSize,
+                color = DramaColors.TextSecondary,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = UNFOLLOW_CHIP_VERTICAL_PADDING_DP.dp),

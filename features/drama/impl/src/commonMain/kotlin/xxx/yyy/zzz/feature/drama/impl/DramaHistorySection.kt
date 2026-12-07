@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,9 +29,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import xxx.yyy.zzz.core.ui.DramaColors
 import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import xxx.yyy.zzz.feature.drama.api.DramaWatchHistoryRecord
 
@@ -108,8 +109,8 @@ internal fun HistoryDetailContent(
         ) {
             Text(
                 text = "共 ${historyItems.size} 条观看记录（按最近观看倒序）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = DramaTypeTokens.BodySize,
+                color = DramaColors.TextSecondary,
             )
             HistoryActionChip(
                 label = "清空",
@@ -143,7 +144,8 @@ private fun WatchHistoryCard(
 ) {
     Card(
         shape = DramaShapes.Medium,
-        border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+        colors = CardDefaults.cardColors(containerColor = DramaColors.CardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
         modifier =
             Modifier
@@ -162,19 +164,22 @@ private fun WatchHistoryCard(
             ) {
                 Text(
                     text = "《${item.episode.dramaTitle}》· ${item.episode.episodeTitle}",
-                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = DramaTypeTokens.CardTitleSize,
                     fontWeight = FontWeight.Bold,
+                    color = DramaColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = item.progressLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = DramaTypeTokens.BodySize,
+                    color = DramaColors.AccentBrand,
                     modifier = Modifier.testTag("mine_history_progress_${item.episode.id}"),
                 )
                 LinearProgressIndicator(
                     progress = { item.progressFraction },
+                    color = DramaColors.AccentBrand,
+                    trackColor = DramaColors.CardSurfaceElevated,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -208,13 +213,13 @@ private fun HistoryActionChip(
     ) {
         Surface(
             shape = DramaShapes.Pill,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
+            color = DramaColors.CardSurfaceElevated,
+            border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = DramaTypeTokens.ChipSize,
+                color = DramaColors.TextSecondary,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = HISTORY_ACTION_VERTICAL_PADDING_DP.dp),
