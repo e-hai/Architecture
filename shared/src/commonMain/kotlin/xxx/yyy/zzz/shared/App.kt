@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
@@ -42,12 +43,14 @@ import kotlinx.collections.immutable.ImmutableSet
 import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.core.navigation.rememberNavigationState
+import xxx.yyy.zzz.core.ui.DramaColors
 import xxx.yyy.zzz.core.ui.MyProjectTheme
 import xxx.yyy.zzz.core.ui.SystemBarsImmersiveEffect
 import xxx.yyy.zzz.feature.drama.api.DramaDetailNavKey
 import xxx.yyy.zzz.feature.drama.api.DramaNavKey
 import xxx.yyy.zzz.feature.drama.api.FeedNavKey
 import xxx.yyy.zzz.feature.drama.api.MineNavKey
+import xxx.yyy.zzz.feature.drama.api.MineSectionNavKey
 import xxx.yyy.zzz.feature.drama.api.TheaterNavKey
 import xxx.yyy.zzz.feature.home.api.HomeNavKey
 import xxx.yyy.zzz.shared.di.AppBootstrap
@@ -121,6 +124,30 @@ fun App(
     }
 }
 
+internal data class AppChromeStyle(
+    val isMineDarkSurface: Boolean,
+    val useDarkNavBar: Boolean,
+    val isFullscreenPlayer: Boolean,
+)
+
+/**
+ * 解析当前导航路由对应的壳层深浅色与沉浸态配置，确保「我的」及 4 个二级页整体使用深色语言且不波及播放页。
+ */
+internal fun resolveAppChromeStyle(
+    currentKey: NavKey,
+    currentTopLevelKey: NavKey,
+): AppChromeStyle {
+    val isMineDarkSurface = currentKey == MineNavKey || currentKey is MineSectionNavKey
+    val useDarkNavBar = currentTopLevelKey == FeedNavKey || isMineDarkSurface
+    val isFullscreenPlayer =
+        currentKey == FeedNavKey || currentKey is DramaDetailNavKey || currentKey == DramaNavKey
+    return AppChromeStyle(
+        isMineDarkSurface = isMineDarkSurface,
+        useDarkNavBar = useDarkNavBar,
+        isFullscreenPlayer = isFullscreenPlayer,
+    )
+}
+
 @Composable
 private fun AppMainScaffold(
     navigator: Navigator,
@@ -131,19 +158,30 @@ private fun AppMainScaffold(
         currentKey !is DramaDetailNavKey &&
             currentKey != DramaNavKey &&
             !DebugPanelBridge.isDebugKey(currentKey)
-    val useDarkNavBar = navigator.state.currentTopLevelKey == FeedNavKey
-    val isFullscreenPlayerKey =
-        currentKey == FeedNavKey || currentKey is DramaDetailNavKey || currentKey == DramaNavKey
-    SystemBarsImmersiveEffect(isImmersive = isPlaybackAllowed && isFullscreenPlayerKey)
+    val chromeStyle =
+        resolveAppChromeStyle(
+            currentKey = currentKey,
+            currentTopLevelKey = navigator.state.currentTopLevelKey,
+        )
+    SystemBarsImmersiveEffect(
+        isImmersive = isPlaybackAllowed && chromeStyle.isFullscreenPlayer,
+        darkSystemBars = chromeStyle.isMineDarkSurface,
+    )
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor =
+            if (chromeStyle.isMineDarkSurface) {
+                DramaColors.PanelSurface
+            } else {
+                MaterialTheme.colorScheme.background
+            },
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             if (showBottomBar) {
                 AppBottomNavigationBar(
                     currentTopLevelKey = navigator.state.currentTopLevelKey,
-                    darkTheme = useDarkNavBar,
+                    darkTheme = chromeStyle.useDarkNavBar,
                     onSelectTab = { tabKey -> navigator.navigate(tabKey) },
                 )
             }

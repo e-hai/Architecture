@@ -18,13 +18,16 @@ private tailrec fun Context.findActivity(): Activity? =
     }
 
 /**
- * Android 端基于 [WindowInsetsControllerCompat] 控制状态栏与系统导航栏显隐：
- * 沉浸态下使用 `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` 避免边缘滑动即永久弹出顶/底栏。
+ * Android 端基于 [WindowInsetsControllerCompat] 控制状态栏与系统导航栏显隐及图标明暗：
+ * 沉浸态（播放页）保持隐藏系统栏逻辑不变；非沉浸态按 `darkSystemBars` 切换深底浅色图标。
  */
 @Composable
-actual fun SystemBarsImmersiveEffect(isImmersive: Boolean) {
+actual fun SystemBarsImmersiveEffect(
+    isImmersive: Boolean,
+    darkSystemBars: Boolean,
+) {
     val view = LocalView.current
-    DisposableEffect(view, isImmersive) {
+    DisposableEffect(view, isImmersive, darkSystemBars) {
         val window = view.context.findActivity()?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         if (controller != null) {
@@ -34,11 +37,19 @@ actual fun SystemBarsImmersiveEffect(isImmersive: Boolean) {
                 controller.hide(WindowInsetsCompat.Type.systemBars())
             } else {
                 controller.show(WindowInsetsCompat.Type.systemBars())
+                controller.isAppearanceLightStatusBars = !darkSystemBars
+                controller.isAppearanceLightNavigationBars = !darkSystemBars
             }
         }
         onDispose {
-            if (isImmersive && controller != null) {
-                controller.show(WindowInsetsCompat.Type.systemBars())
+            if (controller != null) {
+                if (isImmersive) {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                }
+                if (darkSystemBars) {
+                    controller.isAppearanceLightStatusBars = true
+                    controller.isAppearanceLightNavigationBars = true
+                }
             }
         }
     }
