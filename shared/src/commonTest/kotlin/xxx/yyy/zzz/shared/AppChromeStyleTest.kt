@@ -6,6 +6,7 @@ import xxx.yyy.zzz.feature.drama.api.MineNavKey
 import xxx.yyy.zzz.feature.drama.api.MineSection
 import xxx.yyy.zzz.feature.drama.api.MineSectionNavKey
 import xxx.yyy.zzz.feature.drama.api.TheaterNavKey
+import xxx.yyy.zzz.feature.home.api.HomeNavKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,9 +14,14 @@ import kotlin.test.assertTrue
 
 class AppChromeStyleTest {
     @Test
-    fun testMineAndAllSubpagesUseDarkChromeWithoutTouchingPlaybackOrTheater() {
+    fun testTheaterAndMineUseDarkChromeWithoutTouchingPlaybackOrHome() {
+        val theaterStyle = resolveAppChromeStyle(currentKey = TheaterNavKey, currentTopLevelKey = TheaterNavKey)
+        assertTrue(theaterStyle.isDarkSurface)
+        assertTrue(theaterStyle.useDarkNavBar)
+        assertFalse(theaterStyle.isFullscreenPlayer)
+
         val mineStyle = resolveAppChromeStyle(currentKey = MineNavKey, currentTopLevelKey = MineNavKey)
-        assertTrue(mineStyle.isMineDarkSurface)
+        assertTrue(mineStyle.isDarkSurface)
         assertTrue(mineStyle.useDarkNavBar)
         assertFalse(mineStyle.isFullscreenPlayer)
 
@@ -25,13 +31,13 @@ class AppChromeStyleTest {
                     currentKey = MineSectionNavKey(section = section),
                     currentTopLevelKey = MineNavKey,
                 )
-            assertEquals(true, subStyle.isMineDarkSurface, "Expected dark surface for $section")
+            assertEquals(true, subStyle.isDarkSurface, "Expected dark surface for $section")
             assertEquals(true, subStyle.useDarkNavBar, "Expected dark bottom bar for $section")
             assertFalse(subStyle.isFullscreenPlayer)
         }
 
         val feedStyle = resolveAppChromeStyle(currentKey = FeedNavKey, currentTopLevelKey = FeedNavKey)
-        assertFalse(feedStyle.isMineDarkSurface)
+        assertFalse(feedStyle.isDarkSurface)
         assertTrue(feedStyle.useDarkNavBar)
         assertTrue(feedStyle.isFullscreenPlayer)
 
@@ -40,12 +46,12 @@ class AppChromeStyleTest {
                 currentKey = DramaDetailNavKey(initialEpisodeIndex = 0),
                 currentTopLevelKey = TheaterNavKey,
             )
-        assertFalse(detailStyle.isMineDarkSurface)
+        assertFalse(detailStyle.isDarkSurface)
         assertTrue(detailStyle.isFullscreenPlayer)
 
-        val theaterStyle = resolveAppChromeStyle(currentKey = TheaterNavKey, currentTopLevelKey = TheaterNavKey)
-        assertFalse(theaterStyle.isMineDarkSurface)
-        assertFalse(theaterStyle.useDarkNavBar)
-        assertFalse(theaterStyle.isFullscreenPlayer)
+        val homeStyle = resolveAppChromeStyle(currentKey = HomeNavKey, currentTopLevelKey = HomeNavKey)
+        assertFalse(homeStyle.isDarkSurface)
+        assertFalse(homeStyle.useDarkNavBar)
+        assertFalse(homeStyle.isFullscreenPlayer)
     }
 }

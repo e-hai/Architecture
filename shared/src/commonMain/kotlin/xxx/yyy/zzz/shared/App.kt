@@ -125,24 +125,27 @@ fun App(
 }
 
 internal data class AppChromeStyle(
-    val isMineDarkSurface: Boolean,
+    val isDarkSurface: Boolean,
     val useDarkNavBar: Boolean,
     val isFullscreenPlayer: Boolean,
 )
 
 /**
- * 解析当前导航路由对应的壳层深浅色与沉浸态配置，确保「我的」及 4 个二级页整体使用深色语言且不波及播放页。
+ * 解析当前导航路由对应的壳层深浅色与沉浸态配置，确保剧场页、「我的」及 4 个二级页统一采用深色语言且不波及播放页。
  */
 internal fun resolveAppChromeStyle(
     currentKey: NavKey,
     currentTopLevelKey: NavKey,
 ): AppChromeStyle {
-    val isMineDarkSurface = currentKey == MineNavKey || currentKey is MineSectionNavKey
-    val useDarkNavBar = currentTopLevelKey == FeedNavKey || isMineDarkSurface
+    val isDarkSurface =
+        currentKey == MineNavKey ||
+            currentKey is MineSectionNavKey ||
+            currentKey == TheaterNavKey
+    val useDarkNavBar = currentTopLevelKey == FeedNavKey || isDarkSurface
     val isFullscreenPlayer =
         currentKey == FeedNavKey || currentKey is DramaDetailNavKey || currentKey == DramaNavKey
     return AppChromeStyle(
-        isMineDarkSurface = isMineDarkSurface,
+        isDarkSurface = isDarkSurface,
         useDarkNavBar = useDarkNavBar,
         isFullscreenPlayer = isFullscreenPlayer,
     )
@@ -165,13 +168,13 @@ private fun AppMainScaffold(
         )
     SystemBarsImmersiveEffect(
         isImmersive = isPlaybackAllowed && chromeStyle.isFullscreenPlayer,
-        darkSystemBars = chromeStyle.isMineDarkSurface,
+        darkSystemBars = chromeStyle.isDarkSurface,
     )
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor =
-            if (chromeStyle.isMineDarkSurface) {
+            if (chromeStyle.isDarkSurface) {
                 DramaColors.PanelSurface
             } else {
                 MaterialTheme.colorScheme.background

@@ -123,7 +123,7 @@ fun TheaterScreen(
         }
 
     Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface),
     ) {
         TheaterHeaderBar(
             dramaCount = dramaGroups.size,
@@ -206,6 +206,7 @@ private fun TheaterHeaderBar(
         Text(
             text = "剧场选集",
             style = MaterialTheme.typography.titleLarge,
+            color = DramaColors.TextPrimary,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -214,7 +215,7 @@ private fun TheaterHeaderBar(
         Text(
             text = "共 $dramaCount 部短剧 · $episodeCount 集 · 点击任意集数压栈进入播放页",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = DramaColors.TextSecondary,
         )
     }
 }
@@ -240,6 +241,7 @@ private fun TheaterDramaSectionHeader(
             Text(
                 text = "《$dramaTitle》",
                 style = MaterialTheme.typography.titleMedium,
+                color = DramaColors.TextPrimary,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -247,7 +249,7 @@ private fun TheaterDramaSectionHeader(
             Text(
                 text = "全 $episodeCount 集",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = DramaColors.TextSecondary,
             )
         }
         Spacer(modifier = Modifier.width(DramaSpacing.Sm))
@@ -311,7 +313,8 @@ private fun TheaterEpisodeCard(
 ) {
     Card(
         shape = DramaShapes.Medium,
-        border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+        colors = CardDefaults.cardColors(containerColor = DramaColors.CardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
         modifier =
             Modifier
@@ -395,7 +398,7 @@ private fun TheaterCardMeta(episode: DramaEpisode) {
         Text(
             text = episode.synopsis,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = DramaColors.TextSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -403,7 +406,7 @@ private fun TheaterCardMeta(episode: DramaEpisode) {
         Text(
             text = episode.dramaTitle,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = DramaColors.AccentBrand,
             fontWeight = FontWeight.SemiBold,
         )
     }
