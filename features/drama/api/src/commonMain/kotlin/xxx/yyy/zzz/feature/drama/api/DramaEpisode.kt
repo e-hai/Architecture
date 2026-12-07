@@ -1,6 +1,7 @@
 package xxx.yyy.zzz.feature.drama.api
 
 const val DEFAULT_DRAMA_ID: String = "drama_starlight_pact"
+const val SECOND_DRAMA_ID: String = "drama_twilight_echo"
 
 /**
  * 短剧单集右侧互动计数指标模型（纯不可变值对象）。

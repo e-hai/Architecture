@@ -101,6 +101,42 @@ internal fun saveValidDramaBreakpoint(
     return true
 }
 
+internal fun canAutoHideDramaControls(
+    state: DramaFeedUiState,
+    isHostPlaybackAllowed: Boolean,
+    isBlockingModalOpen: Boolean,
+): Boolean {
+    val activeEpisode = state.episodes.getOrNull(state.activeIndex) ?: return false
+    return shouldAutoHideControls(
+        controlsVisible = state.controlsVisible,
+        isPlaying = state.progressMap[activeEpisode.id]?.isPlaying == true,
+        isManuallyPaused = activeEpisode.id in state.pausedIds,
+        isCompleted = activeEpisode.id in state.completedEpisodeIds,
+        isPlaybackAllowed = isHostPlaybackAllowed,
+        hasBlockingModal = isBlockingModalOpen,
+    )
+}
+
+internal fun recordPauseWatchHistorySnapshot(
+    repository: DramaUserStateRepository,
+    episode: DramaEpisode,
+    progress: DramaPlaybackProgress?,
+    explicitCompleted: Boolean = false,
+    preferredScope: CoroutineScope? = null,
+) {
+    val rawPosMs = progress?.positionMs?.takeIf { it > 0L } ?: 0L
+    val bestPosMs = maxOf(rawPosMs, CoreVideo.getProgress(episode.id).coerceAtLeast(0L))
+    if (bestPosMs <= MIN_VALID_BREAKPOINT_MS) return
+    val durationMs = maxOf(progress?.durationMs ?: 0L, episode.durationMs)
+    repository.recordWatchHistoryAsync(
+        episode = episode,
+        positionMs = bestPosMs,
+        durationMs = durationMs,
+        isCompleted = explicitCompleted,
+        preferredScope = preferredScope,
+    )
+}
+
 internal fun observeDramaUserStates(
     scope: CoroutineScope,
     repository: DramaUserStateRepository,

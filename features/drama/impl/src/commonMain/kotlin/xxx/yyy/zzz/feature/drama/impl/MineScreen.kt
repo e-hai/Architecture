@@ -35,8 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import xxx.yyy.zzz.core.log.CoreLog
@@ -44,20 +44,11 @@ import xxx.yyy.zzz.core.log.LogTags
 import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
-import xxx.yyy.zzz.core.video.CoreVideo
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import xxx.yyy.zzz.feature.drama.api.DramaSettingsResult
 import xxx.yyy.zzz.feature.drama.api.MineSection
 
 private const val PROGRESS_PERCENT_DIVISOR = 100f
-private const val MS_PER_SECOND = 1000L
-
-internal data class WatchedEpisodeRecord(
-    val index: Int,
-    val episode: DramaEpisode,
-    val positionMs: Long,
-    val progressPercent: Int,
-)
 
 /**
  * 「我的」Tab 根页面，展示实时读取的 [CoreVideo] 观看断点摘要与观看历史、收藏、设置三大入口。
@@ -72,11 +63,13 @@ fun MineScreen(
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
-    var refreshTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        refreshTick += 1
-    }
-    val watchedRecords = remember(episodes, refreshTick) { collectWatchedRecords(episodes) }
+    val historyRecords by userStateRepository.watchHistoryFlow.collectAsStateWithLifecycle(
+        initialValue = persistentListOf(),
+    )
+    val historyItems =
+        remember(episodes, historyRecords) {
+            buildWatchHistoryDisplayItems(episodes, historyRecords)
+        }
     val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(
         initialValue = persistentSetOf(),
     )
@@ -86,7 +79,7 @@ fun MineScreen(
         }
 
     MineEntryList(
-        watchedRecords = watchedRecords,
+        historyItems = historyItems,
         followedCount = followedCount,
         appliedSettings = appliedSettings,
         settingsResultCount = settingsResultCount,
@@ -98,7 +91,7 @@ fun MineScreen(
 
 @Composable
 private fun MineEntryList(
-    watchedRecords: ImmutableList<WatchedEpisodeRecord>,
+    historyItems: ImmutableList<WatchHistoryDisplayItem>,
     followedCount: Int,
     appliedSettings: DramaSettingsResult?,
     settingsResultCount: Int,
@@ -106,7 +99,7 @@ private fun MineEntryList(
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val latestWatched = watchedRecords.firstOrNull()
+    val latestWatched = historyItems.firstOrNull()
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(16.dp),
@@ -116,7 +109,7 @@ private fun MineEntryList(
         item {
             WatchHistorySummaryCard(
                 latestWatched = latestWatched,
-                watchedCount = watchedRecords.size,
+                watchedCount = historyItems.size,
                 onContinueWatch = {
                     if (latestWatched != null) onOpenEpisode(latestWatched.index) else onOpenSection(MineSection.HISTORY)
                 },
@@ -127,11 +120,11 @@ private fun MineEntryList(
                 title = "观看历史",
                 subtitle =
                     if (latestWatched != null) {
-                        "最近看到 第 ${latestWatched.episode.episodeNumber} 集 · 进度 ${latestWatched.progressPercent}%"
+                        "最近：《${latestWatched.episode.dramaTitle}》第 ${latestWatched.episode.episodeNumber} 集 · ${latestWatched.progressLabel}"
                     } else {
                         "暂无播放断点记录，去推荐或剧场看一集"
                     },
-                badge = "${watchedRecords.size} 条",
+                badge = "${historyItems.size} 条",
                 testTag = "mine_entry_history",
                 onClick = { onOpenSection(MineSection.HISTORY) },
             )
@@ -195,17 +188,19 @@ fun MineSectionScreen(
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
-    var refreshTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(section) {
-        refreshTick += 1
-    }
-    val watchedRecords = remember(episodes, refreshTick) { collectWatchedRecords(episodes) }
+    val historyRecords by userStateRepository.watchHistoryFlow.collectAsStateWithLifecycle(
+        initialValue = persistentListOf(),
+    )
+    val historyItems =
+        remember(episodes, historyRecords) {
+            buildWatchHistoryDisplayItems(episodes, historyRecords)
+        }
     val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(
         initialValue = persistentSetOf(),
     )
     val followedItems =
-        remember(episodes, followedDramaIds, watchedRecords) {
-            buildFollowedDramaItems(episodes, followedDramaIds, watchedRecords)
+        remember(episodes, followedDramaIds, historyRecords) {
+            buildFollowedDramaItems(episodes, followedDramaIds, historyRecords)
         }
     val coroutineScope = rememberCoroutineScope()
 
@@ -213,7 +208,20 @@ fun MineSectionScreen(
         MineSectionTopBar(section = section, onBack = onBack)
         when (section) {
             MineSection.HISTORY -> {
-                HistoryDetailContent(watchedRecords = watchedRecords, onOpenEpisode = onOpenEpisode)
+                HistoryDetailContent(
+                    historyItems = historyItems,
+                    onOpenEpisode = onOpenEpisode,
+                    onDeleteEpisode = { episodeId ->
+                        coroutineScope.launch {
+                            userStateRepository.removeWatchHistory(episodeId)
+                        }
+                    },
+                    onClearAll = {
+                        coroutineScope.launch {
+                            userStateRepository.clearWatchHistory()
+                        }
+                    },
+                )
             }
 
             MineSection.FAVORITES -> {
@@ -268,7 +276,7 @@ private fun MineSectionTopBar(
 
 @Composable
 private fun WatchHistorySummaryCard(
-    latestWatched: WatchedEpisodeRecord?,
+    latestWatched: WatchHistoryDisplayItem?,
     watchedCount: Int,
     onContinueWatch: () -> Unit,
 ) {
@@ -303,17 +311,17 @@ private fun WatchHistorySummaryCard(
             if (latestWatched != null) {
                 val ep = latestWatched.episode
                 Text(
-                    text = "${ep.dramaTitle} · 第 ${ep.episodeNumber} 集 (${latestWatched.progressPercent}%)",
+                    text = "${ep.dramaTitle} · 第 ${ep.episodeNumber} 集 (${latestWatched.progressLabel})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 LinearProgressIndicator(
-                    progress = { latestWatched.progressPercent / PROGRESS_PERCENT_DIVISOR },
+                    progress = { latestWatched.progressFraction },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    text = "已看 ${latestWatched.positionMs / MS_PER_SECOND}s · 点击继续播放",
+                    text = "${latestWatched.progressLabel} · 点击继续播放",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -377,57 +385,6 @@ private fun MineEntryCard(
 }
 
 @Composable
-private fun HistoryDetailContent(
-    watchedRecords: ImmutableList<WatchedEpisodeRecord>,
-    onOpenEpisode: (Int) -> Unit,
-) {
-    if (watchedRecords.isEmpty()) {
-        PlaceholderSectionContent(
-            headline = "暂无观看历史",
-            description = "在推荐或剧场播放超过 1 秒或切集后，CoreVideo 会自动记录对应集数与观看进度百分比。",
-        )
-        return
-    }
-
-    LazyColumn(
-        contentPadding = PaddingValues(DramaSpacing.Lg),
-        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Md),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        itemsIndexed(watchedRecords, key = { _, record -> record.episode.id }) { _, record ->
-            Card(
-                shape = DramaShapes.Medium,
-                border = BorderStroke(DramaStrokes.Hairline, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
-                modifier = Modifier.fillMaxWidth().clickable { onOpenEpisode(record.index) },
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
-                    verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
-                ) {
-                    Text(
-                        text = "${record.episode.dramaTitle} · ${record.episode.episodeTitle}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    val epNumber = record.episode.episodeNumber
-                    val seconds = record.positionMs / MS_PER_SECOND
-                    Text(
-                        text = "看到第 $epNumber 集 · 进度 ${record.progressPercent}% (${seconds}s)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    LinearProgressIndicator(
-                        progress = { record.progressPercent / PROGRESS_PERCENT_DIVISOR },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun PlaceholderSectionContent(
     headline: String,
     description: String,
@@ -450,22 +407,6 @@ internal fun PlaceholderSectionContent(
         )
     }
 }
-
-private fun collectWatchedRecords(episodes: ImmutableList<DramaEpisode>): ImmutableList<WatchedEpisodeRecord> =
-    episodes
-        .mapIndexedNotNull { index, episode ->
-            val posMs = CoreVideo.getProgress(episode.id).coerceAtLeast(0L)
-            if (posMs > 0L) {
-                WatchedEpisodeRecord(
-                    index = index,
-                    episode = episode,
-                    positionMs = posMs,
-                    progressPercent = computeWatchPercent(posMs, episode.durationMs),
-                )
-            } else {
-                null
-            }
-        }.toImmutableList()
 
 private fun sectionTitle(section: MineSection): String =
     when (section) {

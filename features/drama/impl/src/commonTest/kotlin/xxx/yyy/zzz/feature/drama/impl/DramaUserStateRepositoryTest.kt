@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.runTest
 import xxx.yyy.zzz.core.datastore.FakeKeyValueStorage
 import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
+import xxx.yyy.zzz.feature.drama.api.DramaWatchHistoryRecord
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -46,62 +47,56 @@ class DramaUserStateRepositoryTest {
     fun testBuildFollowedDramaItemsPicksLatestWatchedIndexOrDefaultsToZero() {
         val episodes =
             persistentListOf(
-                DramaEpisode(
-                    id = "ep_1",
-                    dramaTitle = "星夜契约",
-                    episodeNumber = 1,
-                    totalEpisodes = 3,
-                    episodeTitle = "第 1 集",
-                    synopsis = "s1",
-                    videoUrl = "https://example.com/1.mp4",
-                    durationMs = 10_000L,
-                    dramaId = "drama_a",
-                ),
-                DramaEpisode(
-                    id = "ep_2",
-                    dramaTitle = "星夜契约",
-                    episodeNumber = 2,
-                    totalEpisodes = 3,
-                    episodeTitle = "第 2 集",
-                    synopsis = "s2",
-                    videoUrl = "https://example.com/2.mp4",
-                    durationMs = 10_000L,
-                    dramaId = "drama_a",
-                ),
-                DramaEpisode(
-                    id = "ep_b1",
-                    dramaTitle = "第二部短剧",
-                    episodeNumber = 1,
-                    totalEpisodes = 1,
-                    episodeTitle = "第 1 集",
-                    synopsis = "b1",
-                    videoUrl = "https://example.com/b1.mp4",
-                    durationMs = 10_000L,
-                    dramaId = "drama_b",
-                ),
+                sampleDramaEpisode(id = "ep_1", dramaTitle = "星夜契约", episodeNumber = 1, dramaId = "drama_a"),
+                sampleDramaEpisode(id = "ep_2", dramaTitle = "星夜契约", episodeNumber = 2, dramaId = "drama_a"),
+                sampleDramaEpisode(id = "ep_b1", dramaTitle = "第二部短剧", episodeNumber = 1, dramaId = "drama_b"),
             )
-        val watched =
+        val historyRecords =
             listOf(
-                WatchedEpisodeRecord(
-                    index = 1,
-                    episode = episodes[1],
+                DramaWatchHistoryRecord(
+                    episodeId = "ep_2",
+                    dramaId = "drama_a",
                     positionMs = 5_000L,
-                    progressPercent = 50,
+                    durationMs = 10_000L,
+                    watchedAtMs = 2_000L,
+                    isCompleted = false,
                 ),
             )
 
-        val items = buildFollowedDramaItems(episodes, setOf("drama_a", "drama_b"), watched)
+        val items = buildFollowedDramaItems(episodes, setOf("drama_a", "drama_b"), historyRecords)
         assertEquals(2, items.size)
         assertEquals("drama_a", items[0].dramaId)
         assertEquals(1, items[0].targetEpisodeIndex)
+        assertEquals("ep_2", items[0].latestWatchedEpisodeId)
         assertEquals(2, items[0].latestWatchedEpisodeNumber)
-        assertEquals(50, items[0].latestProgressPercent)
+        assertEquals(5_000L, items[0].latestPositionMs)
+        assertEquals("看到 00:05", items[0].latestProgressLabel)
 
         // 无观看记录的追剧默认从该剧第一集索引开看
         assertEquals("drama_b", items[1].dramaId)
         assertEquals(2, items[1].targetEpisodeIndex)
         assertEquals(null, items[1].latestWatchedEpisodeNumber)
+        assertEquals(null, items[1].latestPositionMs)
+        assertEquals(null, items[1].latestProgressLabel)
     }
+
+    private fun sampleDramaEpisode(
+        id: String,
+        dramaTitle: String,
+        episodeNumber: Int,
+        dramaId: String,
+    ): DramaEpisode =
+        DramaEpisode(
+            id = id,
+            dramaTitle = dramaTitle,
+            episodeNumber = episodeNumber,
+            totalEpisodes = 3,
+            episodeTitle = "第 $episodeNumber 集",
+            synopsis = "s",
+            videoUrl = "https://example.com/$id.mp4",
+            durationMs = 10_000L,
+            dramaId = dramaId,
+        )
 
     @Test
     fun testResolvePureTapActionDetectsDoubleTapWithinWindowOnly() {

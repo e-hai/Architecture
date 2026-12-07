@@ -67,6 +67,7 @@ class DramaFeedViewModel(
             val prevUrl = episodes.getOrNull(safeStartIndex - 1)?.videoUrl
             val nextUrl = episodes.getOrNull(safeStartIndex + 1)?.videoUrl
             val restoredPos = mutableUiState.value.initialPositionsMs[current.id] ?: 0L
+            effectiveUserStateRepository.markActiveEpisode(current.id)
             CoreVideo.preloadBidirectional(prevUrl = prevUrl, nextUrl = nextUrl)
             CoreLog.i(
                 LogTags.VIDEO,
@@ -91,10 +92,13 @@ class DramaFeedViewModel(
 
         val previousEpisode = episodes.getOrNull(currentState.activeIndex)
         if (previousEpisode != null) {
-            persistProgressSnapshot(previousEpisode.id, currentState.progressMap[previousEpisode.id])
+            val prevProgress = currentState.progressMap[previousEpisode.id]
+            persistValidBreakpointSnapshot(previousEpisode.id, prevProgress)
+            recordPauseWatchHistorySnapshot(effectiveUserStateRepository, previousEpisode, prevProgress, preferredScope = storageScope)
         }
 
         val target = episodes[index]
+        effectiveUserStateRepository.markActiveEpisode(target.id)
         val prevUrl = episodes.getOrNull(index - 1)?.videoUrl
         val nextUrl = episodes.getOrNull(index + 1)?.videoUrl
         CoreVideo.preloadBidirectional(prevUrl = prevUrl, nextUrl = nextUrl)
@@ -145,7 +149,13 @@ class DramaFeedViewModel(
         val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
         activeHandle?.pause()
         val latestPosMs = resolveBestSavedProgressMs(activeEpisode.id, currentState)
-        persistProgressSnapshot(activeEpisode.id, currentState.progressMap[activeEpisode.id])
+        val activeProgress = currentState.progressMap[activeEpisode.id]
+        persistValidBreakpointSnapshot(activeEpisode.id, activeProgress)
+        val effectiveDurationMs = maxOf(activeProgress?.durationMs ?: 0L, activeEpisode.durationMs)
+        val effectivePosMs = maxOf(activeProgress?.positionMs ?: 0L, latestPosMs)
+        val progress = DramaPlaybackProgress(positionMs = effectivePosMs, durationMs = effectiveDurationMs)
+        val completed = activeEpisode.id in currentState.completedEpisodeIds
+        recordPauseWatchHistorySnapshot(effectiveUserStateRepository, activeEpisode, progress, completed, storageScope)
         if (latestPosMs > 0L) {
             mutableUiState.update { state ->
                 state.copy(
@@ -284,10 +294,9 @@ class DramaFeedViewModel(
         val finalDurationMs = maxOf(progressSnapshot?.durationMs ?: 0L, activeEpisode.durationMs)
         val finalPositionMs = maxOf(progressSnapshot?.positionMs ?: 0L, finalDurationMs)
         if (finalPositionMs > 0L) {
-            persistProgressSnapshot(
-                episodeId,
-                DramaPlaybackProgress(positionMs = finalPositionMs, durationMs = finalDurationMs),
-            )
+            val completedProgress = DramaPlaybackProgress(positionMs = finalPositionMs, durationMs = finalDurationMs)
+            persistValidBreakpointSnapshot(episodeId, completedProgress)
+            recordPauseWatchHistorySnapshot(effectiveUserStateRepository, activeEpisode, completedProgress, true, storageScope)
         }
 
         val hasNextEpisode = currentState.activeIndex < currentState.episodes.lastIndex
@@ -376,27 +385,28 @@ class DramaFeedViewModel(
                 episodeId in currentState.pausedIds ||
                 currentState.progressMap[episodeId]?.isPlaying == false
 
-        if (currentlyPaused) {
-            handle.play()
-            mutableUiState.update { state ->
-                state.copy(
-                    pausedIds = (state.pausedIds - episodeId).toImmutableSet(),
-                    completedEpisodeIds = (state.completedEpisodeIds - episodeId).toImmutableSet(),
-                    controlsVisible = true,
-                )
-            }
-            scheduleControlsAutoHideTimer()
-        } else {
+        if (!currentlyPaused) {
             handle.pause()
-            persistProgressSnapshot(episodeId, currentState.progressMap[episodeId])
+            val pausedProgress = currentState.progressMap[episodeId]
+            persistValidBreakpointSnapshot(episodeId, pausedProgress)
+            currentState.episodes.firstOrNull { it.id == episodeId }?.let { episode ->
+                recordPauseWatchHistorySnapshot(effectiveUserStateRepository, episode, pausedProgress, preferredScope = storageScope)
+            }
             cancelControlsAutoHideTimer()
             mutableUiState.update { state ->
-                state.copy(
-                    pausedIds = (state.pausedIds + episodeId).toImmutableSet(),
-                    controlsVisible = true,
-                )
+                state.copy(pausedIds = (state.pausedIds + episodeId).toImmutableSet(), controlsVisible = true)
             }
+            return
         }
+        handle.play()
+        mutableUiState.update { state ->
+            state.copy(
+                pausedIds = (state.pausedIds - episodeId).toImmutableSet(),
+                completedEpisodeIds = (state.completedEpisodeIds - episodeId).toImmutableSet(),
+                controlsVisible = true,
+            )
+        }
+        scheduleControlsAutoHideTimer()
     }
 
     /**
@@ -613,10 +623,8 @@ class DramaFeedViewModel(
 
     internal fun flushActiveProgress() {
         val currentState = mutableUiState.value
-        val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex)
-        if (activeEpisode != null) {
-            persistProgressSnapshot(activeEpisode.id, currentState.progressMap[activeEpisode.id])
-        }
+        val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
+        persistValidBreakpointSnapshot(activeEpisode.id, currentState.progressMap[activeEpisode.id])
     }
 
     private fun cancelControlsAutoHideTimer() {
@@ -625,7 +633,7 @@ class DramaFeedViewModel(
     }
 
     private fun ensureControlsAutoHideTimerRunning() {
-        if (!canAutoHideForState(mutableUiState.value)) {
+        if (!canAutoHideDramaControls(mutableUiState.value, isHostPlaybackAllowed, isBlockingModalOpen)) {
             cancelControlsAutoHideTimer()
         } else if (controlsHideJob?.isActive != true) {
             scheduleControlsAutoHideTimer()
@@ -634,12 +642,12 @@ class DramaFeedViewModel(
 
     private fun scheduleControlsAutoHideTimer() {
         cancelControlsAutoHideTimer()
-        if (!canAutoHideForState(mutableUiState.value)) return
+        if (!canAutoHideDramaControls(mutableUiState.value, isHostPlaybackAllowed, isBlockingModalOpen)) return
         controlsHideJob =
             (storageScope ?: viewModelScope).launch {
                 delay(controlsAutoHideDelayMs)
                 mutableUiState.update { latest ->
-                    if (canAutoHideForState(latest)) {
+                    if (canAutoHideDramaControls(latest, isHostPlaybackAllowed, isBlockingModalOpen)) {
                         latest.copy(controlsVisible = false)
                     } else {
                         latest
@@ -649,29 +657,12 @@ class DramaFeedViewModel(
             }
     }
 
-    private fun canAutoHideForState(state: DramaFeedUiState): Boolean {
-        val activeEpisode = state.episodes.getOrNull(state.activeIndex) ?: return false
-        return shouldAutoHideControls(
-            controlsVisible = state.controlsVisible,
-            isPlaying = state.progressMap[activeEpisode.id]?.isPlaying == true,
-            isManuallyPaused = activeEpisode.id in state.pausedIds,
-            isCompleted = activeEpisode.id in state.completedEpisodeIds,
-            isPlaybackAllowed = isHostPlaybackAllowed,
-            hasBlockingModal = isBlockingModalOpen,
-        )
-    }
-
-    private fun persistProgressSnapshot(
+    private fun persistValidBreakpointSnapshot(
         episodeId: String,
         progress: DramaPlaybackProgress?,
     ) {
         val posMs = progress?.positionMs?.takeIf { it > 0L } ?: return
-        persistValidBreakpoint(
-            episodeId = episodeId,
-            positionMs = posMs,
-            durationMs = progress.durationMs,
-            source = "snapshot",
-        )
+        persistValidBreakpoint(episodeId, posMs, progress.durationMs, source = "snapshot")
     }
 
     private fun persistValidBreakpoint(

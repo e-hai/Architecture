@@ -38,6 +38,7 @@ import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
+import xxx.yyy.zzz.feature.drama.api.DramaWatchHistoryRecord
 
 private const val FAVORITE_POSTER_WIDTH_DP = 64
 private const val FAVORITE_POSTER_HEIGHT_DP = 84
@@ -46,26 +47,35 @@ private const val FAVORITE_POSTER_BOTTOM_HEX = 0xFF131823
 private const val UNFOLLOW_CHIP_VERTICAL_PADDING_DP = 6
 
 /**
- * 「我的收藏」列表中展示的已追短剧摘要项。
+ * 「我的 → 追剧」列表中展示的已追短剧摘要项。
+ * 其观看进度严格消费 [DramaUserStateRepository.watchHistoryFlow] 的同源数据与格式化方法。
  */
 internal data class FollowedDramaItem(
     val dramaId: String,
     val dramaTitle: String,
     val episodeCount: Int,
     val targetEpisodeIndex: Int,
+    val latestWatchedEpisodeId: String?,
     val latestWatchedEpisodeNumber: Int?,
-    val latestProgressPercent: Int?,
+    val latestPositionMs: Long?,
+    val latestProgressLabel: String?,
 )
 
 /**
- * 将剧集目录按 `dramaId` 聚合筛选出已追剧单，并自动定位每部剧的最近观看集数（无记录则回落第 1 集）。
+ * 将剧集目录按 `dramaId` 聚合筛选出已追剧单，并从统一观看历史流中取出该剧最近一条有效观看位置。
  */
 internal fun buildFollowedDramaItems(
     episodes: ImmutableList<DramaEpisode>,
     followedDramaIds: Set<String>,
-    watchedRecords: List<WatchedEpisodeRecord>,
+    historyRecords: List<DramaWatchHistoryRecord>,
 ): ImmutableList<FollowedDramaItem> {
     if (followedDramaIds.isEmpty()) return emptyList<FollowedDramaItem>().toImmutableList()
+    val indexedByEpisodeId = episodes.withIndex().associateBy { it.value.id }
+    val normalizedHistory =
+        historyRecords
+            .sortedByDescending { it.watchedAtMs }
+            .distinctBy { it.episodeId }
+
     return episodes
         .withIndex()
         .groupBy { it.value.dramaId }
@@ -73,23 +83,27 @@ internal fun buildFollowedDramaItems(
         .filter { (dramaId, _) -> dramaId in followedDramaIds }
         .map { (dramaId, indexedEpisodes) ->
             val firstEntry = indexedEpisodes.first()
-            val latestWatched =
-                watchedRecords
-                    .filter { it.episode.dramaId == dramaId }
-                    .maxByOrNull { it.episode.episodeNumber }
+            val episodeIdsInDrama = indexedEpisodes.map { it.value.id }.toSet()
+            val latestRecord =
+                normalizedHistory.firstOrNull { record ->
+                    record.dramaId == dramaId || record.episodeId in episodeIdsInDrama
+                }
+            val matchedEpisode = latestRecord?.let { indexedByEpisodeId[it.episodeId] }
             FollowedDramaItem(
                 dramaId = dramaId,
                 dramaTitle = firstEntry.value.dramaTitle,
                 episodeCount = indexedEpisodes.size,
-                targetEpisodeIndex = latestWatched?.index ?: firstEntry.index,
-                latestWatchedEpisodeNumber = latestWatched?.episode?.episodeNumber,
-                latestProgressPercent = latestWatched?.progressPercent,
+                targetEpisodeIndex = matchedEpisode?.index ?: firstEntry.index,
+                latestWatchedEpisodeId = latestRecord?.episodeId,
+                latestWatchedEpisodeNumber = matchedEpisode?.value?.episodeNumber,
+                latestPositionMs = latestRecord?.positionMs,
+                latestProgressLabel = latestRecord?.let(::formatDramaWatchProgressLabel),
             )
         }.toImmutableList()
 }
 
 /**
- * 「我的收藏」二级页正文：空态提示或已追剧集卡片列表。
+ * 「我的 → 追剧/收藏」二级页正文：空态提示或已追剧集卡片列表。
  */
 @Composable
 internal fun FavoritesDetailContent(
@@ -143,9 +157,10 @@ private fun FavoriteDramaCard(
         ) {
             FavoritePosterThumb(episodeCount = item.episodeCount)
             FavoriteDramaMeta(
+                dramaId = item.dramaId,
                 dramaTitle = item.dramaTitle,
                 latestWatchedEpisodeNumber = item.latestWatchedEpisodeNumber,
-                latestProgressPercent = item.latestProgressPercent,
+                latestProgressLabel = item.latestProgressLabel,
                 modifier = Modifier.weight(1f),
             )
             FavoriteUnfollowButton(dramaId = item.dramaId, onUnfollow = onUnfollow)
@@ -185,9 +200,10 @@ private fun FavoritePosterThumb(episodeCount: Int) {
 
 @Composable
 private fun FavoriteDramaMeta(
+    dramaId: String,
     dramaTitle: String,
     latestWatchedEpisodeNumber: Int?,
-    latestProgressPercent: Int?,
+    latestProgressLabel: String?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -202,8 +218,8 @@ private fun FavoriteDramaMeta(
             overflow = TextOverflow.Ellipsis,
         )
         val progressText =
-            if (latestWatchedEpisodeNumber != null && latestProgressPercent != null) {
-                "看到第 $latestWatchedEpisodeNumber 集 / 进度 $latestProgressPercent%"
+            if (latestWatchedEpisodeNumber != null && latestProgressLabel != null) {
+                "第 $latestWatchedEpisodeNumber 集 · $latestProgressLabel"
             } else {
                 "尚未观看 · 点击从第 1 集开看"
             }
@@ -211,6 +227,7 @@ private fun FavoriteDramaMeta(
             text = progressText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("mine_favorite_progress_$dramaId"),
         )
     }
 }

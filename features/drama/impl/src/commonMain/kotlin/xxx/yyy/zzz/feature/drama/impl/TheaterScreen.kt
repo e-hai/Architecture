@@ -17,14 +17,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,7 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import xxx.yyy.zzz.core.log.CoreLog
@@ -57,7 +61,6 @@ import xxx.yyy.zzz.core.ui.DramaStatusTone
 import xxx.yyy.zzz.core.ui.DramaStrokes
 import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.core.video.CoreVideo
-import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val GRID_COLUMNS = 2
@@ -73,6 +76,13 @@ private val posterPalettes: List<Pair<Color, Color>> =
         Color(0xFF1A2C30) to Color(0xFF101B1E),
         Color(0xFF28262A) to Color(0xFF161518),
     )
+
+@Immutable
+private data class TheaterDramaGroup(
+    val dramaId: String,
+    val dramaTitle: String,
+    val episodes: ImmutableList<IndexedValue<DramaEpisode>>,
+)
 
 /**
  * 剧场选集网格页（3 Tab 中的「剧场」Tab 根视图）。
@@ -97,42 +107,87 @@ fun TheaterScreen(
         initialValue = persistentSetOf(),
     )
     val coroutineScope = rememberCoroutineScope()
-    val targetDramaId = episodes.firstOrNull()?.dramaId ?: DEFAULT_DRAMA_ID
-    val isFollowed = targetDramaId in followedDramaIds
+    val dramaGroups =
+        remember(episodes) {
+            episodes
+                .withIndex()
+                .groupBy { it.value.dramaId }
+                .entries
+                .map { (dramaId, list) ->
+                    TheaterDramaGroup(
+                        dramaId = dramaId,
+                        dramaTitle = list.first().value.dramaTitle,
+                        episodes = list.toImmutableList(),
+                    )
+                }.toImmutableList()
+        }
 
     Column(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
         TheaterHeaderBar(
+            dramaCount = dramaGroups.size,
             episodeCount = episodes.size,
-            isFollowed = isFollowed,
-            onToggleFollow = {
+        )
+        TheaterEpisodeGrid(
+            dramaGroups = dramaGroups,
+            followedDramaIds = followedDramaIds,
+            refreshTick = refreshTick,
+            onToggleFollowDrama = { dramaId ->
                 coroutineScope.launch {
-                    val nextFollowed = userStateRepository.toggleFollowDrama(targetDramaId)
+                    val nextFollowed = userStateRepository.toggleFollowDrama(dramaId)
                     CoreLog.i(
                         LogTags.VIDEO,
-                        "DramaFeed toggled follow dramaId=$targetDramaId followed=$nextFollowed (theater)",
+                        "DramaFeed toggled follow dramaId=$dramaId followed=$nextFollowed (theater)",
                     )
                 }
             },
+            onEpisodeClick = onEpisodeClick,
         )
+    }
+}
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(GRID_COLUMNS),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize().testTag("theater_episode_grid"),
-        ) {
-            itemsIndexed(episodes, key = { _, episode -> "${episode.id}_$refreshTick" }) { index, episode ->
-                val isCached = CoreVideo.isCached(episode.videoUrl)
-                val progressPercent = resolveEpisodeWatchPercent(episode)
+@Composable
+private fun TheaterEpisodeGrid(
+    dramaGroups: ImmutableList<TheaterDramaGroup>,
+    followedDramaIds: ImmutableSet<String>,
+    refreshTick: Int,
+    onToggleFollowDrama: (String) -> Unit,
+    onEpisodeClick: (Int) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(GRID_COLUMNS),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().testTag("theater_episode_grid"),
+    ) {
+        dramaGroups.forEachIndexed { groupIndex, group ->
+            val isFollowed = group.dramaId in followedDramaIds
+            item(
+                key = "header_${group.dramaId}_$refreshTick",
+                span = { GridItemSpan(GRID_COLUMNS) },
+            ) {
+                TheaterDramaSectionHeader(
+                    dramaId = group.dramaId,
+                    dramaTitle = group.dramaTitle,
+                    episodeCount = group.episodes.size,
+                    isPrimaryDrama = groupIndex == 0,
+                    isFollowed = isFollowed,
+                    onToggleFollow = { onToggleFollowDrama(group.dramaId) },
+                )
+            }
+            items(
+                items = group.episodes,
+                key = { indexed -> "${indexed.value.id}_$refreshTick" },
+            ) { indexed ->
+                val episode = indexed.value
                 TheaterEpisodeCard(
                     episode = episode,
-                    palette = posterPalettes[index % posterPalettes.size],
-                    isCached = isCached,
-                    progressPercent = progressPercent,
-                    onClick = { onEpisodeClick(index) },
+                    palette = posterPalettes[indexed.index % posterPalettes.size],
+                    isCached = CoreVideo.isCached(episode.videoUrl),
+                    progressPercent = resolveEpisodeWatchPercent(episode),
+                    onClick = { onEpisodeClick(indexed.index) },
                 )
             }
         }
@@ -141,12 +196,40 @@ fun TheaterScreen(
 
 @Composable
 private fun TheaterHeaderBar(
+    dramaCount: Int,
     episodeCount: Int,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = DramaSpacing.Lg, vertical = DramaSpacing.Md),
+        verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+    ) {
+        Text(
+            text = "剧场选集",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("theater_header_title"),
+        )
+        Text(
+            text = "共 $dramaCount 部短剧 · $episodeCount 集 · 点击任意集数压栈进入播放页",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun TheaterDramaSectionHeader(
+    dramaId: String,
+    dramaTitle: String,
+    episodeCount: Int,
+    isPrimaryDrama: Boolean,
     isFollowed: Boolean,
     onToggleFollow: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
+        modifier = Modifier.fillMaxWidth().padding(top = DramaSpacing.Xs),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -155,21 +238,22 @@ private fun TheaterHeaderBar(
             verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
         ) {
             Text(
-                text = "剧场选集 · 《星夜契约》",
-                style = MaterialTheme.typography.titleLarge,
+                text = "《$dramaTitle》",
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("theater_header_title"),
             )
             Text(
-                text = "共 $episodeCount 集 · 点击任意集数压栈进入播放页",
+                text = "全 $episodeCount 集",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(modifier = Modifier.width(DramaSpacing.Sm))
         TheaterFollowPill(
+            dramaId = dramaId,
+            isPrimaryDrama = isPrimaryDrama,
             isFollowed = isFollowed,
             onClick = onToggleFollow,
         )
@@ -178,17 +262,20 @@ private fun TheaterHeaderBar(
 
 @Composable
 private fun TheaterFollowPill(
+    dramaId: String,
+    isPrimaryDrama: Boolean,
     isFollowed: Boolean,
     onClick: () -> Unit,
 ) {
+    val followTag = if (isPrimaryDrama) "theater_follow_button" else "theater_follow_button_$dramaId"
     Box(
         modifier =
             Modifier
                 .defaultMinSize(
                     minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
                     minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
-                ).testTag("theater_follow_button")
-                .semantics { contentDescription = if (isFollowed) "已追" else "追剧" }
+                ).testTag(followTag)
+                .semantics { contentDescription = if (isFollowed) "已追 $dramaId" else "追剧 $dramaId" }
                 .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -229,7 +316,7 @@ private fun TheaterEpisodeCard(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .testTag("theater_episode_card_${episode.episodeNumber}")
+                .testTag("theater_episode_card_${episode.id}")
                 .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
