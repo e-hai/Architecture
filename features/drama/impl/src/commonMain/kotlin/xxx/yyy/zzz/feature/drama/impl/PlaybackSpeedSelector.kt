@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -61,6 +63,7 @@ private const val PANEL_TOP_OFFSET_DP = 68
 private const val PANEL_END_OFFSET_DP = 72
 private const val CAPSULE_VERTICAL_PADDING_DP = 6
 private const val OPTION_HORIZONTAL_PADDING_DP = 10
+private const val SPEED_BOOST_DOT_SIZE_DP = 6
 
 internal val PLAYBACK_SPEED_OPTIONS: ImmutableList<Float> =
     persistentListOf(DEFAULT_PLAYBACK_SPEED, SPEED_125, SPEED_150, SPEED_200)
@@ -287,5 +290,53 @@ internal fun DramaFeedOverlays(
             },
             onDismiss = onDismissEpisodePicker,
         )
+    }
+}
+
+/**
+ * 顶部居中临时倍速提示胶囊：长按画布进入 `2.0x` 速播时独立显示于控制层之外，松手立即收起。
+ */
+@Composable
+internal fun DramaSpeedBoostBadge(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val fadeTween = tween<Float>(durationMillis = DramaMotion.DURATION_FAST_MS, easing = DramaMotion.Easing)
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(fadeTween),
+        exit = fadeOut(fadeTween),
+        modifier =
+            modifier
+                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                .padding(top = DramaSpacing.Lg),
+    ) {
+        Surface(
+            color = DramaColors.OverlayGlassTranslucent,
+            shape = DramaShapes.Pill,
+            border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+            modifier = Modifier.testTag("drama_speed_boost_badge"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = CAPSULE_VERTICAL_PADDING_DP.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(SPEED_BOOST_DOT_SIZE_DP.dp)
+                            .background(DramaColors.AccentBrand, DramaShapes.Pill),
+                )
+                Text(
+                    text = "2.0x 速播中",
+                    color = DramaColors.TextPrimary,
+                    fontSize = DramaTypeTokens.ChipSize,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }

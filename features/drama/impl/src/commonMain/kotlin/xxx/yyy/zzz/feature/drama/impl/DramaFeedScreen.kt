@@ -150,6 +150,10 @@ fun DramaFeedScreen(
             onSelectSpeed = viewModel::onSelectPlaybackSpeed,
             onDismissSpeedPanel = overlayState::dismissSpeedPanel,
         )
+        DramaSpeedBoostBadge(
+            visible = uiState.isLongPressBoostActive,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
         DramaActionSheetsOverlay(
             episode = activeEpisode,
             sheetType = overlayState.activeActionSheet,
@@ -178,6 +182,10 @@ private fun DramaFeedPagerItem(
                 onToggleControls = eventSink.onToggleControls,
                 onTogglePlayPause = { eventSink.onTogglePlayPause(episode.id, handle) },
                 onToggleLike = { eventSink.onToggleLike(episode.id) },
+                onDoubleTapLike = { eventSink.onDoubleTapLike(episode.id) },
+                onToggleFollow = { eventSink.onToggleFollow(episode.dramaId) },
+                onLongPressBoostStart = { eventSink.onLongPressBoostStart(handle) },
+                onLongPressBoostEnd = { eventSink.onLongPressBoostEnd(handle) },
                 onProgress = { snapshot -> eventSink.onProgress(episode.id, snapshot) },
                 onScrubStart = { eventSink.onScrubStart(episode.id, handle) },
                 onScrubPreview = { previewMs -> eventSink.onScrubPreview(episode.id, previewMs, handle) },
@@ -200,10 +208,12 @@ private fun DramaFeedPagerItem(
         isCompleted = episode.id in uiState.completedEpisodeIds,
         isLastEpisode = pageIndex == uiState.episodes.lastIndex,
         isLiked = episode.id in uiState.likedIds,
+        isFollowed = episode.dramaId in uiState.followedDramaIds,
         isCached = episode.id in uiState.cachedIds,
         showBackButton = showBackButton,
         controlsVisible = uiState.controlsVisible,
-        playbackSpeed = uiState.playbackSpeed,
+        playbackSpeed = uiState.effectivePlaybackSpeed,
+        persistedPlaybackSpeed = uiState.playbackSpeed,
         autoPlayNext = uiState.autoPlayNext,
         progress = uiState.progressMap[episode.id] ?: DramaPlaybackProgress(),
         initialPositionMs = uiState.initialPositionsMs[episode.id] ?: 0L,
@@ -276,6 +286,10 @@ private data class DramaPageActions(
     val onToggleControls: () -> Unit,
     val onTogglePlayPause: () -> Unit,
     val onToggleLike: () -> Unit,
+    val onDoubleTapLike: () -> Unit,
+    val onToggleFollow: () -> Unit,
+    val onLongPressBoostStart: () -> Unit,
+    val onLongPressBoostEnd: () -> Unit,
     val onProgress: (DramaPlaybackProgress) -> Unit,
     val onScrubStart: () -> Unit,
     val onScrubPreview: (Long) -> Unit,
@@ -298,10 +312,12 @@ private fun DramaFeedPage(
     isCompleted: Boolean,
     isLastEpisode: Boolean,
     isLiked: Boolean,
+    isFollowed: Boolean,
     isCached: Boolean,
     showBackButton: Boolean,
     controlsVisible: Boolean,
     playbackSpeed: Float,
+    persistedPlaybackSpeed: Float,
     autoPlayNext: Boolean,
     progress: DramaPlaybackProgress,
     initialPositionMs: Long,
@@ -334,6 +350,9 @@ private fun DramaFeedPage(
             isCompleted = isCompleted,
             isLastEpisode = isLastEpisode,
             onToggleControls = actions.onToggleControls,
+            onDoubleTapLike = actions.onDoubleTapLike,
+            onLongPressBoostStart = actions.onLongPressBoostStart,
+            onLongPressBoostEnd = actions.onLongPressBoostEnd,
             onReplay = actions.onTogglePlayPause,
         )
 
@@ -343,10 +362,11 @@ private fun DramaFeedPage(
             isPaused = isPaused,
             isCompleted = isCompleted,
             isLiked = isLiked,
+            isFollowed = isFollowed,
             isCached = isCached,
             showBackButton = showBackButton,
             controlsVisible = controlsVisible,
-            playbackSpeed = playbackSpeed,
+            playbackSpeed = persistedPlaybackSpeed,
             autoPlayNext = autoPlayNext,
             progress = progress,
             resumePositionMs = resumePositionMs,
@@ -362,6 +382,7 @@ private fun DramaFeedControlsOverlay(
     isPaused: Boolean,
     isCompleted: Boolean,
     isLiked: Boolean,
+    isFollowed: Boolean,
     isCached: Boolean,
     showBackButton: Boolean,
     controlsVisible: Boolean,
@@ -398,7 +419,9 @@ private fun DramaFeedControlsOverlay(
             DramaRightActionRail(
                 episode = episode,
                 isLiked = isLiked,
+                isFollowed = isFollowed,
                 applyBottomInsets = showBackButton,
+                onToggleFollow = actions.onToggleFollow,
                 onToggleLike = actions.onToggleLike,
                 onOpenComment = { actions.onOpenActionSheet(DramaActionSheetType.COMMENT) },
                 onOpenShare = { actions.onOpenActionSheet(DramaActionSheetType.SHARE) },
@@ -491,7 +514,9 @@ private fun DramaTopOverlay(
 private fun DramaRightActionRail(
     episode: DramaEpisode,
     isLiked: Boolean,
+    isFollowed: Boolean,
     applyBottomInsets: Boolean,
+    onToggleFollow: () -> Unit,
     onToggleLike: () -> Unit,
     onOpenComment: () -> Unit,
     onOpenShare: () -> Unit,
@@ -508,9 +533,20 @@ private fun DramaRightActionRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
     ) {
+        val followLabel = if (isFollowed) "已追" else "追剧"
         val likeLabel = formatActionCount(displayedLikes)
         val commentLabel = formatActionCount(episode.metrics.commentCount)
         val shareLabel = formatActionCount(episode.metrics.shareCount)
+        DramaActionItem(
+            iconType = DramaRailIconType.FOLLOW,
+            isActive = isFollowed,
+            label = followLabel,
+            modifier =
+                Modifier
+                    .testTag("drama_follow_button_${episode.dramaId}")
+                    .semantics { contentDescription = if (isFollowed) "已追剧" else "追剧" }
+                    .clickable(onClick = onToggleFollow),
+        )
         DramaActionItem(
             iconType = DramaRailIconType.LIKE,
             isActive = isLiked,

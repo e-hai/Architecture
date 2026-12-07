@@ -29,10 +29,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -107,6 +112,10 @@ internal data class DramaFeedEventSink(
     val onToggleControls: () -> Unit,
     val onTogglePlayPause: (String, DramaFeedPlayerHandle) -> Unit,
     val onToggleLike: (String) -> Unit,
+    val onDoubleTapLike: (String) -> Unit,
+    val onToggleFollow: (String) -> Unit,
+    val onLongPressBoostStart: (DramaFeedPlayerHandle) -> Unit,
+    val onLongPressBoostEnd: (DramaFeedPlayerHandle) -> Unit,
     val onProgress: (String, DramaPlaybackProgress) -> Unit,
     val onScrubStart: (String, DramaFeedPlayerHandle) -> Unit,
     val onScrubPreview: (String, Long, DramaFeedPlayerHandle) -> Unit,
@@ -134,6 +143,10 @@ internal fun rememberDramaFeedEventSink(
             onToggleControls = viewModel::onToggleControlsVisibility,
             onTogglePlayPause = viewModel::onTogglePlayPause,
             onToggleLike = viewModel::onToggleLike,
+            onDoubleTapLike = viewModel::onDoubleTapLike,
+            onToggleFollow = viewModel::onToggleFollowDrama,
+            onLongPressBoostStart = viewModel::onLongPressBoostStart,
+            onLongPressBoostEnd = viewModel::onLongPressBoostEnd,
             onProgress = viewModel::onProgressUpdate,
             onScrubStart = viewModel::onScrubStart,
             onScrubPreview = viewModel::onScrubPreview,
@@ -288,18 +301,34 @@ private fun DramaReplayButton(onReplay: () -> Unit) {
     }
 }
 
+private data class DoubleTapHeartBurst(
+    val seq: Long,
+    val position: Offset,
+)
+
 /**
- * 全屏点击手势识别层：仅在纯点击抬起时切换播放控件显隐，不触发播放/暂停，且不消费滑动事件以保留竖滑切集流畅度。
+ * 全屏手势识别层：支持单击切换控件显隐、双击幂等点赞与长按 2.0x 临时倍速，且不消费滑动事件以保留竖滑切集流畅度。
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun DramaTapGestureLayer(
     episode: DramaEpisode,
     isCompleted: Boolean,
     isLastEpisode: Boolean,
     onToggleControls: () -> Unit,
+    onDoubleTapLike: () -> Unit,
+    onLongPressBoostStart: () -> Unit,
+    onLongPressBoostEnd: () -> Unit,
     onReplay: () -> Unit,
 ) {
     val standardTween = tween<Float>(durationMillis = DramaMotion.DURATION_STANDARD_MS, easing = DramaMotion.Easing)
+    val latestOnToggleControls by rememberUpdatedState(onToggleControls)
+    val latestOnDoubleTapLike by rememberUpdatedState(onDoubleTapLike)
+    val latestOnLongPressStart by rememberUpdatedState(onLongPressBoostStart)
+    val latestOnLongPressEnd by rememberUpdatedState(onLongPressBoostEnd)
+    var heartSeq by remember(episode.id) { mutableLongStateOf(0L) }
+    var activeHeartBurst by remember(episode.id) { mutableStateOf<DoubleTapHeartBurst?>(null) }
+
     Box(
         modifier =
             Modifier
@@ -307,14 +336,35 @@ internal fun DramaTapGestureLayer(
                 .testTag("drama_tap_layer_${episode.id}")
                 .semantics {
                     onClick(label = "切换播放控件显示") {
-                        onToggleControls()
+                        latestOnToggleControls()
                         true
                     }
                 }.pointerInput(episode.id) {
-                    detectDramaSurfaceTap(onTap = onToggleControls)
+                    detectDramaSurfaceGestures(
+                        onSingleTap = { latestOnToggleControls() },
+                        onDoubleTap = { tapOffset ->
+                            heartSeq += 1L
+                            activeHeartBurst = DoubleTapHeartBurst(seq = heartSeq, position = tapOffset)
+                            latestOnDoubleTapLike()
+                        },
+                        onLongPressStart = { latestOnLongPressStart() },
+                        onLongPressEnd = { latestOnLongPressEnd() },
+                    )
                 },
         contentAlignment = Alignment.Center,
     ) {
+        activeHeartBurst?.let { burst ->
+            DramaDoubleTapHeartBurst(
+                burstSeq = burst.seq,
+                position = burst.position,
+                onFinish = { finishedSeq ->
+                    if (activeHeartBurst?.seq == finishedSeq) {
+                        activeHeartBurst = null
+                    }
+                },
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+        }
         AnimatedVisibility(
             visible = isCompleted,
             enter = fadeIn(standardTween) + scaleIn(initialScale = DramaMotion.SCALE_ENTER, animationSpec = standardTween),

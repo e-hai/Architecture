@@ -8,11 +8,17 @@ import org.koin.dsl.module
  */
 val dramaModule =
     module {
+        single {
+            DramaUserStateRepository(
+                keyValueStorage = getOrNull(),
+            )
+        }
         viewModel { params ->
             val initialIndex = params.getOrNull<Int>() ?: 0
             DramaFeedViewModel(
                 initialIndex = initialIndex,
                 keyValueStorage = getOrNull(),
+                userStateRepository = getOrNull(),
             )
         }
     }

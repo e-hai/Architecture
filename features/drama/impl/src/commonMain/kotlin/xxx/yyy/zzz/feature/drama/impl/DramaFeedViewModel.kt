@@ -24,7 +24,6 @@ import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import kotlin.math.abs
 
 private const val PROGRESS_SAVE_THRESHOLD_MS = 1000L
-private const val COMPLETED_RESET_MARGIN_MS = 500L
 internal const val MIN_VALID_BREAKPOINT_MS = 3_000L
 private const val SCRUB_PREVIEW_STEP_MS = 200L
 
@@ -39,12 +38,15 @@ class DramaFeedViewModel(
     private val keyValueStorage: KeyValueStorage? = null,
     private val storageScope: CoroutineScope? = null,
     private val controlsAutoHideDelayMs: Long = DEFAULT_CONTROLS_AUTO_HIDE_DELAY_MS,
+    userStateRepository: DramaUserStateRepository? = null,
 ) : ViewModel() {
+    private val effectiveUserStateRepository: DramaUserStateRepository =
+        userStateRepository ?: DramaUserStateRepository(keyValueStorage = keyValueStorage)
     private val safeStartIndex: Int =
         if (episodes.isEmpty()) 0 else initialIndex.coerceIn(0, episodes.lastIndex)
     private val lastSavedPositionsMs = mutableMapOf<String, Long>()
     private val lastLoggedPositionsMs = mutableMapOf<String, Long>()
-    private val mutableUiState = MutableStateFlow(buildInitialState(episodes, safeStartIndex))
+    private val mutableUiState = MutableStateFlow(buildInitialFeedState(episodes, safeStartIndex))
     private var controlsHideJob: Job? = null
     private var isHostPlaybackAllowed: Boolean = true
     private var isBlockingModalOpen: Boolean = false
@@ -54,7 +56,12 @@ class DramaFeedViewModel(
     val uiState: StateFlow<DramaFeedUiState> = mutableUiState.asStateFlow()
 
     init {
-        restorePersistedSettings()
+        observeDramaUserStates(
+            scope = storageScope ?: viewModelScope,
+            repository = effectiveUserStateRepository,
+            mutableUiState = mutableUiState,
+            logSpeedRestore = keyValueStorage != null,
+        )
         if (episodes.isNotEmpty()) {
             val current = episodes[safeStartIndex]
             val prevUrl = episodes.getOrNull(safeStartIndex - 1)?.videoUrl
@@ -112,6 +119,7 @@ class DramaFeedViewModel(
                 cachedIds = cachedSnapshot,
                 initialPositionsMs =
                     (state.initialPositionsMs + (target.id to restoredPosMs)).toImmutableMap(),
+                isLongPressBoostActive = false,
                 controlsVisible = true,
                 resumePrompt = nextPrompt,
             )
@@ -130,6 +138,10 @@ class DramaFeedViewModel(
         isHostPlaybackAllowed = false
         cancelControlsAutoHideTimer()
         val currentState = mutableUiState.value
+        if (currentState.isLongPressBoostActive) {
+            activeHandle?.setPlaybackSpeed(currentState.playbackSpeed)
+            mutableUiState.update { state -> state.copy(isLongPressBoostActive = false) }
+        }
         val activeEpisode = currentState.episodes.getOrNull(currentState.activeIndex) ?: return
         activeHandle?.pause()
         val latestPosMs = resolveBestSavedProgressMs(activeEpisode.id, currentState)
@@ -219,26 +231,26 @@ class DramaFeedViewModel(
             CoreLog.i(
                 LogTags.VIDEO,
                 "DramaFeed progress ep=$episodeId pos=${progress.positionMs}ms " +
-                    "dur=${progress.durationMs}ms speed=${formatPlaybackSpeed(mutableUiState.value.playbackSpeed)}",
+                    "dur=${progress.durationMs}ms speed=${formatPlaybackSpeed(mutableUiState.value.effectivePlaybackSpeed)}",
             )
         }
     }
 
     /**
-     * 切换播放倍速并在当前会话立即生效，同时持久化至统一 `settings.playback.speed` 键空间。
+     * 切换播放倍速并在当前会话立即生效，同时持久化至统一 `settings.playback.speed` 键空间以跨页面同步。
      */
     fun onSelectPlaybackSpeed(
         speed: Float,
         activeHandle: DramaFeedPlayerHandle?,
     ) {
         val normalized = sanitizePlaybackSpeed(speed)
-        mutableUiState.update { state -> state.copy(playbackSpeed = normalized, controlsVisible = true) }
+        mutableUiState.update { state ->
+            state.copy(playbackSpeed = normalized, isLongPressBoostActive = false, controlsVisible = true)
+        }
         activeHandle?.setPlaybackSpeed(normalized)
         scheduleControlsAutoHideTimer()
-        keyValueStorage?.let { storage ->
-            (storageScope ?: viewModelScope).launch {
-                storage.putString(DramaSettingsKeys.PLAYBACK_SPEED, normalized.toString())
-            }
+        (storageScope ?: viewModelScope).launch {
+            effectiveUserStateRepository.setPlaybackSpeed(normalized)
         }
         CoreLog.i(
             LogTags.VIDEO,
@@ -247,16 +259,14 @@ class DramaFeedViewModel(
     }
 
     /**
-     * 切换自动连播开关并持久化至 `settings.playback.auto_play_next`，不触发播放会话重建。
+     * 切换自动连播开关并持久化至 `settings.playback.auto_play_next`，不触发播放会话重建且跨页面同步。
      */
     fun onToggleAutoPlayNext() {
         val nextEnabled = !mutableUiState.value.autoPlayNext
         mutableUiState.update { state -> state.copy(autoPlayNext = nextEnabled, controlsVisible = true) }
         scheduleControlsAutoHideTimer()
-        keyValueStorage?.let { storage ->
-            (storageScope ?: viewModelScope).launch {
-                storage.putBoolean(DramaSettingsKeys.AUTO_PLAY_NEXT, nextEnabled)
-            }
+        (storageScope ?: viewModelScope).launch {
+            effectiveUserStateRepository.setAutoPlayNext(nextEnabled)
         }
         CoreLog.i(LogTags.VIDEO, "DramaFeed toggled autoPlayNext=$nextEnabled")
     }
@@ -418,23 +428,12 @@ class DramaFeedViewModel(
         handle: DramaFeedPlayerHandle,
     ) {
         val currentState = mutableUiState.value
-        val currentEpisode = currentState.episodes.firstOrNull { it.id == episodeId }
         val prevProgress = currentState.progressMap[episodeId] ?: DramaPlaybackProgress()
-        val durationMs = prevProgress.durationMs.takeIf { it > 0L } ?: currentEpisode?.durationMs ?: 0L
-        val safePreviewMs =
-            if (durationMs > 0L) {
-                previewPositionMs.coerceIn(0L, durationMs)
-            } else {
-                previewPositionMs.coerceAtLeast(0L)
-            }
+        val (safePreviewMs, durationMs) = resolveEffectiveScrubPositionMs(currentState, episodeId, previewPositionMs)
 
         mutableUiState.update { state ->
             val updatedProgress =
-                prevProgress.copy(
-                    positionMs = safePreviewMs,
-                    durationMs = durationMs,
-                    isPlaying = false,
-                )
+                prevProgress.copy(positionMs = safePreviewMs, durationMs = durationMs, isPlaying = false)
             state.copy(
                 progressMap = (state.progressMap + (episodeId to updatedProgress)).toImmutableMap(),
                 controlsVisible = true,
@@ -457,15 +456,8 @@ class DramaFeedViewModel(
         scrubbingEpisodeId = null
         lastPreviewSeekMs = -1L
         val currentState = mutableUiState.value
-        val currentEpisode = currentState.episodes.firstOrNull { it.id == episodeId }
         val prevProgress = currentState.progressMap[episodeId] ?: DramaPlaybackProgress()
-        val durationMs = prevProgress.durationMs.takeIf { it > 0L } ?: currentEpisode?.durationMs ?: 0L
-        val safeTargetMs =
-            if (durationMs > 0L) {
-                targetPositionMs.coerceIn(0L, durationMs)
-            } else {
-                targetPositionMs.coerceAtLeast(0L)
-            }
+        val (safeTargetMs, durationMs) = resolveEffectiveScrubPositionMs(currentState, episodeId, targetPositionMs)
 
         handle.seekTo(safeTargetMs)
         handle.play()
@@ -539,23 +531,82 @@ class DramaFeedViewModel(
     ) = onScrubEnd(episodeId, targetPositionMs, handle)
 
     /**
-     * 切换右侧点赞红心状态并重置控件自动隐藏计时。
+     * 切换右侧点赞红心状态并持久化跨页面同步，同时重置控件自动隐藏计时。
      */
     fun onToggleLike(episodeId: String) {
+        val willLike = episodeId !in mutableUiState.value.likedIds
         mutableUiState.update { state ->
-            val nextLiked =
-                if (episodeId in state.likedIds) {
-                    state.likedIds - episodeId
-                } else {
-                    state.likedIds + episodeId
-                }
+            val nextLiked = if (willLike) state.likedIds + episodeId else state.likedIds - episodeId
             state.copy(likedIds = nextLiked.toImmutableSet(), controlsVisible = true)
         }
         scheduleControlsAutoHideTimer()
+        (storageScope ?: viewModelScope).launch {
+            effectiveUserStateRepository.toggleLikeEpisode(episodeId)
+        }
+        CoreLog.i(LogTags.VIDEO, "DramaFeed toggled like ep=$episodeId liked=$willLike")
+    }
+
+    /**
+     * 双击空白画布触发幂等点赞：未赞时点亮红心并持久化，已赞时保持不取消，且不强制干扰当前控件显隐。
+     */
+    fun onDoubleTapLike(episodeId: String) {
+        val alreadyLiked = episodeId in mutableUiState.value.likedIds
+        if (!alreadyLiked) {
+            mutableUiState.update { state ->
+                state.copy(likedIds = (state.likedIds + episodeId).toImmutableSet())
+            }
+            (storageScope ?: viewModelScope).launch {
+                effectiveUserStateRepository.likeEpisode(episodeId)
+            }
+        }
+        CoreLog.i(LogTags.VIDEO, "DramaFeed doubleTapLike ep=$episodeId alreadyLiked=$alreadyLiked")
+    }
+
+    /**
+     * 切换整部短剧的追剧/收藏状态并跨页面实时同步。
+     */
+    fun onToggleFollowDrama(dramaId: String) {
+        val willFollow = dramaId !in mutableUiState.value.followedDramaIds
+        mutableUiState.update { state ->
+            val nextFollowed =
+                if (willFollow) state.followedDramaIds + dramaId else state.followedDramaIds - dramaId
+            state.copy(followedDramaIds = nextFollowed.toImmutableSet(), controlsVisible = true)
+        }
+        scheduleControlsAutoHideTimer()
+        (storageScope ?: viewModelScope).launch {
+            effectiveUserStateRepository.toggleFollowDrama(dramaId)
+        }
+        CoreLog.i(LogTags.VIDEO, "DramaFeed toggled follow dramaId=$dramaId followed=$willFollow")
+    }
+
+    /**
+     * 长按画面开始临时 `2.0x` 速播（不修改持久化的全局倍速偏好）。
+     */
+    fun onLongPressBoostStart(activeHandle: DramaFeedPlayerHandle?) {
+        if (mutableUiState.value.isLongPressBoostActive) return
+        mutableUiState.update { state -> state.copy(isLongPressBoostActive = true) }
+        activeHandle?.setPlaybackSpeed(LONG_PRESS_BOOST_SPEED)
+        CoreLog.i(LogTags.VIDEO, "DramaFeed longPressBoost start speed=2.0x")
+    }
+
+    /**
+     * 长按松手或取消时立即恢复用户原倍速。
+     */
+    fun onLongPressBoostEnd(activeHandle: DramaFeedPlayerHandle?) {
+        val currentState = mutableUiState.value
+        if (!currentState.isLongPressBoostActive) return
+        val restoredSpeed = currentState.playbackSpeed
+        mutableUiState.update { state -> state.copy(isLongPressBoostActive = false) }
+        activeHandle?.setPlaybackSpeed(restoredSpeed)
+        CoreLog.i(
+            LogTags.VIDEO,
+            "DramaFeed longPressBoost end restored=${formatPlaybackSpeed(restoredSpeed)}",
+        )
     }
 
     override fun onCleared() {
         cancelControlsAutoHideTimer()
+        mutableUiState.update { state -> state.copy(isLongPressBoostActive = false) }
         flushActiveProgress()
         super.onCleared()
     }
@@ -628,103 +679,12 @@ class DramaFeedViewModel(
         positionMs: Long,
         durationMs: Long,
         source: String,
-    ): Boolean {
-        if (positionMs <= MIN_VALID_BREAKPOINT_MS) {
-            CoreLog.d(
-                LogTags.VIDEO,
-                "DramaFeed saveProgress skipped ep=$episodeId pos=${positionMs}ms <= ${MIN_VALID_BREAKPOINT_MS}ms ($source)",
-            )
-            return false
-        }
-        lastSavedPositionsMs[episodeId] = positionMs
-        CoreVideo.saveProgress(
-            videoId = episodeId,
+    ): Boolean =
+        saveValidDramaBreakpoint(
+            episodeId = episodeId,
             positionMs = positionMs,
             durationMs = durationMs,
+            source = source,
+            lastSavedPositionsMs = lastSavedPositionsMs,
         )
-        CoreLog.i(
-            LogTags.VIDEO,
-            "DramaFeed saveProgress ep=$episodeId pos=${positionMs}ms dur=${durationMs}ms source=$source",
-        )
-        return true
-    }
-
-    private fun restorePersistedSettings() {
-        val storage = keyValueStorage ?: return
-        val scope = storageScope ?: viewModelScope
-        scope.launch {
-            val savedSpeedRaw = storage.getString(DramaSettingsKeys.PLAYBACK_SPEED)?.toFloatOrNull()
-            val restoredSpeed = sanitizePlaybackSpeed(savedSpeedRaw)
-            val restoredAutoPlay = storage.getBoolean(DramaSettingsKeys.AUTO_PLAY_NEXT, defaultValue = true)
-            mutableUiState.update { state ->
-                state.copy(playbackSpeed = restoredSpeed, autoPlayNext = restoredAutoPlay)
-            }
-            CoreLog.i(
-                LogTags.VIDEO,
-                "DramaFeed restored playbackSpeed=${formatPlaybackSpeed(restoredSpeed)}, autoPlayNext=$restoredAutoPlay",
-            )
-        }
-    }
 }
-
-private fun resolveBestSavedProgressMs(
-    episodeId: String,
-    state: DramaFeedUiState,
-): Long {
-    val inMemory = state.progressMap[episodeId]?.positionMs?.takeIf { it > MIN_VALID_BREAKPOINT_MS } ?: 0L
-    val stored = CoreVideo.getProgress(episodeId).coerceAtLeast(0L).takeIf { it > MIN_VALID_BREAKPOINT_MS } ?: 0L
-    return maxOf(inMemory, stored)
-}
-
-private fun isValidResumeBreakpoint(
-    episode: DramaEpisode,
-    positionMs: Long,
-): Boolean {
-    if (positionMs <= MIN_VALID_BREAKPOINT_MS) return false
-    val notCompleted = episode.durationMs <= 0L || positionMs < episode.durationMs - COMPLETED_RESET_MARGIN_MS
-    return notCompleted
-}
-
-private fun resolveResumePositionMs(
-    episode: DramaEpisode,
-    state: DramaFeedUiState,
-): Long {
-    val best = resolveBestSavedProgressMs(episode.id, state)
-    return if (isValidResumeBreakpoint(episode, best)) best else 0L
-}
-
-private fun buildInitialState(
-    episodes: ImmutableList<DramaEpisode>,
-    startIndex: Int,
-): DramaFeedUiState {
-    val startEpisode = episodes.getOrNull(startIndex)
-    val rawSavedPos = startEpisode?.let { CoreVideo.getProgress(it.id).coerceAtLeast(0L) } ?: 0L
-    val savedPos =
-        if (startEpisode != null && isValidResumeBreakpoint(startEpisode, rawSavedPos)) {
-            rawSavedPos
-        } else {
-            0L
-        }
-    val initialPosMap =
-        if (startEpisode != null && savedPos > 0L) {
-            persistentMapOf(startEpisode.id to savedPos)
-        } else {
-            persistentMapOf()
-        }
-    val initialPrompt =
-        if (startEpisode != null && savedPos > MIN_VALID_BREAKPOINT_MS) {
-            DramaResumePrompt(episodeId = startEpisode.id, positionMs = savedPos)
-        } else {
-            null
-        }
-    return DramaFeedUiState(
-        episodes = episodes,
-        activeIndex = startIndex,
-        cachedIds = computeCachedEpisodeIds(episodes),
-        initialPositionsMs = initialPosMap,
-        resumePrompt = initialPrompt,
-    )
-}
-
-private fun computeCachedEpisodeIds(episodes: List<DramaEpisode>) =
-    episodes.filter { CoreVideo.isCached(it.videoUrl) }.map { it.id }.toImmutableSet()

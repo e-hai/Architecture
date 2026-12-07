@@ -2,6 +2,7 @@ package xxx.yyy.zzz.feature.drama.impl
 
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 import xxx.yyy.zzz.feature.drama.api.DramaMetrics
 
@@ -27,6 +28,7 @@ internal object DramaSampleCatalog {
                 videoUrl = "https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4",
                 metrics = DramaMetrics(likeCount = 12800, commentCount = 642, shareCount = 319),
                 durationMs = EP1_DURATION_MS,
+                dramaId = DEFAULT_DRAMA_ID,
             ),
             DramaEpisode(
                 id = "drama_ep_02",
@@ -38,6 +40,7 @@ internal object DramaSampleCatalog {
                 videoUrl = "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
                 metrics = DramaMetrics(likeCount = 9640, commentCount = 518, shareCount = 204),
                 durationMs = EP2_DURATION_MS,
+                dramaId = DEFAULT_DRAMA_ID,
             ),
             DramaEpisode(
                 id = "drama_ep_03",
@@ -49,6 +52,7 @@ internal object DramaSampleCatalog {
                 videoUrl = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
                 metrics = DramaMetrics(likeCount = 15420, commentCount = 930, shareCount = 488),
                 durationMs = EP3_DURATION_MS,
+                dramaId = DEFAULT_DRAMA_ID,
             ),
             DramaEpisode(
                 id = "drama_ep_04",
@@ -60,6 +64,7 @@ internal object DramaSampleCatalog {
                 videoUrl = "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
                 metrics = DramaMetrics(likeCount = 18310, commentCount = 1120, shareCount = 615),
                 durationMs = EP4_DURATION_MS,
+                dramaId = DEFAULT_DRAMA_ID,
             ),
             DramaEpisode(
                 id = "drama_ep_05",
@@ -71,6 +76,7 @@ internal object DramaSampleCatalog {
                 videoUrl = "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4",
                 metrics = DramaMetrics(likeCount = 24900, commentCount = 2045, shareCount = 1090),
                 durationMs = EP5_DURATION_MS,
+                dramaId = DEFAULT_DRAMA_ID,
             ),
         )
 }

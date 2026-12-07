@@ -2,13 +2,39 @@ package xxx.yyy.zzz.feature.drama.impl
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import xxx.yyy.zzz.core.ui.DramaMotion
 
 internal const val DEFAULT_CONTROLS_AUTO_HIDE_DELAY_MS: Long = 3_000L
 internal const val CONTROLS_FADE_DURATION_MS: Int = DramaMotion.DURATION_STANDARD_MS
 internal const val MIN_INTERACTIVE_TARGET_DP: Int = 48
+internal const val DOUBLE_TAP_TIMEOUT_MS: Long = 280L
+internal const val LONG_PRESS_TIMEOUT_MS: Long = 400L
+
+/**
+ * 纯点击后的交互分发判定结果。
+ */
+internal enum class DramaTapResolution {
+    NONE,
+    SCHEDULE_SINGLE_TAP,
+    DOUBLE_TAP,
+}
+
+private data class SurfacePressOutcome(
+    val releasedCleanly: Boolean,
+    val releaseUptimeMs: Long,
+    val maxDragDistancePx: Float,
+    val consumedByOther: Boolean,
+    val canceled: Boolean,
+)
 
 /**
  * 纯函数判断是否应启动或保持播放控件 3 秒自动隐藏倒计时。
@@ -61,44 +87,138 @@ internal fun isPureTapRelease(
 ): Boolean = !canceled && !consumedByAncestorOrChild && maxDragDistancePx <= touchSlopPx
 
 /**
- * 在背景层监听画面纯点击以切换控件显隐：
- * 全程不主动 `consume()` 移动事件，保证外层 `VerticalPager` 竖滑切集手势 100% 优先响应。
+ * 纯函数根据上一次纯点击抬起时间与当前双击等待窗口，决定本次点击应当分发双击还是延迟单击。
  */
-internal suspend fun PointerInputScope.detectDramaSurfaceTap(onTap: () -> Unit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = true)
-        val touchSlop = viewConfiguration.touchSlop
-        var maxDragDistancePx = 0f
-        var consumedByOther = false
+internal fun resolvePureTapAction(
+    pendingSingleTapActive: Boolean,
+    lastTapReleaseUptimeMs: Long,
+    currentDownUptimeMs: Long,
+    doubleTapTimeoutMs: Long = DOUBLE_TAP_TIMEOUT_MS,
+): DramaTapResolution {
+    val deltaMs = currentDownUptimeMs - lastTapReleaseUptimeMs
+    return if (pendingSingleTapActive && deltaMs in 0L..doubleTapTimeoutMs) {
+        DramaTapResolution.DOUBLE_TAP
+    } else {
+        DramaTapResolution.SCHEDULE_SINGLE_TAP
+    }
+}
+
+/**
+ * 在背景层统一监听单击（切换控件显隐）、双击（幂等点赞）与长按（临时 `2.0x` 速播）：
+ * 全程在 `PointerEventPass.Final` 读取而不主动 `consume()` 移动事件，确保外层 `VerticalPager` 竖滑切集 100% 优先响应。
+ */
+internal suspend fun PointerInputScope.detectDramaSurfaceGestures(
+    onSingleTap: () -> Unit,
+    onDoubleTap: (Offset) -> Unit,
+    onLongPressStart: () -> Unit,
+    onLongPressEnd: () -> Unit,
+) {
+    coroutineScope {
+        val gestureScope = this
+        var lastTapReleaseUptimeMs = Long.MIN_VALUE / 2
+        var singleTapJob: Job? = null
+
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = true)
+            val touchSlop = viewConfiguration.touchSlop
+            val tapResolution =
+                resolvePureTapAction(
+                    pendingSingleTapActive = singleTapJob?.isActive == true,
+                    lastTapReleaseUptimeMs = lastTapReleaseUptimeMs,
+                    currentDownUptimeMs = down.uptimeMillis,
+                )
+            if (tapResolution == DramaTapResolution.DOUBLE_TAP) {
+                singleTapJob?.cancel()
+                singleTapJob = null
+            }
+
+            val pressOutcome = awaitPressWithinLongPressWindow(down = down, touchSlop = touchSlop)
+            if (pressOutcome == null) {
+                singleTapJob?.cancel()
+                singleTapJob = null
+                lastTapReleaseUptimeMs = Long.MIN_VALUE / 2
+                handleLongPressHold(
+                    pointerId = down.id,
+                    onLongPressStart = onLongPressStart,
+                    onLongPressEnd = onLongPressEnd,
+                )
+            } else if (pressOutcome.releasedCleanly &&
+                isPureTapRelease(
+                    maxDragDistancePx = pressOutcome.maxDragDistancePx,
+                    touchSlopPx = touchSlop,
+                    consumedByAncestorOrChild = pressOutcome.consumedByOther,
+                    canceled = pressOutcome.canceled,
+                )
+            ) {
+                if (tapResolution == DramaTapResolution.DOUBLE_TAP) {
+                    lastTapReleaseUptimeMs = Long.MIN_VALUE / 2
+                    onDoubleTap(down.position)
+                } else {
+                    lastTapReleaseUptimeMs = pressOutcome.releaseUptimeMs
+                    singleTapJob?.cancel()
+                    singleTapJob =
+                        gestureScope.launch {
+                            delay(DOUBLE_TAP_TIMEOUT_MS)
+                            onSingleTap()
+                        }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun AwaitPointerEventScope.awaitPressWithinLongPressWindow(
+    down: PointerInputChange,
+    touchSlop: Float,
+): SurfacePressOutcome? =
+    withTimeoutOrNull(LONG_PRESS_TIMEOUT_MS) {
+        var maxDrag = 0f
+        var consumedByOther = down.isConsumed
         var canceled = false
         var releasedCleanly = false
+        var releaseUptimeMs = down.uptimeMillis
+        var keepPolling = true
 
-        while (!releasedCleanly && !canceled) {
+        while (keepPolling) {
             val event = awaitPointerEvent(PointerEventPass.Final)
             val activeChange = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
             if (activeChange == null || event.changes.count { it.pressed } > 1) {
                 canceled = true
+                keepPolling = false
             } else {
-                val dragDistance = (activeChange.position - down.position).getDistance()
-                maxDragDistancePx = maxOf(maxDragDistancePx, dragDistance)
-                if (activeChange.isConsumed) {
-                    consumedByOther = true
-                }
-                if (!activeChange.pressed) {
-                    releasedCleanly = true
-                }
+                releaseUptimeMs = activeChange.uptimeMillis
+                maxDrag = maxOf(maxDrag, (activeChange.position - down.position).getDistance())
+                consumedByOther = activeChange.isConsumed
+                val exceededSlop = maxDrag > touchSlop
+                releasedCleanly = !activeChange.pressed
+                keepPolling = !releasedCleanly && !exceededSlop && !consumedByOther
             }
         }
 
-        if (releasedCleanly &&
-            isPureTapRelease(
-                maxDragDistancePx = maxDragDistancePx,
-                touchSlopPx = touchSlop,
-                consumedByAncestorOrChild = consumedByOther,
-                canceled = canceled,
-            )
-        ) {
-            onTap()
+        SurfacePressOutcome(
+            releasedCleanly = releasedCleanly,
+            releaseUptimeMs = releaseUptimeMs,
+            maxDragDistancePx = maxDrag,
+            consumedByOther = consumedByOther,
+            canceled = canceled,
+        )
+    }
+
+private suspend fun AwaitPointerEventScope.handleLongPressHold(
+    pointerId: androidx.compose.ui.input.pointer.PointerId,
+    onLongPressStart: () -> Unit,
+    onLongPressEnd: () -> Unit,
+) {
+    onLongPressStart()
+    try {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Final)
+            val activeChange = event.changes.firstOrNull { it.id == pointerId } ?: event.changes.firstOrNull()
+            if (activeChange == null || !activeChange.pressed) {
+                break
+            }
         }
+    } finally {
+        onLongPressEnd()
     }
 }

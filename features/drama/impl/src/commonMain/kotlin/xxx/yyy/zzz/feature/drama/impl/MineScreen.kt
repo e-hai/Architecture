@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -27,14 +26,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import xxx.yyy.zzz.core.log.CoreLog
+import xxx.yyy.zzz.core.log.LogTags
 import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
@@ -45,7 +51,7 @@ import xxx.yyy.zzz.feature.drama.api.MineSection
 private const val PROGRESS_PERCENT_DIVISOR = 100f
 private const val MS_PER_SECOND = 1000L
 
-private data class WatchedEpisodeRecord(
+internal data class WatchedEpisodeRecord(
     val index: Int,
     val episode: DramaEpisode,
     val positionMs: Long,
@@ -61,35 +67,54 @@ fun MineScreen(
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
+    userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
     var refreshTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         refreshTick += 1
     }
     val watchedRecords = remember(episodes, refreshTick) { collectWatchedRecords(episodes) }
-    val latestWatched = watchedRecords.firstOrNull()
+    val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(
+        initialValue = persistentSetOf(),
+    )
+    val followedCount =
+        remember(episodes, followedDramaIds) {
+            episodes.map { it.dramaId }.distinct().count { it in followedDramaIds }
+        }
 
+    MineEntryList(
+        watchedRecords = watchedRecords,
+        followedCount = followedCount,
+        onOpenSection = onOpenSection,
+        onOpenEpisode = onOpenEpisode,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun MineEntryList(
+    watchedRecords: ImmutableList<WatchedEpisodeRecord>,
+    followedCount: Int,
+    onOpenSection: (MineSection) -> Unit,
+    onOpenEpisode: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestWatched = watchedRecords.firstOrNull()
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { MineScreenHeader() }
-
         item {
             WatchHistorySummaryCard(
                 latestWatched = latestWatched,
                 watchedCount = watchedRecords.size,
                 onContinueWatch = {
-                    if (latestWatched != null) {
-                        onOpenEpisode(latestWatched.index)
-                    } else {
-                        onOpenSection(MineSection.HISTORY)
-                    }
+                    if (latestWatched != null) onOpenEpisode(latestWatched.index) else onOpenSection(MineSection.HISTORY)
                 },
             )
         }
-
         item {
             MineEntryCard(
                 title = "观看历史",
@@ -104,17 +129,16 @@ fun MineScreen(
                 onClick = { onOpenSection(MineSection.HISTORY) },
             )
         }
-
         item {
             MineEntryCard(
                 title = "我的收藏",
-                subtitle = "已追剧单与想看片单（P0 占位页）",
-                badge = "占位",
+                subtitle =
+                    if (followedCount > 0) "已追 $followedCount 部剧 · 点击继续追更" else "暂无追剧，去推荐或剧场点追剧",
+                badge = "$followedCount 部",
                 testTag = "mine_entry_favorites",
                 onClick = { onOpenSection(MineSection.FAVORITES) },
             )
         }
-
         item {
             MineEntryCard(
                 title = "设置",
@@ -145,7 +169,7 @@ private fun MineScreenHeader() {
 }
 
 /**
- * 「我的」Tab 压栈二级占位页：支持观看历史续播清单、收藏占位与设置占位。
+ * 「我的」Tab 压栈二级页面：支持观看历史续播清单、我的收藏（真实追剧单）与设置占位。
  */
 @Composable
 fun MineSectionScreen(
@@ -154,48 +178,39 @@ fun MineSectionScreen(
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
+    userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
     var refreshTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(section) {
         refreshTick += 1
     }
     val watchedRecords = remember(episodes, refreshTick) { collectWatchedRecords(episodes) }
-
-    Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            TextButton(
-                onClick = onBack,
-                modifier = Modifier.testTag("mine_section_back"),
-            ) {
-                Text("← 返回")
-            }
-            Text(
-                text = sectionTitle(section),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("mine_section_title"),
-            )
-            Spacer(modifier = Modifier.padding(horizontal = 24.dp))
+    val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(
+        initialValue = persistentSetOf(),
+    )
+    val followedItems =
+        remember(episodes, followedDramaIds, watchedRecords) {
+            buildFollowedDramaItems(episodes, followedDramaIds, watchedRecords)
         }
+    val coroutineScope = rememberCoroutineScope()
 
+    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        MineSectionTopBar(section = section, onBack = onBack)
         when (section) {
             MineSection.HISTORY -> {
-                HistoryDetailContent(
-                    watchedRecords = watchedRecords,
-                    onOpenEpisode = onOpenEpisode,
-                )
+                HistoryDetailContent(watchedRecords = watchedRecords, onOpenEpisode = onOpenEpisode)
             }
 
             MineSection.FAVORITES -> {
-                PlaceholderSectionContent(
-                    headline = "我的收藏（占位页）",
-                    description = "后续可接入 Room / Ktor 持久化追剧清单，当前用于验证我的 Tab 二级子栈保持。",
+                FavoritesDetailContent(
+                    followedItems = followedItems,
+                    onOpenEpisode = onOpenEpisode,
+                    onUnfollow = { dramaId ->
+                        coroutineScope.launch {
+                            userStateRepository.unfollowDrama(dramaId)
+                            CoreLog.i(LogTags.VIDEO, "DramaFeed toggled follow dramaId=$dramaId followed=false (favorites)")
+                        }
+                    },
                 )
             }
 
@@ -206,6 +221,32 @@ fun MineSectionScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MineSectionTopBar(
+    section: MineSection,
+    onBack: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        TextButton(
+            onClick = onBack,
+            modifier = Modifier.testTag("mine_section_back"),
+        ) {
+            Text("← 返回")
+        }
+        Text(
+            text = sectionTitle(section),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.testTag("mine_section_title"),
+        )
+        Spacer(modifier = Modifier.padding(horizontal = 24.dp))
     }
 }
 
@@ -371,7 +412,7 @@ private fun HistoryDetailContent(
 }
 
 @Composable
-private fun PlaceholderSectionContent(
+internal fun PlaceholderSectionContent(
     headline: String,
     description: String,
 ) {

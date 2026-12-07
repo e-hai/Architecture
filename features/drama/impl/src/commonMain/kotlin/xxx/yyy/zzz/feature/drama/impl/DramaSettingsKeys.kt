@@ -8,4 +8,6 @@ internal object DramaSettingsKeys {
     const val PREFIX: String = "settings."
     const val PLAYBACK_SPEED: String = "${PREFIX}playback.speed"
     const val AUTO_PLAY_NEXT: String = "${PREFIX}playback.auto_play_next"
+    const val FOLLOWED_DRAMA_IDS: String = "${PREFIX}drama.followed_ids"
+    const val LIKED_EPISODE_IDS: String = "${PREFIX}drama.liked_episode_ids"
 }

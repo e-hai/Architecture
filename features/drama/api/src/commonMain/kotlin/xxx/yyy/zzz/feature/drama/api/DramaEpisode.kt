@@ -1,5 +1,7 @@
 package xxx.yyy.zzz.feature.drama.api
 
+const val DEFAULT_DRAMA_ID: String = "drama_starlight_pact"
+
 /**
  * 短剧单集右侧互动计数指标模型（纯不可变值对象）。
  *
@@ -25,6 +27,7 @@ data class DramaMetrics(
  * @property videoUrl 视频播放地址
  * @property metrics 互动计数指标
  * @property durationMs 预估或参考视频总时长（毫秒）
+ * @property dramaId 所属短剧唯一标识（用于整部剧追剧/收藏持久化）
  */
 data class DramaEpisode(
     val id: String,
@@ -36,4 +39,5 @@ data class DramaEpisode(
     val videoUrl: String,
     val metrics: DramaMetrics = DramaMetrics(),
     val durationMs: Long = 0L,
+    val dramaId: String = DEFAULT_DRAMA_ID,
 )

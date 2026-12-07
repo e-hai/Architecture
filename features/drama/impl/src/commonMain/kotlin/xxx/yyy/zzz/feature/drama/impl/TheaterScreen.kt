@@ -10,14 +10,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -28,23 +29,35 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import xxx.yyy.zzz.core.log.CoreLog
+import xxx.yyy.zzz.core.log.LogTags
+import xxx.yyy.zzz.core.ui.DramaColors
 import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStatusChip
 import xxx.yyy.zzz.core.ui.DramaStatusTone
 import xxx.yyy.zzz.core.ui.DramaStrokes
+import xxx.yyy.zzz.core.ui.DramaTypeTokens
 import xxx.yyy.zzz.core.video.CoreVideo
+import xxx.yyy.zzz.feature.drama.api.DEFAULT_DRAMA_ID
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val GRID_COLUMNS = 2
@@ -74,31 +87,35 @@ fun TheaterScreen(
     onEpisodeClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
+    userStateRepository: DramaUserStateRepository = koinInject(),
 ) {
     var refreshTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         refreshTick += 1
     }
+    val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(
+        initialValue = persistentSetOf(),
+    )
+    val coroutineScope = rememberCoroutineScope()
+    val targetDramaId = episodes.firstOrNull()?.dramaId ?: DEFAULT_DRAMA_ID
+    val isFollowed = targetDramaId in followedDramaIds
 
     Column(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
-            verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
-        ) {
-            Text(
-                text = "剧场选集 · 《星夜契约》",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("theater_header_title"),
-            )
-            Text(
-                text = "共 ${episodes.size} 集 · 点击任意集数压栈进入播放页",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        TheaterHeaderBar(
+            episodeCount = episodes.size,
+            isFollowed = isFollowed,
+            onToggleFollow = {
+                coroutineScope.launch {
+                    val nextFollowed = userStateRepository.toggleFollowDrama(targetDramaId)
+                    CoreLog.i(
+                        LogTags.VIDEO,
+                        "DramaFeed toggled follow dramaId=$targetDramaId followed=$nextFollowed (theater)",
+                    )
+                }
+            },
+        )
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(GRID_COLUMNS),
@@ -118,6 +135,81 @@ fun TheaterScreen(
                     onClick = { onEpisodeClick(index) },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun TheaterHeaderBar(
+    episodeCount: Int,
+    isFollowed: Boolean,
+    onToggleFollow: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+        ) {
+            Text(
+                text = "剧场选集 · 《星夜契约》",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("theater_header_title"),
+            )
+            Text(
+                text = "共 $episodeCount 集 · 点击任意集数压栈进入播放页",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(modifier = Modifier.width(DramaSpacing.Sm))
+        TheaterFollowPill(
+            isFollowed = isFollowed,
+            onClick = onToggleFollow,
+        )
+    }
+}
+
+@Composable
+private fun TheaterFollowPill(
+    isFollowed: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .defaultMinSize(
+                    minWidth = MIN_INTERACTIVE_TARGET_DP.dp,
+                    minHeight = MIN_INTERACTIVE_TARGET_DP.dp,
+                ).testTag("theater_follow_button")
+                .semantics { contentDescription = if (isFollowed) "已追" else "追剧" }
+                .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = if (isFollowed) DramaColors.AccentSurfaceTint else DramaColors.CardSurfaceElevated,
+            shape = DramaShapes.Pill,
+            border =
+                BorderStroke(
+                    DramaStrokes.Hairline,
+                    if (isFollowed) DramaColors.AccentBrand else DramaColors.BorderHairline,
+                ),
+        ) {
+            Text(
+                text = if (isFollowed) "★ 已追" else "+ 追剧",
+                color = if (isFollowed) DramaColors.AccentBrand else DramaColors.TextPrimary,
+                fontSize = DramaTypeTokens.ChipSize,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = 6.dp),
+            )
         }
     }
 }
