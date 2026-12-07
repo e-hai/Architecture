@@ -221,7 +221,7 @@ env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u AL
 | 倍速胶囊 (`drama_speed_button`) | `49.5 × 48.0 dp` | `49.3 × 48.0 pt` |
 | DBG 悬浮球 (`debug_floating_ball`) | `48.0 × 48.0 dp`（距倍速热区 `16.0 dp`） | `48.0 × 48.0 pt`（距倍速热区 `16.0 pt`） |
 | 播放/暂停键 (`drama_play_pause_button`) | `72.0 × 72.0 dp` | `72.0 × 72.0 pt` |
-| 右侧赞/评/分享 (`drama_*_button_*`) | `48.0 × 54.1 dp`（项间 `4.2 dp`） | `48.0 × 54.0 pt`（项间 `4.0 pt`） |
+| 右侧追剧/赞/评/分享 (`drama_*_button_*`) | `48.0 × 54.1 dp`（项间 `4.2 dp`；DBG 底↔追剧顶 `296.0 dp`） | `48.0 × 54.0 pt`（项间 `4.0 pt`；DBG 底↔追剧顶 `223.0 pt`） |
 | 选集胶囊 (`drama_episode_picker_button`) | `130.7 × 48.0 dp` | `134.7 × 48.0 pt` |
 | 连播胶囊 (`drama_autoplay_toggle`) | `64.8 × 48.0 dp`（距选集 `8.0 dp`） | `66.3 × 48.0 pt`（距选集 `8.0 pt`） |
 | 微进度条 (`drama_micro_progress_*`) | `411.4 × 48.0 dp` | `390.0 × 48.0 pt` |
@@ -232,20 +232,28 @@ env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u AL
 | 选集/评论/分享关闭按钮 & 选集单集格 | 关闭 `49.1 × 48.0 dp`；单集 `69.3~69.7 × 64.0 dp` | 关闭 `49.7 × 48.0 pt`；单集 `65.0~65.3 × 64.0 pt` |
 | 选集 `已看` 角标（与数字/播放中共存） | `31.6 × 14.1 dp`（距数字 `4.2~7.6 dp`，零重叠） | `31.7 × 12.0 pt`（距数字 `4.0~10.0 pt`，零重叠） |
 | 倍速 4 档选项行 | `132.2 × 48.0 dp` × 4 行（容器 `148.2 × 220.6 dp`） | `132.0 × 48.0 pt` × 4 行（容器 `148.0 × 220.0 pt`） |
-| Android 小屏极限余量（`360×640 dp @ 1.3x`） | 暂停底↔剧名顶 `11.5 dp`；DBG 底↔点赞顶 `27.5 dp`；简介↔点赞 `16.0 dp` | — |
+| Android 小屏极限余量（`360×640 dp @ 1.3x`） | 暂停底↔剧名顶 `11.5 dp`；`1.0x` 底↔追剧顶 `137.0 dp`；DBG 底↔追剧顶 `14.5 dp`（DBG 为 debug-only 可拖动不纳入硬性防碰撞判定）；简介↔点赞 `16.0 dp` | — |
 
-### 6.2 内存与生命周期基线锚点（采集于 commit `cc8f99b`）
+### 6.2 内存与生命周期基线锚点（P0 封版实测定性）
 
-- **iOS（`iPhone 17e` / `PID 820 → 820`，10 连滑 `1→2→3→4→5→4→3→2→1→2→3`）**：
+- **iOS（`iPhone 17e` / `PID 820 → 820`，10 连滑 `1→2→3→4→5→4→3→2→1→2→3`，`cc8f99b`）**：
   - `Footprint (Dirty)`：`67 MB → 67 MB`（`0 MB` 增量；`Malloc Small Dirty` 维持 `16 MB`，`App-Specific Tag 7` `12 MB → 13 MB`，`Reclaimable` `29 MB → 59 MB`）
   - `ps RSS`：`460368 KB → 480112 KB`（`+19744 KB`）
   - 状态：**已封顶通过**
 
-- **Android（`Pixel_9` / `PID 18528 → 18528`，`0 → 10 → 20` 滑三点采样，暂停后静置 `3.0s` 单次采集）**：
-  - **0 滑静止基线（EP 1）**：`TOTAL PSS = 293089 KB`，`TOTAL RSS = 480912 KB`，`Native Heap PSS = 29783 KB`，`Dalvik Heap PSS = 18237 KB`，`VmRSS = 476864 kB`，`Threads = 122`，`active = 1`
-  - **10 滑后（EP 3）**：`TOTAL PSS = 301333 KB`（`+8244 KB`），`TOTAL RSS = 492736 KB`（`+11824 KB`），`Native Heap PSS = 33911 KB`（`+4128 KB`），`Dalvik Heap PSS = 20861 KB`（`+2624 KB`），`VmRSS = 486768 kB`（`+9904 kB`），`Threads = 124`，`activated=12 / destroyed=11 / active=1`
-  - **20 滑后（EP 5）**：`TOTAL PSS = 311121 KB`（**`10→20` `+9788 KB`**），`TOTAL RSS = 503056 KB`（**`10→20` `+10320 KB`**），`Native Heap PSS = 35703 KB`（`+1792 KB`），`Dalvik Heap PSS = 28957 KB`（`+8096 KB`），`VmRSS = 488272 kB`（`+1504 kB`），`Threads = 115`，`activated=22 / destroyed=21 / active=1`，OOM/FATAL = `NONE`
-  - 状态：**当前记录为“按 PSS/RSS 判据呈线性增长（主因 `Dalvik Heap PSS` `10→20` 段 `+8096 KB`，而 `Native Heap` 与 `VmRSS` 已收敛）”待定性排查**；后续完成排查修复后按同一口径重跑刷新本锚点。
+- **Android（`emulator-5554` `Pixel_9` / `PID 22031 → 22031`，`0 → 10 → 20 → 30s 静置+Trim → 40` 滑五点复测，暂停后静置 `3.0s` 单次采集，`OOM_FATAL=NONE`）**：
+  - **0 滑静止基线（EP 1）**：`TOTAL PSS = 290623 KB`，`TOTAL RSS = 477200 KB`，`Native Heap PSS = 29815 KB`，`Dalvik Heap PSS = 14445 KB`，`VmRSS = 476816 kB`，`Threads = 125`，`activated=2 / destroyed=1 / active=1`
+  - **10 滑后（EP 3）**：`TOTAL PSS = 304954 KB`（`+14331 KB`），`TOTAL RSS = 495424 KB`（`+18224 KB`），`Native Heap PSS = 34535 KB`，`Dalvik Heap PSS = 22413 KB`，`VmRSS = 487888 kB`，`Threads = 125`，`activated=12 / destroyed=11 / active=1`
+  - **20 滑后（EP 5）**：`TOTAL PSS = 312565 KB`（`+7611 KB`），`TOTAL RSS = 503200 KB`（`+7776 KB`），`Native Heap PSS = 36103 KB`，`Dalvik Heap PSS = 28717 KB`，`VmRSS = 488416 kB`，`Threads = 116`，`activated=22 / destroyed=21 / active=1`
+  - **20 滑后静置 `30s` + `am send-trim-memory ... RUNNING_LOW`**：`TOTAL PSS = 299445 KB`（**`-13120 KB`**），`TOTAL RSS = 490128 KB`（`-13072 KB`），`Native Heap PSS = 34711 KB`，**`Dalvik Heap PSS = 15405 KB`（`-13312 KB`，仅距 0 滑基线 `+960 KB`）**，`VmRSS = 489792 kB`，`Threads = 116`
+  - **40 滑后（EP 1，再连滑 20 次无 Trim）**：`TOTAL PSS = 311733 KB`（**相比 20 滑 `-832 KB`**），`TOTAL RSS = 502992 KB`（**相比 20 滑 `-208 KB`**），`Native Heap PSS = 36583 KB`（`20→40` 段仅 `+480 KB`），`Dalvik Heap PSS = 26157 KB`（`-2560 KB`），`VmRSS = 490720 kB`，`Threads = 117`，`activated=42 / destroyed=41 / active=1`
+  - 定性结论：**「GC 延迟 / 缓存封顶」**（`10→20` 段增长源自 ART 延迟 GC；`Trim` 后 `Dalvik Heap` 立即回落至接近基线，且无 Trim 再滑至 40 次时 `TOTAL PSS`/`RSS` 已封顶持平，通过 P0 封版门禁，不阻塞 P0）。
+
+### 6.3 P0 封版已知边界（留待 P1）
+
+1. **弱网 / 播放异常 `onError` 与重试 UI**：当前 P0 原型聚焦正常流播放与断点续播，弱网断链后的显式错误态与一键重试面板留待 P1 补齐。
+2. **`我的 -> 设置` 占位页真实化**：`MineSection.SETTINGS` 当前仍为占位页，后续在 P1 接入自动连播默认开关、移动网络提醒与 `CoreVideo.clearCache()`。
+3. **评论 / 分享半屏面板完整业务交互**：当前保留壳层与关窗交互，完整评论流与系统分享桥接在 P1 补齐。
 
 ---
 

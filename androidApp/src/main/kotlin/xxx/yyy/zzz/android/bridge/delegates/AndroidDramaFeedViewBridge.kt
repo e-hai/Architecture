@@ -75,6 +75,7 @@ internal object AndroidDramaFeedViewBridge {
         CoreLog.i(LogTags.VIDEO, "AndroidDramaFeedViewBridge registered native feed factories.")
     }
 
+    @OptIn(UnstableApi::class)
     private fun registerFeedPlayerFactory() {
         NativeViewRegistry.register(DramaFeedViewTypes.FEED_PLAYER) { context, request ->
             val coverView =
@@ -263,6 +264,7 @@ internal object AndroidDramaFeedViewBridge {
             destroyManager(reason = "release")
         }
 
+        @OptIn(UnstableApi::class)
         private fun activate(
             videoUrl: String,
             initialPositionMs: Long,

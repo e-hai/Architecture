@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package xxx.yyy.zzz.feature.drama.impl
 
 import kotlinx.collections.immutable.persistentListOf
