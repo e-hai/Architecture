@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -77,9 +78,6 @@ private const val BOTTOM_SCRIM_HEADROOM_DP = 56
 private const val RIGHT_RAIL_BOTTOM_OFFSET_DP = 64
 private const val END_RAIL_RESERVE_DP = 76
 private const val RESUME_PROMPT_END_RESERVE_DP = 60
-private const val THOUSAND_THRESHOLD = 1000
-private const val TENTH_MOD = 10
-private const val HUNDRED_DIVISOR = 100
 
 /**
  * 短剧竖滑 Feed 全屏页面。
@@ -105,13 +103,21 @@ fun DramaFeedScreen(
     onOpenDramaInfo: ((String) -> Unit)? = null,
     viewModel: DramaFeedViewModel = koinViewModel(parameters = { parametersOf(initialEpisodeIndex) }),
     commentRepository: DramaCommentRepository = koinInject(),
+    guardRepository: ContentGuardRepository = koinInject(),
 ) {
+    val guardState by guardRepository.guardStateFlow.collectAsStateWithLifecycle(
+        ContentGuardState(enabled = guardRepository.isGuardEnabledSync()),
+    )
+    val requestedEpisode = remember(initialEpisodeIndex) { DramaSampleCatalog.defaultEpisodes.getOrNull(initialEpisodeIndex) }
+    if (showBackButton && isEpisodeBlocked(requestedEpisode, guardState.enabled)) {
+        DramaGuardBlockedView(dramaTitle = requestedEpisode?.dramaTitle, onBack = onBack, modifier = modifier)
+        return
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val commentStoreState by commentRepository.commentStateFlow.collectAsStateWithLifecycle(DramaCommentStoreState())
     val pagerState = rememberPagerState(initialPage = uiState.activeIndex) { uiState.episodes.size }
     val overlayState = rememberDramaOverlayState(viewModel)
     val activeEpisodeId = uiState.episodes.getOrNull(uiState.activeIndex)?.id
-    val activeHandle = activeEpisodeId?.let { rememberDramaFeedPlayerHandle("${instanceKeyPrefix}_$it") }
     val eventSink =
         rememberDramaFeedEventSink(
             onBack,
@@ -129,10 +135,47 @@ fun DramaFeedScreen(
         activeEpisodeId,
         instanceKeyPrefix,
         isPlaybackAllowed,
+        guardState.enabled,
+        viewModel::applyVisibleEpisodes,
         viewModel::onPageSettled,
         viewModel::onHostResumed,
         viewModel::onHostPaused,
     )
+    DramaFeedViewport(
+        uiState,
+        pagerState,
+        overlayState,
+        viewModel::switchToIndex,
+        viewModel::onSelectPlaybackSpeed,
+        commentStoreState,
+        commentRepository,
+        activeEpisodeId,
+        instanceKeyPrefix,
+        isPlaybackAllowed,
+        showBackButton,
+        eventSink,
+        modifier,
+    )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun DramaFeedViewport(
+    uiState: DramaFeedUiState,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    overlayState: DramaOverlayState,
+    onSwitchToIndex: (Int) -> Unit,
+    onSelectPlaybackSpeed: (Float, DramaFeedPlayerHandle?) -> Unit,
+    commentStoreState: DramaCommentStoreState,
+    commentRepository: DramaCommentRepository,
+    activeEpisodeId: String?,
+    instanceKeyPrefix: String,
+    isPlaybackAllowed: Boolean,
+    showBackButton: Boolean,
+    eventSink: DramaFeedEventSink,
+    modifier: Modifier = Modifier,
+) {
+    val activeHandle = activeEpisodeId?.let { rememberDramaFeedPlayerHandle("${instanceKeyPrefix}_$it") }
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(
             state = pagerState,
@@ -151,8 +194,8 @@ fun DramaFeedScreen(
             pagerState,
             activeHandle,
             overlayState,
-            viewModel::switchToIndex,
-            viewModel::onSelectPlaybackSpeed,
+            onSwitchToIndex,
+            onSelectPlaybackSpeed,
             commentStoreState,
             commentRepository,
         )
@@ -227,6 +270,7 @@ private fun DramaFeedPagerItem(
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun DramaFeedLifecycleEffects(
     pagerState: androidx.compose.foundation.pager.PagerState,
@@ -235,14 +279,21 @@ private fun DramaFeedLifecycleEffects(
     activeEpisodeId: String?,
     instanceKeyPrefix: String,
     isPlaybackAllowed: Boolean,
+    guardEnabled: Boolean,
+    onSyncVisibleEpisodes: (ImmutableList<DramaEpisode>) -> Unit,
     onPageSettle: (Int) -> Unit,
     onHostResume: () -> Unit,
     onHostPause: (DramaFeedPlayerHandle?) -> Unit,
 ) {
+    val latestOnSyncVisible by androidx.compose.runtime.rememberUpdatedState(onSyncVisibleEpisodes)
     val latestOnPageSettle by androidx.compose.runtime.rememberUpdatedState(onPageSettle)
     val latestOnHostResume by androidx.compose.runtime.rememberUpdatedState(onHostResume)
     val latestOnHostPause by androidx.compose.runtime.rememberUpdatedState(onHostPause)
     val latestActiveEpisodeId by androidx.compose.runtime.rememberUpdatedState(activeEpisodeId)
+
+    LaunchedEffect(guardEnabled) {
+        latestOnSyncVisible(filterVisibleEpisodes(DramaSampleCatalog.defaultEpisodes, guardEnabled))
+    }
 
     LaunchedEffect(pagerState, episodeCount) {
         snapshotFlow { pagerState.settledPage }
@@ -546,9 +597,9 @@ private fun DramaRightActionRail(
         verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
     ) {
         val followLabel = if (isFollowed) "已追" else "追剧"
-        val likeLabel = formatActionCount(displayedLikes)
-        val commentLabel = formatActionCount(commentCount)
-        val shareLabel = formatActionCount(episode.metrics.shareCount)
+        val likeLabel = formatCompactCount(displayedLikes.toLong())
+        val commentLabel = formatCompactCount(commentCount.toLong())
+        val shareLabel = formatCompactCount(episode.metrics.shareCount.toLong())
         DramaActionItem(
             iconType = DramaRailIconType.FOLLOW,
             isActive = isFollowed,
@@ -728,12 +779,3 @@ private fun DramaEpisodePickerBar(
         AutoPlayToggleChip(enabled = autoPlayNext, onToggle = onToggleAutoPlayNext)
     }
 }
-
-private fun formatActionCount(count: Int): String =
-    if (count >= THOUSAND_THRESHOLD) {
-        val whole = count / THOUSAND_THRESHOLD
-        val decimal = (count % THOUSAND_THRESHOLD) / HUNDRED_DIVISOR
-        if (decimal % TENTH_MOD == 0) "${whole}k" else "$whole.${decimal}k"
-    } else {
-        count.toString()
-    }

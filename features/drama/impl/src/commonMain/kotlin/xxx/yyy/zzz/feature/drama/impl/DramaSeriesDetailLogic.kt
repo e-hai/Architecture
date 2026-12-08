@@ -54,12 +54,14 @@ internal data class DramaSeriesDetailUiModel(
  * 从统一仓库数据构建剧集详情页（D-19）展示模型，确保已看标记、播放中标记、追剧态、
  * 上次看到时间回显与同题材推荐 100% 同源无伪造。
  */
+@Suppress("LongParameterList")
 internal fun buildDramaSeriesDetailUiModel(
     dramaId: String,
     episodes: ImmutableList<DramaEpisode>,
     followedDramaIds: Set<String>,
     historyRecords: List<DramaWatchHistoryRecord>,
     activeEpisodeId: String?,
+    guardEnabled: Boolean = false,
 ): DramaSeriesDetailUiModel? {
     val series = DramaSampleCatalog.findSeriesById(dramaId = dramaId, episodes = episodes)
     val indexedDramaEpisodes =
@@ -75,6 +77,7 @@ internal fun buildDramaSeriesDetailUiModel(
             activeEpisodeId = activeEpisodeId,
             watchedEpisodeIds = buildWatchedEpisodeIdSet(historyRecords),
         )
+    val visibleEpisodes = filterVisibleEpisodes(episodes = episodes, guardEnabled = guardEnabled)
     return DramaSeriesDetailUiModel(
         series = series,
         episodes = indexedDramaEpisodes,
@@ -86,7 +89,7 @@ internal fun buildDramaSeriesDetailUiModel(
                 indexedDramaEpisodes = indexedDramaEpisodes,
                 historyRecords = historyRecords,
             ),
-        relatedSeries = DramaSampleCatalog.findRelatedSeries(dramaId = dramaId, episodes = episodes),
+        relatedSeries = DramaSampleCatalog.findRelatedSeries(dramaId = dramaId, episodes = visibleEpisodes),
         firstEpisodeGlobalIndex = indexedDramaEpisodes.first().index,
     )
 }

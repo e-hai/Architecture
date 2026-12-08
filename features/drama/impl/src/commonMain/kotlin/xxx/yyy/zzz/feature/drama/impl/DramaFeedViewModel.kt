@@ -81,6 +81,21 @@ class DramaFeedViewModel(
     }
 
     /**
+     * 当青少年模式等可见片单策略切换时，热同步可用剧集列表并保持焦点与有效断点（若当前剧集被屏蔽则安全回退至首集）。
+     */
+    fun applyVisibleEpisodes(
+        visibleEpisodes: ImmutableList<DramaEpisode>,
+        preferredEpisodeId: String? = null,
+    ) {
+        if (mutableUiState.value.episodes == visibleEpisodes) return
+        cancelControlsAutoHideTimer()
+        mutableUiState.update { state ->
+            remapFeedUiStateAfterEpisodeFilter(state, visibleEpisodes, preferredEpisodeId, effectiveUserStateRepository)
+        }
+        scheduleControlsAutoHideTimer()
+    }
+
+    /**
      * 响应 `VerticalPager` 停稳切集，委托 [switchToIndex] 与选集面板共用同一切换链路。
      */
     fun onPageSettled(index: Int) = switchToIndex(index)

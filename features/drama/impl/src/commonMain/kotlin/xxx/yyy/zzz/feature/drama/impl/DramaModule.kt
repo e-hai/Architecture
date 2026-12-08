@@ -18,10 +18,26 @@ val dramaModule =
                 keyValueStorage = getOrNull(),
             )
         }
+        single {
+            ContentGuardRepository(
+                keyValueStorage = getOrNull(),
+            )
+        }
         viewModel { params ->
             val initialIndex = params.getOrNull<Int>() ?: 0
+            val guardRepo: ContentGuardRepository? = getOrNull()
+            val allEpisodes = DramaSampleCatalog.defaultEpisodes
+            val targetEpisodeId = allEpisodes.getOrNull(initialIndex)?.id
+            val visibleEpisodes =
+                filterVisibleEpisodes(
+                    episodes = allEpisodes,
+                    guardEnabled = guardRepo?.isGuardEnabledSync() == true,
+                )
+            val mappedIndex =
+                targetEpisodeId?.let { id -> visibleEpisodes.indexOfFirst { it.id == id } }?.takeIf { it >= 0 } ?: 0
             DramaFeedViewModel(
-                initialIndex = initialIndex,
+                episodes = visibleEpisodes,
+                initialIndex = mappedIndex,
                 keyValueStorage = getOrNull(),
                 userStateRepository = getOrNull(),
             )

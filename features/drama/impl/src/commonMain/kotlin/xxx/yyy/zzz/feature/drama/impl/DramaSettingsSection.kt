@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import xxx.yyy.zzz.core.log.CoreLog
 import xxx.yyy.zzz.core.log.LogTags
 import xxx.yyy.zzz.core.ui.DramaColors
@@ -107,62 +108,87 @@ internal fun formatDramaCacheSize(bytes: Long): String {
  * 1. 自动连播开关（与推荐页共享 [DramaUserStateRepository.autoPlayNextFlow]）
  * 2. 默认倍速档（与推荐页共享 [DramaUserStateRepository.playbackSpeedFlow]）
  * 3. 清缓存（调用 [CoreVideo.clearCache]）
- * 4. 青少年模式占位（明确标注未开放）
+ * 4. 青少年模式（PIN 保护、开启/关闭与修改 PIN，与内容层全目录过滤联动）
  */
 @Composable
 internal fun SettingsDetailContent(
     userStateRepository: DramaUserStateRepository,
     episodes: ImmutableList<DramaEpisode>,
     modifier: Modifier = Modifier,
+    guardRepository: ContentGuardRepository = koinInject(),
 ) {
     val autoPlayNext by userStateRepository.autoPlayNextFlow.collectAsStateWithLifecycle(initialValue = true)
     val playbackSpeed by userStateRepository.playbackSpeedFlow.collectAsStateWithLifecycle(
         initialValue = DEFAULT_PLAYBACK_SPEED,
     )
+    val guardState by guardRepository.guardStateFlow.collectAsStateWithLifecycle(ContentGuardState())
     var cacheSummary by remember(episodes) { mutableStateOf(computeDramaCacheSummary(episodes)) }
     var cacheNotice by remember { mutableStateOf<String?>(null) }
+    var activeDialogMode by remember { mutableStateOf<GuardPinDialogMode?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
+    Box(modifier = modifier.fillMaxSize()) {
+        SettingsDetailList(
+            autoPlayNext = autoPlayNext,
+            playbackSpeed = playbackSpeed,
+            cacheSummary = cacheSummary,
+            cacheNotice = cacheNotice,
+            guardState = guardState,
+            onToggleAutoPlay = { nextValue ->
+                coroutineScope.launch {
+                    userStateRepository.setAutoPlayNext(nextValue)
+                    CoreLog.i(LogTags.VIDEO, "MineSettings toggled autoPlayNext=$nextValue")
+                }
+            },
+            onSelectSpeed = { speed ->
+                coroutineScope.launch {
+                    val applied = userStateRepository.setPlaybackSpeed(speed)
+                    CoreLog.i(LogTags.VIDEO, "MineSettings selected defaultSpeed=$applied")
+                }
+            },
+            onClearCache = {
+                CoreVideo.clearCache()
+                cacheSummary = computeDramaCacheSummary(episodes)
+                cacheNotice = "已清理视频缓存"
+                CoreLog.i(LogTags.VIDEO, "MineSettings cleared video cache")
+            },
+            onOpenGuardDialog = { mode -> activeDialogMode = mode },
+        )
+        activeDialogMode?.let { mode ->
+            GuardPinDialog(mode = mode, guardRepository = guardRepository, onDismiss = { activeDialogMode = null })
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun SettingsDetailList(
+    autoPlayNext: Boolean,
+    playbackSpeed: Float,
+    cacheSummary: DramaCacheSummary,
+    cacheNotice: String?,
+    guardState: ContentGuardState,
+    onToggleAutoPlay: (Boolean) -> Unit,
+    onSelectSpeed: (Float) -> Unit,
+    onClearCache: () -> Unit,
+    onOpenGuardDialog: (GuardPinDialogMode) -> Unit,
+) {
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("mine_settings_list"),
+        modifier = Modifier.fillMaxSize().testTag("mine_settings_list"),
         contentPadding = PaddingValues(DramaSpacing.Lg),
         verticalArrangement = Arrangement.spacedBy(DramaSpacing.Md),
     ) {
+        item { SettingsAutoPlayCard(enabled = autoPlayNext, onToggle = onToggleAutoPlay) }
+        item { SettingsDefaultSpeedCard(selectedSpeed = playbackSpeed, onSelectSpeed = onSelectSpeed) }
+        item { SettingsClearCacheCard(summary = cacheSummary, notice = cacheNotice, onClearCache = onClearCache) }
         item {
-            SettingsAutoPlayCard(
-                enabled = autoPlayNext,
-                onToggle = { nextValue ->
-                    coroutineScope.launch {
-                        userStateRepository.setAutoPlayNext(nextValue)
-                        CoreLog.i(LogTags.VIDEO, "MineSettings toggled autoPlayNext=$nextValue")
-                    }
-                },
+            SettingsGuardModeCard(
+                guardState = guardState,
+                onOpenEnable = { onOpenGuardDialog(GuardPinDialogMode.ENABLE) },
+                onOpenDisable = { onOpenGuardDialog(GuardPinDialogMode.DISABLE) },
+                onOpenChangePin = { onOpenGuardDialog(GuardPinDialogMode.CHANGE_PIN) },
             )
         }
-        item {
-            SettingsDefaultSpeedCard(
-                selectedSpeed = playbackSpeed,
-                onSelectSpeed = { speed ->
-                    coroutineScope.launch {
-                        val applied = userStateRepository.setPlaybackSpeed(speed)
-                        CoreLog.i(LogTags.VIDEO, "MineSettings selected defaultSpeed=$applied")
-                    }
-                },
-            )
-        }
-        item {
-            SettingsClearCacheCard(
-                summary = cacheSummary,
-                notice = cacheNotice,
-                onClearCache = {
-                    CoreVideo.clearCache()
-                    cacheSummary = computeDramaCacheSummary(episodes)
-                    cacheNotice = "已清理视频缓存"
-                    CoreLog.i(LogTags.VIDEO, "MineSettings cleared video cache")
-                },
-            )
-        }
-        item { SettingsTeenModePlaceholderCard() }
     }
 }
 
@@ -369,52 +395,6 @@ private fun SettingsClearCacheActionButton(onClearCache: () -> Unit) {
                 color = DramaColors.TextPrimary,
                 modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = DramaSpacing.Sm),
             )
-        }
-    }
-}
-
-@Composable
-private fun SettingsTeenModePlaceholderCard() {
-    Card(
-        shape = DramaShapes.Medium,
-        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
-        colors = CardDefaults.cardColors(containerColor = DramaColors.CardSurface),
-        elevation = CardDefaults.cardElevation(defaultElevation = DramaStrokes.CardElevation),
-        modifier = Modifier.fillMaxWidth().testTag("settings_teen_mode_placeholder"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(DramaSpacing.Lg),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f).padding(end = DramaSpacing.Md),
-                verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
-            ) {
-                Text(
-                    text = "青少年模式",
-                    fontSize = DramaTypeTokens.CardTitleSize,
-                    fontWeight = FontWeight.Bold,
-                    color = DramaColors.TextPrimary,
-                )
-                Text(
-                    text = "内容分级与防沉迷时长保护暂未开放，敬请期待。",
-                    fontSize = DramaTypeTokens.BodySize,
-                    color = DramaColors.TextTertiary,
-                )
-            }
-            Surface(
-                shape = DramaShapes.Pill,
-                color = DramaColors.CardSurfaceElevated,
-                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
-            ) {
-                Text(
-                    text = "未开放",
-                    fontSize = DramaTypeTokens.MicroBadgeSize,
-                    color = DramaColors.TextTertiary,
-                    modifier = Modifier.padding(horizontal = DramaSpacing.Sm, vertical = DramaSpacing.Xs),
-                )
-            }
         }
     }
 }

@@ -94,6 +94,7 @@ fun TheaterScreen(
     onOpenCharts: () -> Unit = {},
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
+    guardRepository: ContentGuardRepository = koinInject(),
 ) {
     var refreshTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
@@ -102,9 +103,13 @@ fun TheaterScreen(
     val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(
         initialValue = persistentSetOf(),
     )
+    val guardState by guardRepository.guardStateFlow.collectAsStateWithLifecycle(
+        initialValue = ContentGuardState(enabled = guardRepository.isGuardEnabledSync()),
+    )
+    val visibleEpisodes = remember(episodes, guardState.enabled) { filterVisibleEpisodes(episodes, guardState.enabled) }
     var selectedGenre by rememberSaveable { mutableStateOf<String?>(null) }
-    val availableGenres = remember(episodes) { extractAvailableGenres(episodes) }
-    val filteredEpisodes = remember(episodes, selectedGenre) { filterEpisodesByGenre(episodes, selectedGenre) }
+    val availableGenres = remember(visibleEpisodes) { extractAvailableGenres(visibleEpisodes) }
+    val filteredEpisodes = remember(visibleEpisodes, selectedGenre) { filterEpisodesByGenre(visibleEpisodes, selectedGenre) }
     val dramaGroups = remember(episodes, filteredEpisodes) { buildTheaterDramaGroups(episodes, filteredEpisodes) }
     val coroutineScope = rememberCoroutineScope()
 
@@ -120,7 +125,7 @@ fun TheaterScreen(
             selectedGenre = selectedGenre,
             onSelectGenre = { targetGenre ->
                 selectedGenre = targetGenre
-                val summary = computeGenreCountSummary(episodes = episodes, selectedGenre = targetGenre)
+                val summary = computeGenreCountSummary(episodes = visibleEpisodes, selectedGenre = targetGenre)
                 CoreLog.i(
                     LogTags.VIDEO,
                     "Theater filter genre=${summary.genre} dramas=${summary.dramaCount} episodes=${summary.episodeCount}",

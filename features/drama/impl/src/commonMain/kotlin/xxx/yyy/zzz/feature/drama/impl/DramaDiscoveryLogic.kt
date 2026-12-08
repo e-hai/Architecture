@@ -234,7 +234,7 @@ private fun computeChartCandidate(
         }
     }
 
-private fun formatCompactCount(count: Long): String =
+internal fun formatCompactCount(count: Long): String =
     if (count >= THOUSAND_THRESHOLD) {
         val whole = count / THOUSAND_THRESHOLD
         val decimal = (count % THOUSAND_THRESHOLD) / HUNDRED_DIVISOR

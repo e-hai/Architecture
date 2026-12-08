@@ -13,4 +13,7 @@ internal object DramaSettingsKeys {
     const val WATCH_HISTORY: String = "${PREFIX}drama.watch_history"
     const val USER_COMMENTS: String = "${PREFIX}drama.user_comments"
     const val LIKED_COMMENT_IDS: String = "${PREFIX}drama.liked_comment_ids"
+    const val GUARD_ENABLED: String = "${PREFIX}drama.guard_enabled"
+    const val GUARD_PIN_DIGEST: String = "${PREFIX}drama.guard_pin_digest"
+    const val GUARD_FAILED_ATTEMPTS: String = "${PREFIX}drama.guard_failed_attempts"
 }

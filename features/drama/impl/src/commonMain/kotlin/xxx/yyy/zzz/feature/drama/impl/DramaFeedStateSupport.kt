@@ -178,3 +178,34 @@ internal fun observeDramaUserStates(
         }
     }
 }
+
+internal fun remapFeedUiStateAfterEpisodeFilter(
+    currentState: DramaFeedUiState,
+    visibleEpisodes: ImmutableList<DramaEpisode>,
+    preferredEpisodeId: String?,
+    repository: DramaUserStateRepository,
+): DramaFeedUiState {
+    val desiredId = preferredEpisodeId ?: currentState.episodes.getOrNull(currentState.activeIndex)?.id
+    val mappedIndex = desiredId?.let { id -> visibleEpisodes.indexOfFirst { it.id == id } }?.takeIf { it >= 0 } ?: 0
+    val target = visibleEpisodes.getOrNull(mappedIndex)
+    if (target != null) {
+        repository.markActiveEpisode(target.id)
+        CoreVideo.preloadBidirectional(
+            prevUrl = visibleEpisodes.getOrNull(mappedIndex - 1)?.videoUrl,
+            nextUrl = visibleEpisodes.getOrNull(mappedIndex + 1)?.videoUrl,
+        )
+    }
+    val restoredPosMs = target?.let { resolveResumePositionMs(it, currentState) } ?: 0L
+    val nextPrompt =
+        if (target != null && restoredPosMs > MIN_VALID_BREAKPOINT_MS) {
+            DramaResumePrompt(episodeId = target.id, positionMs = restoredPosMs)
+        } else {
+            null
+        }
+    return currentState.copy(
+        episodes = visibleEpisodes,
+        activeIndex = mappedIndex,
+        cachedIds = computeCachedEpisodeIds(visibleEpisodes),
+        resumePrompt = nextPrompt,
+    )
+}

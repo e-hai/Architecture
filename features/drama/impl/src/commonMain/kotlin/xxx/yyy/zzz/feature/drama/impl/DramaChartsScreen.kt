@@ -35,7 +35,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
+import org.koin.compose.koinInject
 import xxx.yyy.zzz.core.ui.DramaColors
 import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
@@ -59,11 +61,16 @@ fun DramaChartsScreen(
     onOpenDramaInfo: (String) -> Unit,
     modifier: Modifier = Modifier,
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
+    guardRepository: ContentGuardRepository = koinInject(),
 ) {
+    val guardState by guardRepository.guardStateFlow.collectAsStateWithLifecycle(
+        initialValue = ContentGuardState(enabled = guardRepository.isGuardEnabledSync()),
+    )
+    val visibleEpisodes = remember(episodes, guardState.enabled) { filterVisibleEpisodes(episodes, guardState.enabled) }
     var selectedChart by rememberSaveable { mutableStateOf(DramaChartType.HOT) }
     val chartEntries =
-        remember(selectedChart, episodes) {
-            buildDramaChartEntries(chartType = selectedChart, episodes = episodes)
+        remember(selectedChart, visibleEpisodes) {
+            buildDramaChartEntries(chartType = selectedChart, episodes = visibleEpisodes)
         }
 
     Column(modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface)) {
