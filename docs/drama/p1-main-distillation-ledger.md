@@ -1,6 +1,6 @@
-# P1 技术沉淀回 main 台账与冲突处理约定（2026-12-08）
+# P1 技术沉淀回 main 台账与单向提炼硬约束（2026-12-08）
 
-> 本文件发生在 P1 封版之后，仅做技术沉淀台账记录与后续合并约束固化；不改变 `drama-p1` 标签指向，也不修改任何源码、构建脚本或 CI 工作流。
+> 本文件发生在 P1 封版之后，仅做技术沉淀台账记录与单向提炼硬约束固化；不改变 `drama-p1` 标签指向，也不修改任何源码、构建脚本或 CI 工作流。
 
 ---
 
@@ -67,27 +67,25 @@
 
 ---
 
-## 四、后续 `app/drama` 并入 `main` 的可执行冲突处理规范
+## 四、单向提炼沉淀与双线独立演进硬约束
 
-当未来将 `app/drama` 回并或变基到 `main`（`ae9d4cc` 及之后基线）时，必须按以下路径与层级规则逐条裁决，**严禁在共享层保留任何双份副本**：
+> 本节全部条款均为仓库级硬约束，非建议性指引，任何后续维护与技术提取必须无条件遵守。
 
-| 模块/路径范围 | 冲突裁决标准 | 具体执行做法 |
-| :--- | :--- | :--- |
-| **`core/navigation/**`**（`NavResultKey.kt`、`NavResultStore.kt`、`NavResultEffect.kt`、`NavigationState.kt`、`Navigator.kt`、`NavResultStoreTest.kt`、`NavigatorTest.kt`、`NavResultEffectTest.kt`、`NavigationComposeTest*`、`core/navigation/build.gradle.kts`） | **一律以 `main` 为准** | 使用 `main` 版本覆盖 `app/drama` 同路径文件；彻底丢弃 `app/drama` 上残留的 `"drama.pick_episode"` 注释示例及 `episodeIndex`、`ep_03` 测试固件，保留 `main` 的 `"search.select_item"` 与 `NavResultEffectTest` / Robolectric 测试Runner。 |
-| **`core/ui/**` 中的 `PlatformShareBridge*`、`core/ui/docs/platform-share-bridge.md`、及 `PlatformShareBridgeContractTest` / `AndroidPlatformShareBridgeTest`** | **一律以 `main` 为准** | 保留 `main` 版本的双端差异说明、安全提示、文档和 8 条单测；`app/drama` 侧不保留另版 `PlatformShareBridge`。 |
-| **`core/ui/**` 与 `core/video/**` 其他未进第一批的原型文件**（如 `DramaDesignTokens.kt`、`ErrorView.kt`/`LoadingView.kt` 改版、`SystemBarsImmersiveEffect*`、`DramaFeedPlayer*`、`DramaFeedMicroProgressBar*`） | **不得借冲突顺手带入 `main`** | 第一批未收口这些文件；若尚未完成后续批次抽象或 VideoKit 上收，并入 `main` 时需保持 `main` 上原有 `core/ui` 与 `core/video` 状态，另案处理。 |
-| **`features:drama:api` 与 `features:drama:impl`**（短剧业务代码） | **以 `app/drama` 业务侧为准，且只能留在这里** | 1. 短剧分享文案拼装、深链 URL 格式化（`buildDramaSharePayload`、`performCopyDramaLink`、`performShareDramaToFriends` 等）**必须留在** `features/drama/impl/.../{DramaShareLinkBuilder,DramaActionSheets}.kt` 与 `DramaShareTest.kt`，统一调用 `core.ui.PlatformShareBridge`。<br>2. 若短剧页面接入选集/搜索回传，具体的 `@Serializable` 载荷与 `NavResultKey<T>` 实例**必须定义在** `features/drama/api` 或 `features/drama/impl`，消费端写在短剧 Composable 自身的 `NavResultEffect(...)` 内。<br>3. 如需让 `features:drama` 对接 `main` 的共享通道，只改 `features:drama:*` 内部调用方，**禁止**修改 `core/navigation` / `core/ui` 契约或在 `core/*`、`shared` 另建短剧专用副本。 |
-
-**合入后必跑核验命令**（均须为空且全绿）：
-
-```bash
-# 1. 确认共享层增量不含短剧业务词汇与 features:* 依赖
-git diff ae9d4cc..<merged-main-head> -- core shared | grep -iE "^\+" | grep -iE "drama|episode|series|feed|player|剧|选集|短剧"
-git grep -nE "features:" -- core
-
-# 2. 在合并后运行全量门禁
-env -u http_proxy -u https_proxy NO_PROXY="127.0.0.1,localhost" ./kmp check --full
-```
+1. **分支定位声明（不合并铁律）**：`app/drama` 的长期定位是**原型与真实项目条件下的测试场**，**永远不向 `main` 做整枝合入、不做回并、不做变基同步、不做谁覆盖谁**。`main` 只接收从 `app/drama` 实践中被验证可通用的单点能力，每项能力必须单独起分支、单独开 PR、单独验收合入。
+2. **双线独立并存约束**：同一能力在 `main` 与 `app/drama` 上各自保留一份实现，属于两条独立演进线的正常双态并存——**不视为重复代码，不需要双向同步**；严禁以「消除重复」为由删除、覆盖或强行统一任意一条分支上的既有实现。
+3. **能力提炼准入条件（必须同时满足）**：任何拟进入 `main` 的能力必须全部满足以下硬性条件（第一批 M-01、M-02 均已按此标准验收通过）：
+   - **业务无关性**：脱离短剧与具体业务场景后依然独立成立；
+   - **依赖边界**：共享层（`core:*`、`shared`）不引入或引用任何新增 `features:*` 依赖；
+   - **零业务语义**：共享层代码中不含剧集、选集、推荐流、播放器、角色、剧名、短剧等任何业务命名与示例；
+   - **独立测试完备**：具备手写 Fake 驱动的独立单测（禁止引入动态运行时 Mock 框架）；
+   - **全量门禁全绿**：在目标分支与 `main` 上运行 `./kmp check --full` 退出码必须为 `0`，且远端 CI 全部 Job 通过。
+4. **单向提炼标准流程（禁止夹带历史）**：
+   - 固定流程：`从 main 最新基线起独立分支` → `仅提取该单点通用能力，剥离全部业务命名与示例并补齐注释/文档与单测` → `发起以 main 为 base 的独立 PR` → `本地与 CI 全部通过后再合入 main`。
+   - **严禁将 `app/drama` 整条分支拉入 `main`，也严禁将 `app/drama` 的提交历史带入 `main`**。
+5. **业务归属与契约演进硬边界**：
+   - 短剧专属的分享文案模板、分享链接格式、选集回传 Key 与载荷定义、剧集目录与播放状态数据、播放器胶水逻辑，**必须永久留在 `features:drama`（及短剧实验分支对应宿主实现中），永远不得进入 `main`**。
+   - 若未来 `main` 需要支持更丰富的业务诉求，只允许在 `core:*` 侧重构或扩展**纯通用契约接口**，严禁向共享层反向引入任何业务概念。
+6. **第一批已落地能力在 `app/drama` 上的保留策略**：已在 `main` 落地的 **M-01（跨页面返回结果通道）** 与 **M-02（跨平台剪贴板与系统分享桥）** 在 `app/drama` 上现有的同名实现，严格按第 2 条执行——**原样保留在 `app/drama` 上继续服务短剧业务，不做删除、不做改写、不与 `main` 版本比对合并或同步覆盖**。
 
 ---
 
