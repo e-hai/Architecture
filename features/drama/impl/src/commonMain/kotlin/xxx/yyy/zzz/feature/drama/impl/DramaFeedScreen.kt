@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import xxx.yyy.zzz.core.ui.DramaColors
@@ -92,6 +93,7 @@ private const val HUNDRED_DIVISOR = 100
  * @param isPlaybackAllowed 当前是否允许播放（被顶层浮层遮挡时自动暂停并保存断点）
  * @param viewModel 短剧 Feed 状态管理 ViewModel
  */
+@Suppress("LongParameterList")
 @Composable
 fun DramaFeedScreen(
     onBack: () -> Unit,
@@ -102,24 +104,24 @@ fun DramaFeedScreen(
     isPlaybackAllowed: Boolean = true,
     onOpenDramaInfo: ((String) -> Unit)? = null,
     viewModel: DramaFeedViewModel = koinViewModel(parameters = { parametersOf(initialEpisodeIndex) }),
+    commentRepository: DramaCommentRepository = koinInject(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val commentStoreState by commentRepository.commentStateFlow.collectAsStateWithLifecycle(DramaCommentStoreState())
     val pagerState = rememberPagerState(initialPage = uiState.activeIndex) { uiState.episodes.size }
     val overlayState = rememberDramaOverlayState(viewModel)
     val activeEpisodeId = uiState.episodes.getOrNull(uiState.activeIndex)?.id
     val activeHandle = activeEpisodeId?.let { rememberDramaFeedPlayerHandle("${instanceKeyPrefix}_$it") }
     val eventSink =
         rememberDramaFeedEventSink(
-            onBack = onBack,
-            viewModel = viewModel,
-            onOpenEpisodePicker = overlayState::openEpisodePicker,
-            onOpenSpeedPanel = overlayState::toggleSpeedPanel,
-            onOpenActionSheet = overlayState::openActionSheet,
-            onOpenDramaInfo = onOpenDramaInfo,
+            onBack,
+            viewModel,
+            overlayState::openEpisodePicker,
+            overlayState::toggleSpeedPanel,
+            overlayState::openActionSheet,
+            onOpenDramaInfo,
         )
-    LaunchedEffect(overlayState.hasVisibleModal) {
-        viewModel.onModalOverlayVisibilityChanged(overlayState.hasVisibleModal)
-    }
+    LaunchedEffect(overlayState.hasVisibleModal) { viewModel.onModalOverlayVisibilityChanged(overlayState.hasVisibleModal) }
     DramaFeedLifecycleEffects(
         pagerState,
         uiState.episodes.size,
@@ -138,35 +140,32 @@ fun DramaFeedScreen(
             modifier = Modifier.fillMaxSize().testTag("drama_feed_pager"),
         ) { pageIndex ->
             val hold = pageIndex == pagerState.settledPage && pagerState.settledPage != uiState.activeIndex
-            DramaFeedPagerItem(pageIndex, uiState, instanceKeyPrefix, isPlaybackAllowed, hold, showBackButton, eventSink)
+            val epCommentCount =
+                remember(uiState.episodes[pageIndex].id, commentStoreState) {
+                    computeEpisodeCommentCount(uiState.episodes[pageIndex].id, commentStoreState)
+                }
+            DramaFeedPagerItem(pageIndex, uiState, epCommentCount, instanceKeyPrefix, isPlaybackAllowed, hold, showBackButton, eventSink)
         }
-        DramaFeedOverlays(
+        DramaFeedModalStack(
             uiState,
             pagerState,
             activeHandle,
-            overlayState.isEpisodePickerOpen,
-            overlayState.isSpeedPanelOpen,
-            onSwitchToIndex = viewModel::switchToIndex,
-            onDismissEpisodePicker = overlayState::dismissEpisodePicker,
-            onSelectSpeed = viewModel::onSelectPlaybackSpeed,
-            onDismissSpeedPanel = overlayState::dismissSpeedPanel,
+            overlayState,
+            viewModel::switchToIndex,
+            viewModel::onSelectPlaybackSpeed,
+            commentStoreState,
+            commentRepository,
         )
-        DramaSpeedBoostBadge(
-            visible = uiState.isLongPressBoostActive,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-        DramaActionSheetsOverlay(
-            episode = uiState.episodes.getOrNull(uiState.activeIndex),
-            sheetType = overlayState.activeActionSheet,
-            onDismiss = overlayState::dismissActionSheet,
-        )
+        DramaSpeedBoostBadge(visible = uiState.isLongPressBoostActive, modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun DramaFeedPagerItem(
     pageIndex: Int,
     uiState: DramaFeedUiState,
+    episodeCommentCount: Int,
     instanceKeyPrefix: String,
     isPlaybackAllowed: Boolean,
     holdDuringTransition: Boolean,
@@ -204,6 +203,7 @@ private fun DramaFeedPagerItem(
 
     DramaFeedPage(
         episode = episode,
+        episodeCommentCount = episodeCommentCount,
         instanceKey = instanceKey,
         isActive = (pageIndex == uiState.activeIndex || holdDuringTransition) && isPlaybackAllowed,
         isPaused = episode.id in uiState.pausedIds,
@@ -306,9 +306,11 @@ private data class DramaPageActions(
     val onOpenDramaInfo: (() -> Unit)? = null,
 )
 
+@Suppress("LongParameterList")
 @Composable
 private fun DramaFeedPage(
     episode: DramaEpisode,
+    episodeCommentCount: Int,
     instanceKey: String,
     isActive: Boolean,
     isPaused: Boolean,
@@ -361,6 +363,7 @@ private fun DramaFeedPage(
 
         DramaFeedControlsOverlay(
             episode = episode,
+            episodeCommentCount = episodeCommentCount,
             instanceKey = instanceKey,
             isPaused = isPaused,
             isCompleted = isCompleted,
@@ -378,9 +381,11 @@ private fun DramaFeedPage(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun DramaFeedControlsOverlay(
     episode: DramaEpisode,
+    episodeCommentCount: Int,
     instanceKey: String,
     isPaused: Boolean,
     isCompleted: Boolean,
@@ -421,6 +426,7 @@ private fun DramaFeedControlsOverlay(
             }
             DramaRightActionRail(
                 episode = episode,
+                commentCount = episodeCommentCount,
                 isLiked = isLiked,
                 isFollowed = isFollowed,
                 applyBottomInsets = showBackButton,
@@ -514,9 +520,11 @@ private fun DramaTopOverlay(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun DramaRightActionRail(
     episode: DramaEpisode,
+    commentCount: Int,
     isLiked: Boolean,
     isFollowed: Boolean,
     applyBottomInsets: Boolean,
@@ -539,7 +547,7 @@ private fun DramaRightActionRail(
     ) {
         val followLabel = if (isFollowed) "已追" else "追剧"
         val likeLabel = formatActionCount(displayedLikes)
-        val commentLabel = formatActionCount(episode.metrics.commentCount)
+        val commentLabel = formatActionCount(commentCount)
         val shareLabel = formatActionCount(episode.metrics.shareCount)
         DramaActionItem(
             iconType = DramaRailIconType.FOLLOW,

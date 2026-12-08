@@ -116,6 +116,7 @@ internal fun buildEpisodeSelectionItems(
  * @param onDismiss 关闭面板回调
  * @param modifier Compose 布局修饰符
  */
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EpisodePickerSheet(
@@ -125,6 +126,8 @@ internal fun EpisodePickerSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     watchedEpisodeIds: ImmutableSet<String> = persistentSetOf(),
+    commentCount: Int? = null,
+    onOpenComment: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val currentEpisode = episodes.getOrNull(activeIndex)
@@ -158,7 +161,7 @@ internal fun EpisodePickerSheet(
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(PICKER_GRID_COLUMNS),
-                contentPadding = PaddingValues(bottom = DramaSpacing.Xl),
+                contentPadding = PaddingValues(bottom = if (onOpenComment != null) DramaSpacing.Md else DramaSpacing.Xl),
                 horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
                 verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
                 modifier =
@@ -177,6 +180,42 @@ internal fun EpisodePickerSheet(
                     )
                 }
             }
+            if (commentCount != null && onOpenComment != null) {
+                EpisodePickerCommentFooter(commentCount = commentCount, onOpenComment = onOpenComment)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodePickerCommentFooter(
+    commentCount: Int,
+    onOpenComment: () -> Unit,
+) {
+    Surface(
+        color = DramaColors.CardSurface,
+        shape = DramaShapes.Medium,
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderHairline),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = DramaSpacing.Lg)
+                .defaultMinSize(minHeight = MIN_INTERACTIVE_TARGET_DP.dp)
+                .testTag("episode_picker_comment_entry")
+                .clickable(onClick = onOpenComment),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = DramaSpacing.Md, vertical = DramaSpacing.Sm),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "本集评论 · $commentCount 条",
+                color = DramaColors.TextPrimary,
+                fontSize = DramaTypeTokens.BodySize,
+                fontWeight = FontWeight.Medium,
+            )
+            Text("进入讨论 ▸", color = DramaColors.AccentBrand, fontSize = DramaTypeTokens.ChipSize, fontWeight = FontWeight.SemiBold)
         }
     }
 }

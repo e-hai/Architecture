@@ -11,4 +11,6 @@ internal object DramaSettingsKeys {
     const val FOLLOWED_DRAMA_IDS: String = "${PREFIX}drama.followed_ids"
     const val LIKED_EPISODE_IDS: String = "${PREFIX}drama.liked_episode_ids"
     const val WATCH_HISTORY: String = "${PREFIX}drama.watch_history"
+    const val USER_COMMENTS: String = "${PREFIX}drama.user_comments"
+    const val LIKED_COMMENT_IDS: String = "${PREFIX}drama.liked_comment_ids"
 }

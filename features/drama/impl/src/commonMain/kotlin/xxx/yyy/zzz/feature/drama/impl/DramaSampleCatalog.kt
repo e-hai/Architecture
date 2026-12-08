@@ -103,7 +103,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 1 集：雨夜重逢",
                 synopsis = "错身而过的七年后，他在拍卖场外再次认出那枚旧怀表。",
                 videoUrl = URL_JELLYFISH,
-                metrics = DramaMetrics(likeCount = 12800, commentCount = 642, shareCount = 319),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 12800,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_01"),
+                        shareCount = 319,
+                    ),
                 durationMs = EP1_DURATION_MS,
                 dramaId = DEFAULT_DRAMA_ID,
             ),
@@ -115,7 +120,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 2 集：逆转棋局",
                 synopsis = "匿名合同突然曝光，董事会现场气氛瞬间凝固。",
                 videoUrl = URL_BUTTERFLY,
-                metrics = DramaMetrics(likeCount = 9640, commentCount = 518, shareCount = 204),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 9640,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_02"),
+                        shareCount = 204,
+                    ),
                 durationMs = EP2_DURATION_MS,
                 dramaId = DEFAULT_DRAMA_ID,
             ),
@@ -127,7 +137,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 3 集：隐藏证人",
                 synopsis = "监控录像最后十秒揭示了当晚真正离开实验室的人影。",
                 videoUrl = URL_FLOWER,
-                metrics = DramaMetrics(likeCount = 15420, commentCount = 930, shareCount = 488),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 15420,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_03"),
+                        shareCount = 488,
+                    ),
                 durationMs = EP3_DURATION_MS,
                 dramaId = DEFAULT_DRAMA_ID,
             ),
@@ -139,7 +154,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 1 集：天台对峙",
                 synopsis = "倒计时归零前，两条加密消息同时发往同一部旧手机。",
                 videoUrl = URL_BEE,
-                metrics = DramaMetrics(likeCount = 18310, commentCount = 1120, shareCount = 615),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 18310,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_04"),
+                        shareCount = 615,
+                    ),
                 durationMs = EP4_DURATION_MS,
                 dramaId = SECOND_DRAMA_ID,
             ),
@@ -151,7 +171,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 2 集：黎明反转（大结局）",
                 synopsis = "真相尘埃落定，所有的伏笔在这一刻严丝合缝地收束。",
                 videoUrl = URL_BUNNY,
-                metrics = DramaMetrics(likeCount = 24900, commentCount = 2045, shareCount = 1090),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 24900,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_05"),
+                        shareCount = 1090,
+                    ),
                 durationMs = EP5_DURATION_MS,
                 dramaId = SECOND_DRAMA_ID,
             ),
@@ -163,7 +188,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 1 集：双面凭证",
                 synopsis = "凌晨档案室里的手写凭证，意外揭开三年前退市风波的线头。",
                 videoUrl = "$URL_FLOWER?ep=06",
-                metrics = DramaMetrics(likeCount = 11200, commentCount = 486, shareCount = 275),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 11200,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_06"),
+                        shareCount = 275,
+                    ),
                 durationMs = EP6_DURATION_MS,
                 dramaId = THIRD_DRAMA_ID,
             ),
@@ -175,7 +205,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 2 集：反收购前夜",
                 synopsis = "稽核组进驻前半小时，加密账本原件在保险柜中不翼而飞。",
                 videoUrl = "$URL_BEE?ep=07",
-                metrics = DramaMetrics(likeCount = 13900, commentCount = 702, shareCount = 340),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 13900,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_07"),
+                        shareCount = 340,
+                    ),
                 durationMs = EP7_DURATION_MS,
                 dramaId = THIRD_DRAMA_ID,
             ),
@@ -187,7 +222,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 1 集：雨夜倒影",
                 synopsis = "幕墙玻璃里多出的一把黑伞，打破了原本完美的不在场口供。",
                 videoUrl = "$URL_BUTTERFLY?ep=08",
-                metrics = DramaMetrics(likeCount = 14650, commentCount = 615, shareCount = 290),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 14650,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_08"),
+                        shareCount = 290,
+                    ),
                 durationMs = EP8_DURATION_MS,
                 dramaId = FOURTH_DRAMA_ID,
             ),
@@ -199,7 +239,12 @@ internal object DramaSampleCatalog {
                 episodeTitle = "第 2 集：真迹回位（大结局）",
                 synopsis = "紫外灯照射出的隐形批注，指明了画作调包的真正时间点。",
                 videoUrl = "$URL_JELLYFISH?ep=09",
-                metrics = DramaMetrics(likeCount = 21300, commentCount = 1380, shareCount = 740),
+                metrics =
+                    DramaMetrics(
+                        likeCount = 21300,
+                        commentCount = DramaSampleComments.seedCountForEpisode("drama_ep_09"),
+                        shareCount = 740,
+                    ),
                 durationMs = EP9_DURATION_MS,
                 dramaId = FOURTH_DRAMA_ID,
             ),

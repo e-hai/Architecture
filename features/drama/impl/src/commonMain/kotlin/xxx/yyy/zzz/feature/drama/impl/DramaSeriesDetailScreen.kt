@@ -102,50 +102,51 @@ fun DramaSeriesDetailScreen(
     modifier: Modifier = Modifier,
     episodes: ImmutableList<DramaEpisode> = DramaSampleCatalog.defaultEpisodes,
     userStateRepository: DramaUserStateRepository = koinInject(),
+    commentRepository: DramaCommentRepository = koinInject(),
 ) {
-    val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(
-        initialValue = persistentSetOf(),
-    )
-    val historyRecords by userStateRepository.watchHistoryFlow.collectAsStateWithLifecycle(
-        initialValue = persistentListOf(),
-    )
+    val followedDramaIds by userStateRepository.followedDramaIdsFlow.collectAsStateWithLifecycle(persistentSetOf())
+    val historyRecords by userStateRepository.watchHistoryFlow.collectAsStateWithLifecycle(persistentListOf())
     val activeEpisodeId by userStateRepository.activeEpisodeIdFlow.collectAsStateWithLifecycle()
+    val commentStoreState by commentRepository.commentStateFlow.collectAsStateWithLifecycle(DramaCommentStoreState())
     val uiModel =
         remember(dramaId, episodes, followedDramaIds, historyRecords, activeEpisodeId) {
-            buildDramaSeriesDetailUiModel(
-                dramaId = dramaId,
-                episodes = episodes,
-                followedDramaIds = followedDramaIds,
-                historyRecords = historyRecords,
-                activeEpisodeId = activeEpisodeId,
-            )
+            buildDramaSeriesDetailUiModel(dramaId, episodes, followedDramaIds, historyRecords, activeEpisodeId)
         }
     val coroutineScope = rememberCoroutineScope()
+    var isCommentSheetOpen by rememberSaveable(dramaId) { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface),
-    ) {
+    Column(modifier = modifier.fillMaxSize().background(DramaColors.PanelSurface)) {
         DramaInfoTopBar(onBack = onBack)
         if (uiModel == null) {
-            PlaceholderSectionContent(
-                headline = "暂未找到该剧集",
-                description = "目录中暂无对应剧集信息，请返回剧场或推荐页选择其他短剧。",
-            )
+            PlaceholderSectionContent("暂未找到该剧集", "目录中暂无对应剧集信息，请返回剧场或推荐页选择其他短剧。")
         } else {
+            val summary =
+                remember(uiModel, activeEpisodeId, commentStoreState) {
+                    resolveDetailCommentSummary(uiModel, activeEpisodeId, commentStoreState)
+                }
             DramaSeriesDetailContent(
                 uiModel = uiModel,
+                commentTargetEpisode = summary.targetEpisode,
+                episodeCommentCount = summary.episodeCount,
+                seriesCommentCount = summary.seriesCount,
                 onToggleFollow = {
                     coroutineScope.launch {
-                        val nextFollowed = userStateRepository.toggleFollowDrama(dramaId)
                         CoreLog.i(
                             LogTags.VIDEO,
-                            "DramaFeed toggled follow dramaId=$dramaId followed=$nextFollowed (detail)",
+                            "DramaFeed toggled follow dramaId=$dramaId followed=${userStateRepository.toggleFollowDrama(dramaId)} (detail)",
                         )
                     }
                 },
                 onOpenEpisode = onOpenEpisode,
+                onOpenComment = { isCommentSheetOpen = true },
                 onOpenRelatedDrama = onOpenRelatedDrama,
             )
+            if (isCommentSheetOpen) {
+                DramaCommentBottomSheet(summary.targetEpisode, commentStoreState, commentRepository, onDismiss = {
+                    isCommentSheetOpen =
+                        false
+                })
+            }
         }
     }
 }
@@ -188,8 +189,12 @@ private fun DramaInfoTopBar(onBack: () -> Unit) {
 @Composable
 private fun DramaSeriesDetailContent(
     uiModel: DramaSeriesDetailUiModel,
+    commentTargetEpisode: DramaEpisode,
+    episodeCommentCount: Int,
+    seriesCommentCount: Int,
     onToggleFollow: () -> Unit,
     onOpenEpisode: (Int) -> Unit,
+    onOpenComment: () -> Unit,
     onOpenRelatedDrama: (String) -> Unit,
 ) {
     LazyColumn(
@@ -221,6 +226,14 @@ private fun DramaSeriesDetailContent(
             DramaInfoEpisodesCard(
                 selectionItems = uiModel.selectionItems,
                 onOpenEpisode = onOpenEpisode,
+            )
+        }
+        item {
+            DramaInfoCommentEntryCard(
+                episodeNumber = commentTargetEpisode.episodeNumber,
+                episodeCommentCount = episodeCommentCount,
+                seriesCommentCount = seriesCommentCount,
+                onClick = onOpenComment,
             )
         }
         if (uiModel.relatedSeries.isNotEmpty()) {

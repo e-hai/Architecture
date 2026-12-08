@@ -231,6 +231,7 @@ private fun PlaybackSpeedOptionRow(
 /**
  * 播放页浮层合集：右上角四档倍速选择面板与底部半屏选集面板。
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun DramaFeedOverlays(
     uiState: DramaFeedUiState,
@@ -242,6 +243,8 @@ internal fun DramaFeedOverlays(
     onDismissEpisodePicker: () -> Unit,
     onSelectSpeed: (Float, DramaFeedPlayerHandle?) -> Unit,
     onDismissSpeedPanel: () -> Unit,
+    activeEpisodeCommentCount: Int? = null,
+    onOpenCommentSheet: (() -> Unit)? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val panelTween = tween<Float>(durationMillis = DramaMotion.DURATION_STANDARD_MS, easing = DramaMotion.Easing)
@@ -277,6 +280,8 @@ internal fun DramaFeedOverlays(
             episodes = uiState.episodes,
             activeIndex = uiState.activeIndex,
             watchedEpisodeIds = uiState.watchedEpisodeIds,
+            commentCount = activeEpisodeCommentCount,
+            onOpenComment = onOpenCommentSheet,
             onSelectEpisode = { targetIndex ->
                 onDismissEpisodePicker()
                 if (targetIndex in uiState.episodes.indices && targetIndex != uiState.activeIndex) {

@@ -111,11 +111,55 @@ internal fun rememberDramaOverlayState(viewModel: DramaFeedViewModel): DramaOver
  * @param sheetType 当前激活的二级面板类型
  * @param onDismiss 关闭面板回调
  */
+@Suppress("LongParameterList")
+@Composable
+internal fun DramaFeedModalStack(
+    uiState: DramaFeedUiState,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    activeHandle: xxx.yyy.zzz.core.video.DramaFeedPlayerHandle?,
+    overlayState: DramaOverlayState,
+    onSelectEpisode: (Int) -> Unit,
+    onSelectSpeed: (Float, xxx.yyy.zzz.core.video.DramaFeedPlayerHandle?) -> Unit,
+    commentStoreState: DramaCommentStoreState,
+    commentRepository: DramaCommentRepository,
+) {
+    val activeEpisode = uiState.episodes.getOrNull(uiState.activeIndex)
+    val activeCommentCount =
+        activeEpisode?.id?.let {
+            remember(
+                it,
+                commentStoreState,
+            ) { computeEpisodeCommentCount(it, commentStoreState) }
+        }
+    DramaFeedOverlays(
+        uiState,
+        pagerState,
+        activeHandle,
+        overlayState.isEpisodePickerOpen,
+        overlayState.isSpeedPanelOpen,
+        onSelectEpisode,
+        overlayState::dismissEpisodePicker,
+        onSelectSpeed,
+        overlayState::dismissSpeedPanel,
+        activeCommentCount,
+        { overlayState.openActionSheet(DramaActionSheetType.COMMENT) },
+    )
+    DramaActionSheetsOverlay(
+        activeEpisode,
+        overlayState.activeActionSheet,
+        commentStoreState,
+        commentRepository,
+        overlayState::dismissActionSheet,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DramaActionSheetsOverlay(
     episode: DramaEpisode?,
     sheetType: DramaActionSheetType,
+    commentStoreState: DramaCommentStoreState,
+    commentRepository: DramaCommentRepository,
     onDismiss: () -> Unit,
 ) {
     if (episode == null || sheetType == DramaActionSheetType.NONE) return
@@ -130,63 +174,20 @@ internal fun DramaActionSheetsOverlay(
         modifier = Modifier.testTag(sheetTag),
     ) {
         when (sheetType) {
-            DramaActionSheetType.COMMENT -> DramaCommentSheetContent(episode = episode, onDismiss = onDismiss)
-            DramaActionSheetType.SHARE -> DramaShareSheetContent(episode = episode, onDismiss = onDismiss)
-            DramaActionSheetType.NONE -> Unit
-        }
-    }
-}
+            DramaActionSheetType.COMMENT -> {
+                DramaCommentSheetContent(
+                    episode = episode,
+                    commentStoreState = commentStoreState,
+                    commentRepository = commentRepository,
+                    onDismiss = onDismiss,
+                )
+            }
 
-@Composable
-private fun DramaCommentSheetContent(
-    episode: DramaEpisode,
-    onDismiss: () -> Unit,
-) {
-    Column(
-        modifier =
-            Modifier.fillMaxWidth().padding(
-                start = DramaSpacing.Lg,
-                end = DramaSpacing.Lg,
-                top = DramaSpacing.Sm,
-                bottom = DramaSpacing.Xl,
-            ),
-    ) {
-        ActionSheetHeader(
-            title = "评论 · ${episode.metrics.commentCount} 条",
-            subtitle = "《${episode.dramaTitle}》 · 第 ${episode.episodeNumber}/${episode.totalEpisodes} 集",
-            closeTag = "drama_comment_close",
-            onDismiss = onDismiss,
-        )
-        Spacer(modifier = Modifier.height(DramaSpacing.Lg))
-        Column(verticalArrangement = Arrangement.spacedBy(DramaSpacing.Sm)) {
-            Surface(
-                color = DramaColors.CardSurface,
-                shape = DramaShapes.Medium,
-                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "热评精选 · ${episode.episodeTitle}节奏紧凑，镜头氛围和反转线索都很抓人。",
-                    color = DramaColors.TextPrimary,
-                    fontSize = DramaTypeTokens.BodySize,
-                    lineHeight = DramaTypeTokens.BodyLineHeight,
-                    modifier = Modifier.padding(DramaSpacing.Md),
-                )
+            DramaActionSheetType.SHARE -> {
+                DramaShareSheetContent(episode = episode, onDismiss = onDismiss)
             }
-            Surface(
-                color = DramaColors.CardSurface,
-                shape = DramaShapes.Medium,
-                border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "观众热议 · 期待后续剧情揭晓，完整评论列表与发表功能将在后续阶段接入。",
-                    color = DramaColors.TextSecondary,
-                    fontSize = DramaTypeTokens.ChipSize,
-                    lineHeight = DramaTypeTokens.BodyLineHeight,
-                    modifier = Modifier.padding(DramaSpacing.Md),
-                )
-            }
+
+            DramaActionSheetType.NONE -> {}
         }
     }
 }
@@ -238,7 +239,7 @@ private fun DramaShareSheetContent(
 }
 
 @Composable
-private fun ActionSheetHeader(
+internal fun ActionSheetHeader(
     title: String,
     subtitle: String,
     closeTag: String,

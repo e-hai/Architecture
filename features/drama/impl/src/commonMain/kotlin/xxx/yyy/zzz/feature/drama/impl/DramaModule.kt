@@ -13,6 +13,11 @@ val dramaModule =
                 keyValueStorage = getOrNull(),
             )
         }
+        single {
+            DramaCommentRepository(
+                keyValueStorage = getOrNull(),
+            )
+        }
         viewModel { params ->
             val initialIndex = params.getOrNull<Int>() ?: 0
             DramaFeedViewModel(
