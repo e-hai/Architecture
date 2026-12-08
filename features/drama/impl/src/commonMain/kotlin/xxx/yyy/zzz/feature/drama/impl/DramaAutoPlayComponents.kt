@@ -536,12 +536,11 @@ internal fun DramaBottomTextColumn(
         modifier =
             modifier
                 .fillMaxWidth()
-                .then(clickableModifier)
                 .padding(
                     start = DramaSpacing.Lg,
                     end = BOTTOM_TEXT_END_DP.dp,
                     bottom = DramaSpacing.Xs,
-                ),
+                ).then(clickableModifier),
         verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
     ) {
         Text(

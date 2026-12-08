@@ -257,14 +257,25 @@ private fun DramaShareUrlPreviewCard(url: String) {
         border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = url,
-            color = DramaColors.TextSecondary,
-            fontSize = DramaTypeTokens.ChipSize,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = DramaSpacing.Sm).testTag("drama_share_link_preview"),
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = DramaSpacing.Md, vertical = DramaSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(DramaSpacing.Xs),
+        ) {
+            Text(
+                text = url,
+                color = DramaColors.TextSecondary,
+                fontSize = DramaTypeTokens.ChipSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("drama_share_link_preview"),
+            )
+            Text(
+                text = "本地样例链接，暂时无法打开",
+                color = DramaColors.TextTertiary,
+                fontSize = DramaTypeTokens.MicroBadgeSize,
+                modifier = Modifier.testTag("drama_share_local_notice"),
+            )
+        }
     }
 }
 

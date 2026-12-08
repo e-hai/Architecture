@@ -475,18 +475,6 @@ private fun DramaFeedControlsOverlay(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
-            DramaRightActionRail(
-                episode = episode,
-                commentCount = episodeCommentCount,
-                isLiked = isLiked,
-                isFollowed = isFollowed,
-                applyBottomInsets = showBackButton,
-                onToggleFollow = actions.onToggleFollow,
-                onToggleLike = actions.onToggleLike,
-                onOpenComment = { actions.onOpenActionSheet(DramaActionSheetType.COMMENT) },
-                onOpenShare = { actions.onOpenActionSheet(DramaActionSheetType.SHARE) },
-                modifier = Modifier.align(Alignment.BottomEnd),
-            )
             DramaBottomInfoOverlay(
                 episode = episode,
                 instanceKey = instanceKey,
@@ -501,6 +489,18 @@ private fun DramaFeedControlsOverlay(
                 onOpenEpisodePicker = actions.onOpenEpisodePicker,
                 onOpenDramaInfo = actions.onOpenDramaInfo,
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+            DramaRightActionRail(
+                episode = episode,
+                commentCount = episodeCommentCount,
+                isLiked = isLiked,
+                isFollowed = isFollowed,
+                applyBottomInsets = showBackButton,
+                onToggleFollow = actions.onToggleFollow,
+                onToggleLike = actions.onToggleLike,
+                onOpenComment = { actions.onOpenActionSheet(DramaActionSheetType.COMMENT) },
+                onOpenShare = { actions.onOpenActionSheet(DramaActionSheetType.SHARE) },
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }
