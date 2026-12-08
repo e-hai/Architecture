@@ -2,6 +2,7 @@ package xxx.yyy.zzz.core.navigation
 
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.serialization.NavBackStackSerializer
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.PolymorphicSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -10,6 +11,7 @@ import kotlinx.serialization.modules.polymorphic
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @Serializable
@@ -29,6 +31,20 @@ private data class TestDetailKey(
     val id: String,
     val fromTab: Int,
 ) : NavKey
+
+@Serializable
+private data class TestPickResult(
+    val selectedId: String,
+    val index: Int,
+)
+
+private data object TestPickResultKey : NavResultKey<TestPickResult> {
+    override val id: String = "navigator.test.pick"
+    override val serializer: KSerializer<TestPickResult> = TestPickResult.serializer()
+}
+
+private const val RESULT_INDEX_PRIMARY = 3
+private const val RESULT_INDEX_SECONDARY = 7
 
 /**
  * Navigator 与 Navigation 3 返回栈单元测试。
@@ -124,5 +140,86 @@ class NavigatorTest {
 
         assertEquals(original.toList(), restored.toList())
         assertEquals(TestDetailKey(id = "item_42", fromTab = 1), restored.last())
+    }
+
+    @Test
+    fun testGoBackWithResultPopsAndDeliversOnceWithinActiveTab() {
+        val state = NavigationState(startKey = TestKeyA, topLevelKeys = setOf(TestKeyA, TestKeyB))
+        val navigator = Navigator(state)
+        val payload = TestPickResult(selectedId = "item_03", index = RESULT_INDEX_PRIMARY)
+
+        navigator.navigate(TestSubKey1)
+        assertEquals(TestSubKey1, state.currentKey)
+
+        val popped = navigator.goBackWithResult(TestPickResultKey, payload)
+        assertTrue(popped)
+        assertEquals(TestKeyA, state.currentKey)
+        assertTrue(navigator.hasResult(TestPickResultKey))
+        assertEquals(payload, navigator.consumeResult(TestPickResultKey))
+        assertFalse(navigator.hasResult(TestPickResultKey))
+        assertNull(navigator.consumeResult(TestPickResultKey))
+    }
+
+    @Test
+    fun testGoBackWithResultAtRootReturnsFalseAndWritesNoOrphan() {
+        val state = NavigationState(startKey = TestKeyA, topLevelKeys = setOf(TestKeyA, TestKeyB))
+        val navigator = Navigator(state)
+        val payload = TestPickResult(selectedId = "root", index = RESULT_INDEX_PRIMARY)
+
+        assertTrue(state.isAtRoot)
+        val popped = navigator.goBackWithResult(TestPickResultKey, payload)
+
+        assertFalse(popped)
+        assertFalse(navigator.hasResult(TestPickResultKey))
+        assertNull(navigator.consumeResult(TestPickResultKey))
+    }
+
+    @Test
+    fun testGoBackWithResultFromTopLevelTabWritesIntoTargetTabScope() {
+        val state = NavigationState(startKey = TestKeyA, topLevelKeys = setOf(TestKeyA, TestKeyB))
+        val navigator = Navigator(state)
+        val payload = TestPickResult(selectedId = "from_tab_b", index = RESULT_INDEX_SECONDARY)
+
+        navigator.navigate(TestKeyB)
+        assertEquals(TestKeyB, state.currentTopLevelKey)
+
+        val popped = navigator.goBackWithResult(TestPickResultKey, payload)
+        assertTrue(popped)
+        assertEquals(TestKeyA, state.currentTopLevelKey)
+        assertEquals(payload, navigator.consumeResult(TestPickResultKey))
+    }
+
+    @Test
+    fun testSetResultWithPlainGoBackMultiTabIsolationAndClearSubStack() {
+        val state = NavigationState(startKey = TestKeyA, topLevelKeys = setOf(TestKeyA, TestKeyB))
+        val navigator = Navigator(state)
+        val payloadA = TestPickResult(selectedId = "tab_a", index = RESULT_INDEX_PRIMARY)
+        val payloadB = TestPickResult(selectedId = "tab_b", index = RESULT_INDEX_SECONDARY)
+
+        // Tab A 二级页写入结果后退栈（未消费）
+        navigator.navigate(TestSubKey1)
+        navigator.setResult(TestPickResultKey, payloadA)
+        navigator.goBack()
+        assertTrue(navigator.hasResult(TestPickResultKey))
+
+        // 切去 Tab B：应看不到 Tab A 的结果
+        navigator.navigate(TestKeyB)
+        assertFalse(navigator.hasResult(TestPickResultKey))
+        assertNull(navigator.consumeResult(TestPickResultKey))
+
+        // 在 Tab B 压入二级页写入结果，再通过再次点击 Tab B 清空子栈
+        navigator.navigate(TestSubKey2)
+        navigator.setResult(TestPickResultKey, payloadB)
+        assertTrue(navigator.hasResult(TestPickResultKey))
+
+        navigator.navigate(TestKeyB)
+        assertTrue(state.isAtTopLevel)
+        assertFalse(navigator.hasResult(TestPickResultKey))
+        assertNull(navigator.consumeResult(TestPickResultKey))
+
+        // 返回 Tab A：Tab A 未消费的结果不受影响，仍可正常消费
+        navigator.goBack()
+        assertEquals(TestKeyA, state.currentTopLevelKey)
+        assertEquals(payloadA, navigator.consumeResult(TestPickResultKey))
     }
 }

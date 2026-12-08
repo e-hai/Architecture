@@ -43,12 +43,14 @@ fun rememberNavigationState(
                 rememberCoreNavBackStack(savedStateConfiguration, initialKey)
             }
         }
+    val resultStore = rememberNavResultStore(savedStateConfiguration)
 
-    return remember(startKey, topLevelKeys, topLevelStack, subStacks) {
+    return remember(startKey, topLevelKeys, topLevelStack, subStacks, resultStore) {
         NavigationState(
             startKey = startKey,
             topLevelStack = topLevelStack,
             subStacks = subStacks,
+            resultStore = resultStore,
         )
     }
 }
@@ -75,12 +77,14 @@ private fun rememberCoreNavBackStack(
  * @property startKey 应用默认起始根路由 Key
  * @property topLevelStack 顶级路由历史栈
  * @property subStacks 每个顶级路由各自维护的二级返回子栈
+ * @property resultStore 按一级 Tab 作用域隔离的跨页面返回结果存储容器
  */
 @Stable
 class NavigationState(
     val startKey: NavKey,
     val topLevelStack: NavBackStack<NavKey>,
     val subStacks: Map<NavKey, NavBackStack<NavKey>>,
+    val resultStore: NavResultStore = NavResultStore(),
 ) {
     /**
      * 供纯单元测试直接构造内存导航状态的便捷构造函数。
