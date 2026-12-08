@@ -36,6 +36,8 @@ import xxx.yyy.zzz.core.ui.DramaShapes
 import xxx.yyy.zzz.core.ui.DramaSpacing
 import xxx.yyy.zzz.core.ui.DramaStrokes
 import xxx.yyy.zzz.core.ui.DramaTypeTokens
+import xxx.yyy.zzz.core.ui.PlatformShareBridge
+import xxx.yyy.zzz.core.ui.rememberPlatformShareBridge
 import xxx.yyy.zzz.feature.drama.api.DramaEpisode
 
 private const val CLOSE_VERTICAL_PADDING_DP = 6
@@ -196,9 +198,10 @@ internal fun DramaActionSheetsOverlay(
 private fun DramaShareSheetContent(
     episode: DramaEpisode,
     onDismiss: () -> Unit,
+    shareBridge: PlatformShareBridge = rememberPlatformShareBridge(),
 ) {
-    var copied by remember(episode.id) { mutableStateOf(false) }
-    var forwarded by remember(episode.id) { mutableStateOf(false) }
+    val payload = remember(episode.id, episode.dramaId, episode.dramaTitle, episode.episodeNumber) { buildDramaSharePayload(episode) }
+    var outcome by remember(episode.id) { mutableStateOf(DramaShareUiOutcome()) }
 
     Column(
         modifier =
@@ -211,30 +214,57 @@ private fun DramaShareSheetContent(
     ) {
         ActionSheetHeader(
             title = "分享剧集 · 已有 ${episode.metrics.shareCount} 次转发",
-            subtitle = "《${episode.dramaTitle}》 · ${episode.episodeTitle}",
+            subtitle = payload.title,
             closeTag = "drama_share_close",
             onDismiss = onDismiss,
         )
-        Spacer(modifier = Modifier.height(DramaSpacing.Lg))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm),
-        ) {
+        Spacer(modifier = Modifier.height(DramaSpacing.Md))
+        DramaShareUrlPreviewCard(url = payload.url)
+        Spacer(modifier = Modifier.height(DramaSpacing.Md))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DramaSpacing.Sm)) {
             ShareActionButton(
-                label = if (copied) "已复制链接 ✓" else "复制剧集链接",
-                isActive = copied,
+                label = if (outcome.copiedToClipboard) "已复制链接 ✓" else "复制剧集链接",
+                isActive = outcome.copiedToClipboard,
                 tag = "drama_share_copy_button",
-                onClick = { copied = true },
+                onClick = { outcome = performCopyDramaLink(episode, shareBridge, outcome) },
                 modifier = Modifier.weight(1f),
             )
             ShareActionButton(
-                label = if (forwarded) "已生成海报 ✓" else "分享给好友",
-                isActive = forwarded,
+                label = if (outcome.systemShareLaunched) "已唤起系统分享" else "分享给好友",
+                isActive = outcome.systemShareLaunched,
                 tag = "drama_share_forward_button",
-                onClick = { forwarded = true },
+                onClick = { outcome = performShareDramaToFriends(episode, shareBridge, outcome) },
                 modifier = Modifier.weight(1f),
             )
         }
+        outcome.feedbackMessage?.let { message ->
+            Spacer(modifier = Modifier.height(DramaSpacing.Sm))
+            Text(
+                text = message,
+                color = if (outcome.isErrorFeedback) DramaColors.AccentBrand else DramaColors.TextSecondary,
+                fontSize = DramaTypeTokens.ChipSize,
+                modifier = Modifier.testTag("drama_share_feedback"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DramaShareUrlPreviewCard(url: String) {
+    Surface(
+        color = DramaColors.CardSurface,
+        shape = DramaShapes.Small,
+        border = BorderStroke(DramaStrokes.Hairline, DramaColors.BorderSubtle),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = url,
+            color = DramaColors.TextSecondary,
+            fontSize = DramaTypeTokens.ChipSize,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = DramaSpacing.Md, vertical = DramaSpacing.Sm).testTag("drama_share_link_preview"),
+        )
     }
 }
 
