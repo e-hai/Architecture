@@ -50,7 +50,7 @@ flowchart TD
 | **L2** | Kotlin & Swift 6 编译器 | [`KotlinConfiguration.kt`](../../build-logic/convention/src/main/kotlin/project/KotlinConfiguration.kt)、[`iosApp/project.yml`](../../iosApp/project.yml) | Kotlin JVM/KMP/K-N `allWarningsAsErrors = true`；Xcode `SWIFT_TREAT_WARNINGS_AS_ERRORS: "YES"` |
 | **L3** | `Detekt 2.0.0-alpha.3` + `Compose Rules 0.6.8` | [`DetektConfiguration.kt`](../../build-logic/convention/src/main/kotlin/project/DetektConfiguration.kt)、[`config/detekt/detekt.yml`](../../config/detekt/detekt.yml) | 22 个模块全源集（`src/**`）圈复杂度、长函数、`GlobalCoroutineUsage`、`UnsafeCallOnNullableType`、`UnstableCollections`（配合 `ImmutableList`/`ImmutableSet`）与 Compose 最佳实践 |
 | **L4** | `Android Lint` | [`config/lint/lint.xml`](../../config/lint/lint.xml) | `lintDevDebug` & `lintProdRelease`（`warningsAsErrors = true`、`abortOnError = true`） |
-| **L5** | `verifyArchitecture` | [`ArchitectureVerificationPlugin.kt`](../../build-logic/convention/src/main/kotlin/ArchitectureVerificationPlugin.kt) | 11 大架构红线：9 大 Kit 纯 `commonMain`、双端原生 SDK 隔离、单向依赖、Fake over Mock、AGP 9.0 防回退、`doInit*` Obj-C 导出防改名、禁绕过 `CoreLog` 裸打日志、双端 Delegate 对称性、Feature 禁直引 DTO/Entity、Swift 可见 `suspend`/`throw` 强制 `@Throws` 契约 |
+| **L5** | `verifyArchitecture` | [`ArchitectureVerificationPlugin.kt`](../../build-logic/convention/src/main/kotlin/ArchitectureVerificationPlugin.kt) | 12 大架构红线：9 大 Kit 纯 `commonMain`、双端原生 SDK 隔离、单向依赖、Fake over Mock、AGP 9.0 防回退、`doInit*` Obj-C 导出防改名、禁绕过 `CoreLog` 裸打日志、双端 Delegate 对称性、Feature 禁直引 DTO/Entity、Swift 可见 `suspend`/`throw` 强制 `@Throws` 契约、依赖准入白名单（`gradle/dependency-allowlist.txt`） |
 | **L6** | `./kmp check` & CI | [`kmp`](../../kmp)、[`scripts/internal/check_quality.sh`](../../scripts/internal/check_quality.sh)、[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | 统一本地秒级拦截（`--fast`）与完整双端发版验证（`--full`），涵盖领域契约单测与双端 `runComposeUiTest` Compose UI 交互测试（Android Host Robolectric + iOS Simulator） |
 
 ---
@@ -82,7 +82,7 @@ flowchart TD
 ## 5. 验收与豁免原则 (Verification & Exemption Policy)
 1. **禁止全局禁用规则**：不得在 `detekt.yml`、`lint.xml` 或 `.swiftlint.yml` 中关闭全局安全/缺陷规则；仅允许针对跨端工程惯例做局部微调（如放行 `@Composable` 大驼峰命名、忽略已托管的依赖升级巡检 `GradleDependency`）。
 2. **局部 `@Suppress` 必须附带中文说明**：例如释放/裁剪桩 `DebugPanelBridge.kt` 或第三方 SDK 兜底 `catch (t: Throwable)` 时，必须精准到具体规则名并写明工程原因。
-3. **架构红线零豁免**：`verifyArchitecture` 涉及的十一项红线（范式 A 隔离、Android/iOS 双端原生 SDK 隔离、模块单向依赖、Fake over Mock、AGP 9 规范、Obj-C `doInit*` 命名、禁绕过 `CoreLog` 裸打日志、双端 Delegate 对称性、Feature 数据层 DTO/Entity 边界、Swift 可见 API 强制 `@Throws` 契约）不允许绕过。
+3. **架构红线零豁免**：`verifyArchitecture` 涉及的十二项红线（范式 A 隔离、Android/iOS 双端原生 SDK 隔离、模块单向依赖、Fake over Mock、AGP 9 规范、Obj-C `doInit*` 命名、禁绕过 `CoreLog` 裸打日志、双端 Delegate 对称性、Feature 数据层 DTO/Entity 边界、Swift 可见 API 强制 `@Throws` 契约、依赖准入白名单）不允许绕过。
 
 ---
 
