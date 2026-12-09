@@ -235,6 +235,17 @@ dependencyResolutionManagement {
    - **纯 Swift 6 框架（如 SwiftUI, StoreKit 2）与带有纯 Swift 特性的 SPM 库对 Kotlin/Native 物理不可见**；
    - 架构严禁强行使用残缺的 `@objc expect/actual` 伪互操作，必须坚决采用 **接口契约（Interface）+ 宿主运行期依赖注入（Delegate Pattern）**。
 
+### 5.1 跨端实现四档选型对照表
+
+| 场景特征 | 推荐实现方案 | 仓库内对应示例 | 选型边界说明 |
+| :--- | :--- | :--- | :--- |
+| **无平台差异** | 直接写 `commonMain` | `core:model`、`core:navigation`、`features:*` | 纯 Kotlin 逻辑、CMP 共享 UI，或直接消费已有 KMP 库 |
+| **依赖平台、逻辑简单且 iOS 仅用系统 C / Obj-C API** | `expect / actual` | `core:database`、`core:datastore`、`core:network`、`core:ui` | 取沙盒路径、切换 Ktor 引擎、剪贴板、`UIActivityViewController` 等轻量入口 |
+| **底层稳定、无 UI 上下文的 C / Obj-C 底座** | `cinterop` 封装为独立 KMP 库（或直连现成 KMP 产物） | `core:pag`（直连 `PagKit` / `libpag`）、Room 内置 SQLite | 适合编解码/渲染等稳定底座；若绑定 `Activity` / `UIViewController` 或迭代频繁则转入下一档 |
+| **涉及纯 Swift（无论简单复杂）、重型三方 SDK 或需 Fake 单测** | `commonMain` `interface` + 宿主运行期依赖注入 | 9 大原生 Kit（`Core*` 门面 + `Android*Delegate` / `Ios*Delegate`） | 哪怕只有一行纯 Swift（如 `StoreKit 2`、`CryptoKit`）也物理不可见于 `iosMain`，必须通过宿主注入回 KMP |
+
+> **一句话原则**：无平台差异放 `commonMain`；系统简单能力用 `expect / actual`；底层 C/Obj-C 底座可走 `cinterop`；沾到纯 Swift、重型三方 SDK、宿主 UI 上下文或需要 `Fake` 单测，一律 `interface` + 宿主运行期注入。
+
 ---
 
 ## 6. 离线优先与数据流设计 (Offline-First Architecture)
