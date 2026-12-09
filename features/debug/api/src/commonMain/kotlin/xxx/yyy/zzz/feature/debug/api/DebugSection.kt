@@ -8,9 +8,10 @@ import androidx.compose.runtime.Composable
 enum class DebugCategory(
     val title: String,
 ) {
-    MEDIA_ANIMATION("2. 动效与媒体渲染 (CorePag)"),
-    KITS("3. 商业化与基础设施 Kit 联调实验室"),
-    SANDBOX("4. 弱网模拟与本地存储沙盒"),
+    CORE_CAPABILITIES("2. 跨端通用能力验证示例 (M-01 / M-02)"),
+    MEDIA_ANIMATION("3. 动效与媒体渲染 (CorePag)"),
+    KITS("4. 商业化与基础设施 Kit 联调实验室"),
+    SANDBOX("5. 弱网模拟与本地存储沙盒"),
 }
 
 /**
