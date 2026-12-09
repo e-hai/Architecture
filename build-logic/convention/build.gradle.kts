@@ -27,6 +27,8 @@ dependencies {
     compileOnly(libs.room.gradlePlugin)
     compileOnly(libs.spotless.gradlePlugin)
     compileOnly(libs.detekt.gradlePlugin)
+
+    testImplementation(libs.kotlin.test)
 }
 
 tasks.withType<KotlinCompile>().configureEach {

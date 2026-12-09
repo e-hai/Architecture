@@ -1,0 +1,124 @@
+# ==============================================================================
+# 工程依赖准入白名单 (Dependency Allowlist - L5 verifyArchitecture 门禁契约)
+#
+# 规则说明：
+# 1. 升级已有白名单库/插件/iOS SPM 包的版本号：无需审批，无需修改本文件（仅在 PR 描述声明）。
+# 2. 新增任何三方 Gradle 库、外部 Gradle 插件或 iOS SPM 包：
+#    须先提交选型说明，经项目负责人确认并补齐 docs/adr/ 后，方可同步登记至本文件。
+# 3. 格式说明：
+#    - [gradle-libraries] : 仅填写 group:name（不含版本号）
+#    - [gradle-plugins]   : 仅填写外部插件 id（不含版本号；build-logic 内部约定插件自动豁免）
+#    - [ios-spm-packages] : 填写 PackageName = url_or_path（不含版本号，对齐 iosApp/project.yml）
+# ==============================================================================
+
+[gradle-libraries]
+# Kotlinx
+org.jetbrains.kotlinx:kotlinx-collections-immutable
+org.jetbrains.kotlinx:kotlinx-coroutines-core
+org.jetbrains.kotlinx:kotlinx-serialization-json
+
+# Ktor
+io.ktor:ktor-client-core
+io.ktor:ktor-client-okhttp
+io.ktor:ktor-client-darwin
+io.ktor:ktor-client-content-negotiation
+io.ktor:ktor-serialization-kotlinx-json
+io.ktor:ktor-client-logging
+
+# Room KMP
+androidx.room:room-runtime
+androidx.room:room-compiler
+androidx.sqlite:sqlite-bundled
+
+# DataStore KMP
+androidx.datastore:datastore-preferences-core
+
+# Koin
+io.insert-koin:koin-core
+io.insert-koin:koin-android
+io.insert-koin:koin-compose
+io.insert-koin:koin-compose-viewmodel
+
+# Lifecycle (KMP)
+org.jetbrains.androidx.lifecycle:lifecycle-viewmodel
+org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose
+org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3
+
+# Navigation 3 & SavedState (KMP)
+androidx.navigation3:navigation3-runtime
+org.jetbrains.androidx.navigation3:navigation3-ui
+androidx.savedstate:savedstate
+
+# Compose Multiplatform
+org.jetbrains.compose.runtime:runtime
+org.jetbrains.compose.foundation:foundation
+org.jetbrains.compose.material3:material3
+org.jetbrains.compose.ui:ui
+org.jetbrains.compose.components:components-resources
+
+# Android App Host Specific
+androidx.activity:activity-compose
+androidx.core:core-ktx
+androidx.profileinstaller:profileinstaller
+androidx.work:work-runtime
+androidx.work:work-runtime-ktx
+
+# e-hai Kits (Android GitHub Packages AARs)
+com.github.e-hai.AnalyticsKit-Android:analytics-firebase
+com.kit.abtesting:abtesting-firebase
+com.github.e-hai:crashreport
+com.github.e-hai:mmp-appsflyer
+com.github.e-hai.AdsKit-Android:adskit-admob
+com.github.e-hai:paykit
+com.github.e-hai:pushkit
+com.github.e-hai:logkit
+com.github.e-hai:video
+io.github.e-hai:pagkit
+
+# Coil 3 Image Loading (KMP)
+io.coil-kt.coil3:coil-compose
+io.coil-kt.coil3:coil-network-ktor3
+
+# Testing
+androidx.compose.ui:ui-test-manifest
+org.jetbrains.compose.ui:ui-test
+org.robolectric:robolectric
+app.cash.turbine:turbine
+org.jetbrains.kotlin:kotlin-test
+org.jetbrains.kotlinx:kotlinx-coroutines-test
+
+# Gradle Plugins Artifacts (used in build-logic)
+com.android.tools.build:gradle
+org.jetbrains.kotlin:kotlin-gradle-plugin
+org.jetbrains.compose:compose-gradle-plugin
+org.jetbrains.kotlin:compose-compiler-gradle-plugin
+com.google.devtools.ksp:symbol-processing-gradle-plugin
+androidx.room:room-gradle-plugin
+com.diffplug.spotless:spotless-plugin-gradle
+dev.detekt:detekt-gradle-plugin
+io.nlopez.compose.rules:detekt
+
+[gradle-plugins]
+com.android.application
+com.android.kotlin.multiplatform.library
+org.jetbrains.kotlin.multiplatform
+org.jetbrains.kotlin.plugin.serialization
+org.jetbrains.kotlin.plugin.compose
+org.jetbrains.compose
+com.google.devtools.ksp
+androidx.room
+com.diffplug.spotless
+dev.detekt
+com.google.gms.google-services
+
+[ios-spm-packages]
+LogKit = https://github.com/e-hai/LogKit-iOS.git
+CrashReportKit = https://github.com/e-hai/CrashReportKit-iOS.git
+AnalyticsKit = https://github.com/e-hai/AnalyticsKit-iOS.git
+AbTestingKit = https://github.com/e-hai/AbTestingKit-iOS.git
+MmpKit = https://github.com/e-hai/MmpKit-iOS.git
+AdsKit = https://github.com/e-hai/AdsKit-iOS.git
+PayKit = https://github.com/e-hai/PayKit-iOS.git
+PushKit = https://github.com/e-hai/PushKit-iOS.git
+VideoKit = https://github.com/e-hai/VideoKit-iOS.git
+LibPag = Vendor/LibPag

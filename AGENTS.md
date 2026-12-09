@@ -83,3 +83,20 @@
 - **禁止降级与空断言 (No Weakened Assertions)**：严禁引入运行时 Mock 框架（坚持 `Fake over Mock`），严禁通过删除用例、跳过测试或放宽断言来换取门禁通过；
 - **收口实测门禁**：所有改动完成后必须在最终代码上实跑 `./kmp check --fast`（覆盖 `shellcheck`、`scripts/tests/` Python 单测、Config Studio JS 校验、`verifyArchitecture`、`spotlessCheck`、`detekt`、`swiftlint --strict`）；涉及发版、编译、Kit 装配与跨端接口变更时必须完整通过 `./kmp check --full`（含 Android `lintDevDebug`/`lintProdRelease`/R8 与 iOS `xcodebuild test`/`build`）。
 - **质量体系文档**：完整 L1~L6 门禁边界与排障见 `docs/sop/0002-code-quality-and-static-analysis.md`。
+
+### 9. 新需求技术选型与依赖治理 (Tech Selection & Dependency Governance)
+- **选型依据优先级**：需求方给出的验收标准与红线 > 本文件 > `docs/adr/*`（已定技术决策）> `docs/sop/*`（操作规范）> 仓库内已有的同类实现。上级依据已覆盖的问题，不得另起方案。
+- **复用优先 (Reuse First)**：动手前必须先检索以下清单，并在方案中写明复用了哪些已有能力：
+  - Gradle 依赖：`gradle/libs.versions.toml` 与 `gradle/dependency-allowlist.txt`；
+  - iOS 依赖：`iosApp/project.yml` 的 `packages` 段；
+  - 已有门面与组件：`core/*`（如 `CoreLog`、`CoreAnalytics`、`PlatformShareBridge`、`NavResultEffect` 等）；
+  - 同类实现：在 `features/*` 与 `core/*` 中搜索相近功能，沿用其结构与写法。
+- **已定领域一律沿用 ADR 选型**：共享 UI（Compose Multiplatform，ADR-0003）、网络 / 数据库 / 本地存储（Ktor / Room / DataStore，ADR-0005）、依赖注入（Koin，ADR-0006）、测试（手写 Fake，ADR-0007）、导航（Navigation 3，ADR-0011）、原生能力接入（`Core*` 门面 + 宿主 Delegate，ADR-0004 / ADR-0008 / ADR-0010）。严禁在这些领域引入同类的第二个库，也不得手写平行实现。
+- **决策阶梯**：
+  1. 已有库或 `core` 门面能满足 → 直接使用；
+  2. 需要新的原生能力 → 按第 4 节「范式 A / 范式 B」扩展 `core` 门面，严禁在业务层直接引入原生 SDK；
+  3. 以上都无法满足 → 才可申请新增依赖（见下条）。
+- **新增依赖准入**：开发者与 AI 助手均**不得自行新增**任何三方库（含 Gradle 依赖、外部 Gradle 插件、iOS SPM 包）。必须先提交选型说明，内容包括：现有方案为何不够、候选库对比（KMP 支持、维护活跃度、包体积、许可证、隐私合规，参见 `docs/sop/0005-third-party-sdks-and-privacy-compliance.md`）。经项目负责人确认并补齐对应 ADR 后，再同步修改 `gradle/dependency-allowlist.txt` 与依赖配置。版本号统一放在 `gradle/libs.versions.toml`，禁止在 `build.gradle.kts` 中硬编码依赖坐标。
+- **既有依赖版本升级**：升级已在 `gradle/dependency-allowlist.txt` 登记的库、插件或 iOS SPM 包版本，**无需额外审批或修改白名单**，仅需在 PR 描述中声明并在目标端回归验证即可。
+- **交付自检**：PR 描述中必须声明「依赖变更：无」，或列出新增 / 升级的依赖（新增项需附 ADR 链接）。提交前检查 `gradle/libs.versions.toml`、`gradle/dependency-allowlist.txt`、`**/build.gradle.kts` 与 `iosApp/project.yml` 的 diff。
+- **自动化门禁**：`verifyArchitecture` 第 12 项红线已在构建期强制校验 `gradle/dependency-allowlist.txt`、`gradle/libs.versions.toml`、`*.gradle.kts`（禁止硬编码坐标与未准入插件）及 `iosApp/project.yml` `packages`（未准入或篡改源地址的 SPM 包将直接阻断构建与提交）。

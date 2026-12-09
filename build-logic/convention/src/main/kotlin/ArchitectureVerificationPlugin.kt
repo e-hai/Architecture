@@ -5,14 +5,14 @@ import java.io.File
 
 /**
  * 工程架构红线自动化校验插件（L5 门禁）。
- * 挂载于根工程，提供 `./gradlew verifyArchitecture` 任务，强制守护 AGENTS.md 中的十一项核心架构边界。
+ * 挂载于根工程，提供 `./gradlew verifyArchitecture` 任务，强制守护 AGENTS.md 中的十二项核心架构边界。
  */
 class ArchitectureVerificationPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         target.tasks.register("verifyArchitecture") {
             group = "verification"
             description =
-                "校验 KMP 三级模块化隔离、9 大原生委托 Kit 纯 commonMain 约束、Fake over Mock、AGP 9.0、Obj-C init 命名、iOS SDK 隔离、禁裸日志、Delegate 对称性、数据层边界与 Swift @Throws 契约。"
+                "校验 KMP 三级模块化隔离、9 大原生委托 Kit 纯 commonMain 约束、Fake over Mock、AGP 9.0、Obj-C init 命名、iOS SDK 隔离、禁裸日志、Delegate 对称性、数据层边界、Swift @Throws 契约与依赖准入白名单。"
 
             val rootDir = target.rootDir
             doLast {
@@ -28,6 +28,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                 checkDelegateSymmetry(rootDir, violations)
                 checkFeatureDataLayerBoundary(rootDir, violations)
                 checkSwiftThrowsContract(rootDir, violations)
+                DependencyAllowlistChecker.check(rootDir, violations)
 
                 if (violations.isNotEmpty()) {
                     val report = violations.joinToString(separator = "\n") { "  - $it" }
@@ -35,7 +36,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                         "架构红线校验失败（发现 ${violations.size} 处违规）：\n$report",
                     )
                 }
-                logger.lifecycle("[verifyArchitecture] 全部 11 项架构红线校验通过。")
+                logger.lifecycle("[verifyArchitecture] 全部 12 项架构红线校验通过。")
             }
         }
     }
