@@ -65,6 +65,8 @@ private const val CONSOLE_LOG_TEXT_COLOR = 0xFF00FF66
 fun DebugScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    navResultSummary: String? = null,
+    onOpenResultPicker: (() -> Unit)? = null,
 ) {
     val koin = getKoin()
     val appConfig: AppConfig = koinInject()
@@ -89,15 +91,7 @@ fun DebugScreen(
         val displayEntry = "[$tag][$level] $message"
         consoleLogs.add(displayEntry)
         if (consoleLogs.size > MAX_CONSOLE_LOGS) consoleLogs.removeAt(0)
-
-        when (level.uppercase()) {
-            "V", "VERBOSE" -> CoreLog.v(tag, message)
-            "D", "DEBUG" -> CoreLog.d(tag, message)
-            "W", "WARN" -> CoreLog.w(tag, message)
-            "E", "ERROR" -> CoreLog.e(tag, message)
-            "WTF" -> CoreLog.wtf(tag, message)
-            else -> CoreLog.i(tag, message)
-        }
+        dispatchLogToCore(tag = tag, message = message, level = level)
     }
 
     LaunchedEffect(consoleLogs.size) {
@@ -116,13 +110,16 @@ fun DebugScreen(
 
         DebugCategory.entries.forEach { category ->
             val categorySections = sectionsByCategory[category].orEmpty()
-            if (categorySections.isNotEmpty()) {
+            val showNavSample = category == DebugCategory.CORE_CAPABILITIES && onOpenResultPicker != null
+            if (categorySections.isNotEmpty() || showNavSample) {
                 item(key = category.name) {
                     DebugCategoryCard(
                         category = category,
                         sections = categorySections.toImmutableList(),
                         emitLog = ::emitLog,
                         modifier = Modifier.testTag("debug_category_${category.name}"),
+                        navResultSummary = if (showNavSample) navResultSummary else null,
+                        onOpenResultPicker = if (showNavSample) onOpenResultPicker else null,
                     )
                 }
             }
@@ -246,12 +243,30 @@ private fun AppConfigCard(
     }
 }
 
+private fun dispatchLogToCore(
+    tag: String,
+    message: String,
+    level: String,
+) {
+    when (level.uppercase()) {
+        "V", "VERBOSE" -> CoreLog.v(tag, message)
+        "D", "DEBUG" -> CoreLog.d(tag, message)
+        "W", "WARN" -> CoreLog.w(tag, message)
+        "E", "ERROR" -> CoreLog.e(tag, message)
+        "WTF" -> CoreLog.wtf(tag, message)
+        else -> CoreLog.i(tag, message)
+    }
+}
+
+@Suppress("LongParameterList")
 @Composable
 private fun DebugCategoryCard(
     category: DebugCategory,
     sections: ImmutableList<DebugSection>,
     emitLog: (tag: String, message: String, level: String) -> Unit,
     modifier: Modifier = Modifier,
+    navResultSummary: String? = null,
+    onOpenResultPicker: (() -> Unit)? = null,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -260,12 +275,51 @@ private fun DebugCategoryCard(
         Column(modifier = Modifier.padding(12.dp)) {
             Text(category.title, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
+            if (onOpenResultPicker != null) {
+                NavResultSampleBlock(
+                    navResultSummary = navResultSummary.orEmpty(),
+                    onOpenResultPicker = onOpenResultPicker,
+                    emitLog = emitLog,
+                )
+                if (sections.isNotEmpty()) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                }
+            }
             sections.forEachIndexed { index, section ->
                 if (index > 0) {
                     Spacer(modifier = Modifier.height(10.dp))
                 }
                 section.Content(emitLog)
             }
+        }
+    }
+}
+
+@Composable
+private fun NavResultSampleBlock(
+    navResultSummary: String,
+    onOpenResultPicker: () -> Unit,
+    emitLog: (tag: String, message: String, level: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("M-01 跨页面返回结果通道:", style = MaterialTheme.typography.labelMedium)
+        Text(
+            text = navResultSummary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("debug_nav_result_status"),
+        )
+        Button(
+            onClick = {
+                emitLog("NAV", "跳转二级选择页 (requestTag=debug_sample_req_01)", "I")
+                onOpenResultPicker()
+            },
+            modifier = Modifier.testTag("debug_open_picker_button"),
+        ) {
+            Text("打开二级选择页 (带参跳转)")
         }
     }
 }
