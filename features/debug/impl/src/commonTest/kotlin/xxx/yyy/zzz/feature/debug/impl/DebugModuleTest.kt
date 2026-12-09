@@ -19,6 +19,7 @@ class DebugModuleTest {
         val sections = koinApp.koin.getAll<DebugSection>()
         val ids = sections.map { it.id }.toSet()
 
+        assertTrue("share_bridge" in ids, "ShareBridgeDebugSection should be registered")
         assertTrue("infra" in ids, "InfraDebugSection should be registered")
         // [KIT:pag:START]
         assertTrue("pag" in ids, "PagDebugSection should be registered")

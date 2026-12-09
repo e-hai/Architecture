@@ -6,6 +6,7 @@ import org.koin.core.module.Module
 import xxx.yyy.zzz.core.navigation.NavKey
 import xxx.yyy.zzz.core.navigation.Navigator
 import xxx.yyy.zzz.feature.debug.api.DebugNavKey
+import xxx.yyy.zzz.feature.debug.api.DebugPickerNavKey
 import xxx.yyy.zzz.feature.debug.impl.debugModule
 import xxx.yyy.zzz.feature.debug.impl.navigation.debugEntry
 
@@ -30,11 +31,12 @@ internal object DebugPanelBridge {
         }
 
     /** 判断给定路由键是否为调试控制台路由。 */
-    fun isDebugKey(key: NavKey): Boolean = key is DebugNavKey
+    fun isDebugKey(key: NavKey): Boolean = key is DebugNavKey || key is DebugPickerNavKey
 
     /** 向跨平台导航状态序列器注册调试控制台路由键。 */
     fun PolymorphicModuleBuilder<NavKey>.registerDebugNavKey() {
         subclass(DebugNavKey::class, DebugNavKey.serializer())
+        subclass(DebugPickerNavKey::class, DebugPickerNavKey.serializer())
     }
 
     /** 向 Navigation 3 注册调试控制台页面入口。 */

@@ -7,6 +7,7 @@ import org.koin.dsl.bind
 import org.koin.dsl.module
 import xxx.yyy.zzz.feature.debug.api.DebugSection
 import xxx.yyy.zzz.feature.debug.impl.sections.InfraDebugSection
+import xxx.yyy.zzz.feature.debug.impl.sections.ShareBridgeDebugSection
 // [KIT_SECTIONS_IMPORTS_START]
 // [KIT:abtesting:START]
 import xxx.yyy.zzz.feature.debug.impl.sections.AbTestingDebugSection
@@ -43,6 +44,7 @@ import xxx.yyy.zzz.feature.debug.impl.sections.VideoDebugSection
  */
 val debugModule =
     module {
+        single(named("share_bridge")) { ShareBridgeDebugSection() } bind DebugSection::class
         single(named("infra")) { InfraDebugSection() } bind DebugSection::class
 
         // [KIT_SECTIONS_REGISTER_START]
