@@ -154,26 +154,12 @@
       overflow: hidden;
     }
 
-    .panel-head {
+    .panel-actions-bar {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       gap: 12px;
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .panel-title {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .panel-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
+      padding: 12px 16px 0;
     }
 
     .link-btn {
@@ -226,8 +212,14 @@
       background: var(--accent);
     }
 
-    .btn:disabled {
-      opacity: 0.45;
+    .btn:disabled,
+    .btn-primary:disabled,
+    .btn:disabled:hover,
+    .btn-primary:disabled:hover {
+      background: #e8e8ed;
+      border-color: #e8e8ed;
+      color: #a1a1a6;
+      opacity: 1;
       cursor: not-allowed;
     }
 
@@ -387,10 +379,8 @@
     }
 
     .acc-item > summary {
+      display: block;
       list-style: none;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
       padding: 10px 16px;
       cursor: pointer;
       font-size: 13px;
@@ -399,12 +389,22 @@
       user-select: none;
     }
 
-    .acc-item > summary::-webkit-details-marker {
+    .acc-item > summary::-webkit-details-marker,
+    .acc-item > summary::marker {
       display: none;
+      content: "";
     }
 
     .acc-item > summary:hover {
       background: var(--surface-alt);
+    }
+
+    .acc-summary-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      gap: 12px;
     }
 
     .acc-left {
@@ -424,6 +424,9 @@
     }
 
     .acc-status {
+      margin-left: auto;
+      text-align: right;
+      flex-shrink: 0;
       font-size: 12px;
       color: var(--muted);
       font-weight: 400;
@@ -535,9 +538,6 @@
 
     <!-- Prod 锁定卡（仅 CLI 以 --env prod 启动且仓库未立项时可见） -->
     <section id="card-prod-locked" class="panel" hidden>
-      <div class="panel-head">
-        <h1 class="panel-title">Prod 已锁定</h1>
-      </div>
       <div class="inline-card">
         <p class="inline-card-line">需先完成「立项」（当前包名仍为 xxx.yyy.zzz）</p>
       </div>
@@ -545,9 +545,6 @@
 
     <!-- Prod 内联确认卡 -->
     <section id="card-prod-confirm" class="panel" hidden>
-      <div class="panel-head">
-        <h1 class="panel-title">解锁 Prod 正式配置</h1>
-      </div>
       <div class="inline-card">
         <p class="inline-card-line">写入位置 = prod.local.xcconfig（不入库）</p>
         <label class="check-row" for="prod-confirm-checkbox">
@@ -563,12 +560,9 @@
 
     <!-- 主内容表单（立项屏 / Dev / Prod 共用单主 CTA 容器） -->
     <form id="studio-form" class="panel" method="POST" novalidate hidden>
-      <div class="panel-head">
-        <h1 id="view-title" class="panel-title">项目立项</h1>
-        <div class="panel-actions">
-          <button type="button" id="btn-validate-only" class="link-btn">校验</button>
-          <button type="submit" id="btn-primary-submit" class="btn btn-primary">创建项目</button>
-        </div>
+      <div class="panel-actions-bar">
+        <button type="button" id="btn-validate-only" class="link-btn">校验</button>
+        <button type="submit" id="btn-primary-submit" class="btn btn-primary">创建项目</button>
       </div>
 
       <!-- 阶段 1：立项屏 -->
@@ -657,8 +651,10 @@
           <!-- Firebase -->
           <details id="card-firebase" class="acc-item">
             <summary>
-              <span class="acc-left"><span class="acc-chevron">▶</span>Firebase</span>
-              <span id="badge-firebase" class="acc-status">未接入</span>
+              <span class="acc-summary-inner">
+                <span class="acc-left"><span class="acc-chevron">▶</span>Firebase</span>
+                <span id="badge-firebase" class="acc-status">未接入</span>
+              </span>
             </summary>
             <div class="acc-body">
               <p class="group-note" id="note-firebase">拖入或选择控制台文件（自动核验 APP_ID 一致性）。</p>
@@ -697,8 +693,10 @@
           <!-- AdMob -->
           <details id="card-admob" class="acc-item">
             <summary>
-              <span class="acc-left"><span class="acc-chevron">▶</span>AdMob</span>
-              <span id="badge-admob" class="acc-status">未接入</span>
+              <span class="acc-summary-inner">
+                <span class="acc-left"><span class="acc-chevron">▶</span>AdMob</span>
+                <span id="badge-admob" class="acc-status">未接入</span>
+              </span>
             </summary>
             <div class="acc-body">
               <p class="group-note">App ID 用 ~ 分隔，广告位用 / 分隔；Prod 禁止 3940256099942544 测试 ID。</p>
@@ -726,8 +724,10 @@
           <!-- AppsFlyer -->
           <details id="card-mmp" class="acc-item">
             <summary>
-              <span class="acc-left"><span class="acc-chevron">▶</span>AppsFlyer</span>
-              <span id="badge-mmp" class="acc-status">未接入</span>
+              <span class="acc-summary-inner">
+                <span class="acc-left"><span class="acc-chevron">▶</span>AppsFlyer</span>
+                <span id="badge-mmp" class="acc-status">未接入</span>
+              </span>
             </summary>
             <div class="acc-body">
               <div class="grid-2">
@@ -740,8 +740,10 @@
           <!-- 内购 -->
           <details id="card-pay" class="acc-item">
             <summary>
-              <span class="acc-left"><span class="acc-chevron">▶</span>内购</span>
-              <span id="badge-pay" class="acc-status">未接入</span>
+              <span class="acc-summary-inner">
+                <span class="acc-left"><span class="acc-chevron">▶</span>内购</span>
+                <span id="badge-pay" class="acc-status">未接入</span>
+              </span>
             </summary>
             <div class="acc-body">
               <div class="grid-3">
@@ -755,8 +757,10 @@
           <!-- 签名与高级 -->
           <details id="card-advanced" class="acc-item">
             <summary>
-              <span class="acc-left"><span class="acc-chevron">▶</span>签名与高级</span>
-              <span id="badge-advanced" class="acc-status">日志开</span>
+              <span class="acc-summary-inner">
+                <span class="acc-left"><span class="acc-chevron">▶</span>签名与高级</span>
+                <span id="badge-advanced" class="acc-status">日志开</span>
+              </span>
             </summary>
             <div class="acc-body">
               <p class="group-note">源码包名：<code id="ro-package-name">xxx.yyy.zzz</code>；正式 .jks 通过 ./kmp keystore 注入。</p>
@@ -1097,27 +1101,18 @@
       $("view-env").hidden = inInit;
       $("ro-package-name").textContent = state.packageName || "xxx.yyy.zzz";
 
-      const titleEl = $("view-title");
       const submitBtn = $("btn-primary-submit");
       const validateBtn = $("btn-validate-only");
 
       if (BOOTSTRAP.mode !== "server") {
-        titleEl.textContent = "Dev 配置";
         submitBtn.textContent = "保存";
         submitBtn.disabled = true;
         validateBtn.disabled = false;
       } else if (inInit) {
-        titleEl.textContent = "项目立项";
         submitBtn.textContent = state.busy ? "创建中…" : "创建项目";
         validateBtn.disabled = state.busy;
         refreshInitDerivedPreview();
-      } else if (state.env === "dev") {
-        titleEl.textContent = "Dev 配置";
-        submitBtn.textContent = state.busy ? "保存中…" : "保存";
-        submitBtn.disabled = state.busy;
-        validateBtn.disabled = state.busy;
       } else {
-        titleEl.textContent = "Prod 配置";
         submitBtn.textContent = state.busy ? "保存中…" : "保存";
         submitBtn.disabled = state.busy;
         validateBtn.disabled = state.busy;
