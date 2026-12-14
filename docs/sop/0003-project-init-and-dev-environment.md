@@ -36,8 +36,8 @@
 
 ```mermaid
 flowchart TD
-    A["1. 配置 GitHub Packages 凭证\n(~/.gradle/gradle.properties 或环境变量)"] --> B["2A. 首次立项与 Dev 配置: ./kmp studio dev\n(或命令行运行 ./kmp init)"]
-    B --> B2["2B. 上线前 Prod 配置导入: ./kmp studio prod\n(仅写入 gitignored 的 config/prod.local.xcconfig)"]
+    A["1. 配置 GitHub Packages 凭证\n(~/.gradle/gradle.properties 或环境变量)"] --> B["2A. 阶段 1 立项 → 阶段 2 Dev 配置: ./kmp studio dev\n(或先命令行 ./kmp init)"]
+    B --> B2["2B. 阶段 3 独立 Prod 配置: ./kmp studio prod\n(未立项自动锁定；仅写入 gitignored 的 prod.local.xcconfig)"]
     B2 --> C["3. 激活本地质量门禁\n./kmp check --install-hooks"]
     C --> D["4. 验证静态与单测基准\n./kmp check --fast"]
     D --> E["5A. Android 首跑\nassembleDevDebug"]
@@ -64,14 +64,18 @@ export GITHUB_TOKEN="<你的_GitHub_PAT>"
 
 #### 方式 0（推荐，可视化本地直写）：零依赖 Web Config Studio（双端单一真源 + Dev/Prod 物理隔离）
 工程采用统一配置文件格式（[`config/dev.xcconfig`](../../config/dev.xcconfig) 与 [`config/prod.xcconfig`](../../config/prod.xcconfig)），由 Android Gradle 与 iOS Xcode 原生直读，**无需中间转换脚本**，同时提供本机启动的网页配置台（[`kmp`](../../kmp) + [`scripts/internal/config_studio.py`](../../scripts/internal/config_studio.py) + [`tools/config-studio/index.html`](../../tools/config-studio/index.html)）：
-1. **严格按 `--env` 启动本地直写服务**：执行以下命令后自动在浏览器打开 `127.0.0.1` 配置台并物理锁定目标环境：
-   - **首次立项与 Dev 配置**：执行 `./kmp studio dev`（等价于 `--env dev`），可一站式完成项目重命名/Kit 裁剪、修改 [`config/dev.xcconfig`](../../config/dev.xcconfig) 及拖拽上传校验 Dev Firebase 配置；
-   - **上线前 Prod 导入**：执行 `./kmp studio prod`（等价于 `--env prod`），仅展示并写入被 `.gitignore` 忽略的 `config/prod.local.xcconfig` 与 Prod Firebase 配置，不触碰任何 Dev 文件或仓库模板；
+1. **严格按三阶段与 `--env` 物理隔离启动**：执行以下命令后自动在浏览器打开 `127.0.0.1` 配置台，界面按三阶段进度条清晰拆分且绝不支持页内切换环境：
+   - **阶段 1（项目立项）+ 阶段 2（Dev 配置）**：执行 `./kmp studio dev`（等价于 `--env dev`）：
+     - 若检测到仍为 `xxx.yyy.zzz` 模板态，页面**仅展示阶段 1 立项表单**（工程基础名称、代码命名空间、调试面板与 10 大 Kit 开关，配只读推导预览与提交前二次确认弹窗），不重复展示 `APP_ID`/`APP_NAME` 等环境卡片；
+     - 立项提交仅执行 `init_project.sh`，完成后自动展开**阶段 2（Dev 环境配置）**，维护 [`config/dev.xcconfig`](../../config/dev.xcconfig) 与 Dev Firebase；
+   - **阶段 3（Prod 正式配置）**：执行 `./kmp studio prod`（等价于 `--env prod`）：
+     - 若工程尚未完成阶段 1 立项，页面会自动锁定并阻止 `/api/save` 与 `/api/upload-firebase`（HTTP 403），防止 `prod.local.xcconfig` 与正式 Firebase 错配；
+     - 已立项后，仅增量写入被 `.gitignore` 忽略的 `config/prod.local.xcconfig` 与 Prod Firebase，不触碰任何 Dev 文件或仓库模板；
 ```bash
-# --- 阶段 A：首次立项与 Dev 配置（Dev 环境隔离） ---
+# --- 阶段 1 立项 → 阶段 2 Dev 配置（Dev 隔离进程） ---
 ./kmp studio dev
 
-# --- 阶段 B：正式发版录入（Prod 环境隔离，仅写入 prod.local.xcconfig） ---
+# --- 阶段 3 正式发版录入（Prod 隔离进程，仅写入 prod.local.xcconfig） ---
 ./kmp studio prod
 ```
 2. **安全与隔离红线**：

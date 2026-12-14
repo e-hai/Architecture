@@ -301,6 +301,7 @@ class ConfigStudioTest(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 state = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(state["lockedEnv"], "dev")
+            self.assertEqual(state["packageName"], "com.acme.app")
             for forbidden in cs.FORBIDDEN_SIGNING_KEYS:
                 self.assertNotIn(forbidden, state["config"])
 
@@ -423,6 +424,117 @@ class ConfigStudioTest(unittest.TestCase):
         self.assertLess(updated.index("NEW_KEY = from_shared"), updated.index('#include? "dev.local.xcconfig"'))
         dev_cfg.write_text(updated, encoding="utf-8")
         self.assertEqual(cs.parse_xcconfig(dev_cfg).get("NEW_KEY"), "from_local")
+
+    def test_template_state_locks_save_and_upload_and_init_project_stays_stage1_only(self) -> None:
+        tpl_root = self.tmp_dir / "tpl_repo"
+        (tpl_root / "config").mkdir(parents=True)
+        (tpl_root / "androidApp" / "src" / "main" / "kotlin" / "xxx" / "yyy" / "zzz" / "android" / "bridge").mkdir(
+            parents=True
+        )
+        (tpl_root / "shared" / "src" / "commonMain" / "kotlin" / "xxx" / "yyy" / "zzz" / "shared").mkdir(parents=True)
+        shutil.copy(REPO_ROOT / "config" / "dev.xcconfig", tpl_root / "config" / "dev.xcconfig")
+        shutil.copy(REPO_ROOT / "config" / "prod.xcconfig", tpl_root / "config" / "prod.xcconfig")
+
+        # 1. 模板态下 ./kmp studio prod 必须对 /api/save 与 /api/upload-firebase 返回 403
+        prod_server = cs.create_studio_server(root=tpl_root, locked_env="prod", host="127.0.0.1", port=0)
+        prod_thread = threading.Thread(target=prod_server.serve_forever, daemon=True)
+        prod_thread.start()
+        try:
+            base = f"http://127.0.0.1:{prod_server.server_address[1]}"
+            with urllib.request.urlopen(f"{base}/api/state") as resp:
+                prod_state = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(prod_state["isTemplate"])
+            self.assertEqual(prod_state["packageName"], "xxx.yyy.zzz")
+
+            for path, payload in (
+                ("/api/save", {"env": "prod", "config": {"APP_ID": "com.acme.nova"}}),
+                (
+                    "/api/upload-firebase",
+                    {
+                        "env": "prod",
+                        "platform": "android",
+                        "filename": "google-services.json",
+                        "contentBase64": base64.b64encode(_make_firebase_json("com.acme.nova")).decode("ascii"),
+                    },
+                ),
+            ):
+                req = urllib.request.Request(
+                    f"{base}{path}",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-Studio-Token": prod_server.csrf_token},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req)
+                self.assertEqual(ctx.exception.code, 403)
+                ctx.exception.close()
+        finally:
+            prod_server.shutdown()
+            prod_server.server_close()
+
+        # 2. 模板态下 Dev /api/save 返回 403；/api/init-project 仅执行 Stage 1 立项且不叠加 Dev config 覆写
+        dev_server = cs.create_studio_server(root=tpl_root, locked_env="dev", host="127.0.0.1", port=0)
+        dev_thread = threading.Thread(target=dev_server.serve_forever, daemon=True)
+        dev_thread.start()
+        orig_run_init = cs.run_project_init
+        try:
+            base = f"http://127.0.0.1:{dev_server.server_address[1]}"
+            req_save_dev = urllib.request.Request(
+                f"{base}/api/save",
+                data=json.dumps({"env": "dev", "config": {"API_HOST": "dev.nova.com"}}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-Studio-Token": dev_server.csrf_token},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx_dev:
+                urllib.request.urlopen(req_save_dev)
+            self.assertEqual(ctx_dev.exception.code, 403)
+            ctx_dev.exception.close()
+
+            def _fake_run_init(root_path: Path, project_init: dict[str, object], dry_run: bool = False) -> list[str]:
+                shutil.rmtree(root_path / "androidApp" / "src" / "main" / "kotlin" / "xxx")
+                bootstrap = (
+                    root_path / "androidApp" / "src" / "main" / "kotlin" / "com" / "acme" / "nova" / "android" / "bridge" / "NativeKitBootstrap.kt"
+                )
+                bootstrap.parent.mkdir(parents=True, exist_ok=True)
+                bootstrap.write_text("package com.acme.nova.android.bridge\n", encoding="utf-8")
+                dev_xcconfig = root_path / "config" / "dev.xcconfig"
+                dev_xcconfig.write_text(
+                    dev_xcconfig.read_text(encoding="utf-8").replace("xxx.yyy.zzz", "com.acme.nova"),
+                    encoding="utf-8",
+                )
+                return ["[stub] init_project.sh (com.acme.nova)"]
+
+            cs.run_project_init = _fake_run_init  # type: ignore[assignment]
+            req_init = urllib.request.Request(
+                f"{base}/api/init-project",
+                data=json.dumps(
+                    {
+                        "env": "dev",
+                        "project_init": {
+                            "app_name": "NovaHealth",
+                            "package_name": "com.acme.nova",
+                            "plugin_prefix": "nova",
+                            "debug_panel": True,
+                            "excluded_kits": [],
+                        },
+                        "config": {"APP_ID": "should.be.ignored.dev", "API_HOST": "ignored.example.com"},
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-Studio-Token": dev_server.csrf_token},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_init) as resp:
+                self.assertEqual(resp.status, 200)
+                init_res = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(init_res["ok"])
+            self.assertFalse(init_res["state"]["isTemplate"])
+            self.assertEqual(init_res["state"]["packageName"], "com.acme.nova")
+            self.assertEqual(init_res["state"]["config"]["APP_ID"], "com.acme.nova.dev")
+            self.assertNotEqual(init_res["state"]["config"]["API_HOST"], "ignored.example.com")
+        finally:
+            cs.run_project_init = orig_run_init  # type: ignore[assignment]
+            dev_server.shutdown()
+            dev_server.server_close()
 
 
 if __name__ == "__main__":

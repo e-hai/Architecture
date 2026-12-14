@@ -499,6 +499,151 @@
       font-size: 0.9rem;
     }
 
+    .stage-stepper {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.85rem 1.25rem;
+      margin-block-end: 1.15rem;
+    }
+
+    .stage-track {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .stage-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.35rem 0.8rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    .stage-pill.active {
+      border-color: var(--brand);
+      background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+      color: var(--brand);
+    }
+
+    .stage-pill.active-prod {
+      border-color: var(--warn);
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .stage-pill.done {
+      border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+      background: var(--ok-bg);
+      color: var(--ok);
+    }
+
+    .stage-pill.locked {
+      border-style: dashed;
+      opacity: 0.8;
+    }
+
+    .stage-arrow,
+    .stage-sep {
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding-inline: 0.15rem;
+    }
+
+    .stage-note {
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+
+    .preview-box {
+      margin-block-start: 0.75rem;
+      padding: 0.9rem 1rem;
+      border-radius: 10px;
+      border: 1px dashed var(--border);
+      background: var(--surface-alt);
+    }
+
+    .preview-title {
+      margin: 0 0 0.5rem;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.45rem 1rem;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .preview-grid code {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .info-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem 0.8rem;
+      padding: 0.65rem 0.9rem;
+      margin-block-end: 1rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-size: 0.88rem;
+    }
+
+    .lock-banner {
+      border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+      background: var(--warn-bg);
+    }
+
+    .lock-banner h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.15rem;
+      color: var(--warn);
+    }
+
+    dialog.confirm-dialog {
+      max-width: 520px;
+      width: calc(100% - 2rem);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 1.35rem 1.5rem;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+    }
+
+    dialog.confirm-dialog::backdrop {
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+    }
+
+    dialog.confirm-dialog h3 {
+      margin: 0 0 0.5rem;
+      font-size: 1.1rem;
+    }
+
+    dialog.confirm-dialog .actions-bar {
+      justify-content: flex-end;
+      margin-block-start: 1.15rem;
+    }
+
     details > summary {
       cursor: pointer;
       font-weight: 700;
@@ -567,8 +712,30 @@
       </div>
     </header>
 
+    <section id="stage-stepper" class="stage-stepper" aria-label="配置三阶段进度">
+      <div class="stage-track">
+        <span id="step-1" class="stage-pill">① 项目立项</span>
+        <span class="stage-arrow" aria-hidden="true">→</span>
+        <span id="step-2" class="stage-pill">② Dev 测试配置</span>
+        <span class="stage-sep" aria-hidden="true">｜</span>
+        <span id="step-3" class="stage-pill">③ Prod 正式配置（独立隔离）</span>
+      </div>
+      <div id="stage-stepper-note" class="stage-note">
+        Dev 与 Prod 物理隔离：③ Prod 需通过 <code>./kmp studio prod</code> 独立启动进入，禁止页内切换。
+      </div>
+    </section>
+
+    <section id="card-prod-locked" class="card lock-banner" hidden>
+      <h2>阶段 3 已锁定：请先完成阶段 1 项目立项</h2>
+      <p class="section-desc">
+        检测到当前工程仍为模板占位态（<code>xxx.yyy.zzz</code>）。未完成立项改名前，<code>config/prod.xcconfig</code> 尚未切换到目标包名，为避免正式环境配置或 Firebase 文件错配，已锁定 Prod 写入与上传。
+      </p>
+      <div class="inline-callout">
+        请先运行 <code>./kmp studio dev</code>（完成网页阶段 1 立项）或命令行 <code>./kmp init</code>，立项完成后再重新执行 <code>./kmp studio prod</code>。
+      </div>
+    </section>
+
     <nav id="anchor-nav" class="anchor-nav" aria-label="配置分类快捷导航">
-      <a class="anchor-pill" data-target="#card-init" href="#card-init">立项与模块</a>
       <a class="anchor-pill" data-target="#card-identity" href="#card-identity">身份、版本与签名</a>
       <a class="anchor-pill" data-target="#card-network" href="#card-network">网络与日志</a>
       <a class="anchor-pill" data-target="#card-firebase" href="#card-firebase">Firebase 平台</a>
@@ -580,26 +747,26 @@
     <form id="studio-form" method="POST" novalidate aria-labelledby="form-heading">
       <h2 id="form-heading" class="visually-hidden">项目与环境配置表单</h2>
 
-      <!-- Card 1: 首次立项与模块裁剪（仅 Dev 且未初始化模板时可见） -->
+      <!-- Card 1: 阶段 1 项目立项与模块裁剪（仅 Dev 模板态可见，完成后自动进入阶段 2） -->
       <section id="card-init" class="card">
         <fieldset class="section-fieldset">
-          <legend>首次立项与模块裁剪（仅新建独立项目时使用）</legend>
+          <legend>阶段 1：项目立项与模块裁剪（仅新建独立项目时执行一次）</legend>
           <p id="init-section-desc" class="section-desc">
-            修改包名（替换 <code>xxx.yyy.zzz</code>）、生成初始业务模块并裁剪不需要的 Kit。完成首次初始化后此卡片会自动收起隐藏。
+            修改代码命名空间（替换 <code>xxx.yyy.zzz</code>）并按需裁剪不需要的 Kit。提交立项后将自动展开阶段 2（Dev 测试环境配置）。
           </p>
 
           <div id="project-init-fields">
             <div class="grid-2">
               <div class="field">
-                <label for="init_app_name">应用英文/默认名称 <span class="required-mark" aria-hidden="true">*</span></label>
-                <span id="hint_init_app_name" class="hint">桌面显示名，例如 NovaHealth（不能填 Architecture）</span>
+                <label for="init_app_name">工程基础名称 <span class="required-mark" aria-hidden="true">*</span></label>
+                <span id="hint_init_app_name" class="hint">用于项目标识、Compose 主题前缀与默认名，例如 NovaHealth（不能填 Architecture）；阶段 2/3 可分别再改桌面名</span>
                 <input type="text" id="init_app_name" name="init_app_name" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="hint_init_app_name" data-error="err_init_app_name" enterkeyhint="next">
                 <div id="err_init_app_name" class="error-msg">请输入有效的应用名称，且不能保持默认值 Architecture。</div>
               </div>
 
               <div class="field">
                 <label for="init_package_name">代码命名空间 (Package Name) <span class="required-mark" aria-hidden="true">*</span></label>
-                <span id="hint_init_package_name" class="hint">反域名纯小写，例如 com.acme.novahealth</span>
+                <span id="hint_init_package_name" class="hint">Kotlin/Android 源码包名，反域名纯小写，例如 com.acme.novahealth；阶段 2/3 可分别再改 APP_ID</span>
                 <input type="text" id="init_package_name" name="init_package_name" autocorrect="off" autocapitalize="none" spellcheck="false" pattern="[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+" aria-describedby="hint_init_package_name" data-error="err_init_package_name" enterkeyhint="next">
                 <div id="err_init_package_name" class="error-msg">须为多段全小写反域名格式（如 com.acme.app）。</div>
               </div>
@@ -616,8 +783,18 @@
             </div>
 
             <div class="field">
-              <label>十大基础设施与商业化 Kit 保留开关（取消勾选将在初始化时干净裁剪）：</label>
+              <label>十大基础设施与商业化 Kit 保留开关（取消勾选将在初始化时干净裁剪；立项后若再裁剪请用 CLI <code>./kmp kit remove</code>）：</label>
               <div id="kits-grid" class="kits-grid"></div>
+            </div>
+
+            <div id="init-derived-preview" class="preview-box" aria-live="polite">
+              <div class="preview-title">自动推导预览（立项提交后生成，无需在此重复填写）：</div>
+              <div class="preview-grid">
+                <div>Gradle 插件前缀：<code id="pv-prefix">—</code></div>
+                <div>Compose 主题名：<code id="pv-theme">—</code></div>
+                <div>Dev 默认 APP_ID / 桌面名：<code id="pv-dev">—</code></div>
+                <div>Prod 默认 APP_ID / 桌面名：<code id="pv-prod">—</code></div>
+              </div>
             </div>
           </div>
         </fieldset>
@@ -630,6 +807,12 @@
           <p id="env-section-desc" class="section-desc">
             Android Gradle 与 iOS Xcode 原生直读同一份配置文件，管理包名 ID、桌面展示名、版本号及 iOS 签名团队。
           </p>
+
+          <div id="identity-package-strip" class="info-strip">
+            <strong>当前源码命名空间 (Package Name)：</strong>
+            <code id="ro-package-name">xxx.yyy.zzz</code>
+            <span class="hint">由阶段 1 立项确定（只读）；下方为当前环境的对外 <code>APP_ID</code> 与桌面展示名，可按需独立调整。</span>
+          </div>
 
           <div class="grid-2">
             <div class="field">
@@ -875,7 +1058,7 @@
       </section>
 
       <!-- 吸底操作与结果反馈区 -->
-      <section class="card sticky-footer">
+      <section id="sticky-footer-card" class="card sticky-footer">
         <div class="actions-bar">
           <button type="submit" id="btn-primary-submit" class="btn btn-primary">校验并保存配置</button>
           <button type="button" id="btn-validate-only" class="btn">仅执行格式校验</button>
@@ -888,6 +1071,18 @@
       </section>
     </form>
   </main>
+
+  <dialog id="init-confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <h3 id="confirm-dialog-title">确认执行阶段 1 项目立项？</h3>
+    <p class="section-desc">
+      以下操作将重命名源码包目录并物理删除未勾选的 Kit 模块（不可逆；若版本库尚未提交请先确认）：
+    </p>
+    <ul id="confirm-init-summary" class="result-list"></ul>
+    <div class="actions-bar">
+      <button type="button" id="btn-confirm-cancel" class="btn">返回修改</button>
+      <button type="button" id="btn-confirm-submit" class="btn btn-primary">确认立项并执行</button>
+    </div>
+  </dialog>
 
   <script type="module">
     const BOOTSTRAP = window.__STUDIO_BOOTSTRAP__ || { mode: "disconnected", lockedEnv: null, csrfToken: "" };
@@ -917,6 +1112,7 @@
     const state = {
       env: BOOTSTRAP.mode === "server" ? BOOTSTRAP.lockedEnv : "dev",
       isTemplate: true,
+      packageName: "xxx.yyy.zzz",
       enabledKits: new Set(ALL_KITS.map((k) => k.id)),
       firebasePending: { android: null, ios: null }, // { bytes: Uint8Array, meta: {} }
       firebaseServerState: { android: { present: false }, ios: { present: false } },
@@ -1037,15 +1233,7 @@
       return { bundle_id: result.BUNDLE_ID, google_app_id: result.GOOGLE_APP_ID, project_id: result.PROJECT_ID || "" };
     };
 
-    const getEffectiveExpectedAppId = () => {
-      const cfgAppId = document.getElementById("cfg_APP_ID").value.trim();
-      if (cfgAppId && cfgAppId !== "xxx.yyy.zzz.dev" && cfgAppId !== "xxx.yyy.zzz") return cfgAppId;
-      if (state.env === "dev" && shouldUseProjectInit()) {
-        const pkg = document.getElementById("init_package_name").value.trim();
-        if (pkg) return `${pkg}.dev`;
-      }
-      return cfgAppId;
-    };
+    const getEffectiveExpectedAppId = () => document.getElementById("cfg_APP_ID").value.trim();
 
     const refreshFirebaseStatusUi = (platform) => {
       const box = document.getElementById(`status-fb-${platform}`);
@@ -1161,6 +1349,33 @@
       state.env === "dev" && BOOTSTRAP.mode === "server" && state.isTemplate
     );
 
+    const isProdLocked = () => (
+      state.env === "prod" && BOOTSTRAP.mode === "server" && state.isTemplate
+    );
+
+    const deriveThemeName = (appName) => {
+      let compact = (appName || "").replace(/[^A-Za-z0-9]/g, "");
+      if (!compact || /^[0-9]/.test(compact)) compact = `App${compact}`;
+      return `${compact}Theme`;
+    };
+
+    const refreshInitDerivedPreview = () => {
+      const pkg = document.getElementById("init_package_name").value.trim();
+      const appName = document.getElementById("init_app_name").value.trim();
+      const validPkg = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(pkg) && pkg !== "xxx.yyy.zzz";
+      const validName = Boolean(appName) && appName !== "Architecture";
+      const prefix = validPkg ? pkg.split(".").pop() : "";
+
+      document.getElementById("pv-prefix").textContent = validPkg ? prefix : "—";
+      document.getElementById("pv-theme").textContent = validName ? deriveThemeName(appName) : "—";
+      document.getElementById("pv-dev").textContent = (validPkg && validName)
+        ? `${pkg}.dev / ${appName} (Dev)`
+        : (validPkg ? `${pkg}.dev` : "—");
+      document.getElementById("pv-prod").textContent = (validPkg && validName)
+        ? `${pkg} / ${appName}`
+        : (validPkg ? pkg : "—");
+    };
+
     const collectConfigMap = () => {
       const out = {};
       EDITABLE_KEYS.forEach((key) => {
@@ -1191,12 +1406,11 @@
       const appName = document.getElementById("init_app_name").value.trim();
       const prefix = pkg ? pkg.split(".").pop() : "";
       const excludedKits = ALL_KITS.filter((k) => !k.required && !document.getElementById(`kit_${k.id}`).checked).map((k) => k.id);
-      const testAppId = document.getElementById("cfg_APP_ID").value.trim();
       return {
         app_name: appName,
         package_name: pkg,
         formal_app_id: pkg,
-        test_app_id: (testAppId && testAppId !== "xxx.yyy.zzz.dev") ? testAppId : (pkg ? `${pkg}.dev` : ""),
+        test_app_id: pkg ? `${pkg}.dev` : "",
         plugin_prefix: prefix,
         initial_features: [],
         debug_panel: document.getElementById("init_debug_panel").checked,
@@ -1230,18 +1444,28 @@
 
     const updateCardVisibilityAndBadges = () => {
       const serverReady = BOOTSTRAP.mode === "server";
-      document.getElementById("card-init").hidden = !shouldUseProjectInit();
-      document.getElementById("card-admob").hidden = !serverReady || !isKitEnabled("ads");
-      document.getElementById("card-mmp").hidden = !serverReady || !isKitEnabled("mmp");
-      document.getElementById("card-pay").hidden = !serverReady || !isKitEnabled("pay");
+      const inInitStage = shouldUseProjectInit();
+      const prodLocked = isProdLocked();
+      const showEnvCards = !inInitStage && !prodLocked;
+
+      document.getElementById("card-prod-locked").hidden = !prodLocked;
+      document.getElementById("card-init").hidden = !inInitStage;
+      document.getElementById("card-identity").hidden = !showEnvCards;
+      document.getElementById("card-network").hidden = !showEnvCards;
+      document.getElementById("card-firebase").hidden = !showEnvCards;
+      document.getElementById("card-admob").hidden = !serverReady || !showEnvCards || !isKitEnabled("ads");
+      document.getElementById("card-mmp").hidden = !serverReady || !showEnvCards || !isKitEnabled("mmp");
+      document.getElementById("card-pay").hidden = !serverReady || !showEnvCards || !isKitEnabled("pay");
+      document.getElementById("sticky-footer-card").hidden = prodLocked;
+
       document.getElementById("field-analytics-debug").hidden = !isKitEnabled("analytics");
       document.getElementById("field-abtesting-interval").hidden = !isKitEnabled("abtesting");
 
       document.querySelectorAll("#anchor-nav .anchor-pill").forEach((pill) => {
         const target = document.querySelector(pill.dataset.target || "");
-        pill.hidden = !serverReady || !target || target.hidden;
+        pill.hidden = !serverReady || !showEnvCards || !target || target.hidden;
       });
-      document.getElementById("anchor-nav").hidden = !serverReady;
+      document.getElementById("anchor-nav").hidden = !serverReady || !showEnvCards;
 
       setStatusBadge("badge-admob", [
         "ANDROID_ADMOB_APP_ID", "ANDROID_ADMOB_BANNER_ID", "ANDROID_ADMOB_INTERSTITIAL_ID", "ANDROID_ADMOB_REWARDED_ID", "ANDROID_ADMOB_APP_OPEN_ID",
@@ -1284,18 +1508,19 @@
       const cfg = collectConfigMap();
       const initPayload = collectProjectInit();
 
+      if (initPayload) {
+        if (!initPayload.app_name || initPayload.app_name === "Architecture") {
+          addError("阶段 1 立项：工程基础名称不能为空且不能为 Architecture", "init_app_name");
+        }
+        if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(initPayload.package_name) || initPayload.package_name === "xxx.yyy.zzz") {
+          addError("阶段 1 立项：代码命名空间须为反域名纯小写格式（如 com.acme.app）", "init_package_name");
+        }
+        return { errors, warnings, cfg: {}, initPayload, firstErrorEl };
+      }
+
       const secretRe = /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|STORE_PASSWORD|KEY_PASSWORD/;
       for (const [k, v] of Object.entries(cfg)) {
         if (secretRe.test(v)) addError(`字段 ${k} 检测到禁止粘贴的机密内容`, `cfg_${k}`);
-      }
-
-      if (initPayload) {
-        if (!initPayload.app_name || initPayload.app_name === "Architecture") {
-          addError("立项配置：应用名称不能为空且不能为 Architecture", "init_app_name");
-        }
-        if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(initPayload.package_name) || initPayload.package_name === "xxx.yyy.zzz") {
-          addError("立项配置：package_name 须为反域名纯小写格式（如 com.acme.app）", "init_package_name");
-        }
       }
 
       if (cfg.APP_ID && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(cfg.APP_ID)) {
@@ -1388,11 +1613,61 @@
         badge.textContent = "未连接本机配置服务（请通过 ./kmp studio 启动）";
       }
 
+      const step1 = document.getElementById("step-1");
+      const step2 = document.getElementById("step-2");
+      const step3 = document.getElementById("step-3");
+      const stepNote = document.getElementById("stage-stepper-note");
+      step1.className = "stage-pill";
+      step2.className = "stage-pill";
+      step3.className = "stage-pill";
+
+      if (BOOTSTRAP.mode !== "server") {
+        step1.textContent = "① 项目立项";
+        step2.textContent = "② Dev 测试配置";
+        step3.textContent = "③ Prod 正式配置（独立隔离）";
+        stepNote.textContent = "离线预览模式：请运行 ./kmp studio dev 或 ./kmp studio prod 启动本地服务。";
+      } else if (isDev && state.isTemplate) {
+        step1.textContent = "① 项目立项（当前）";
+        step1.classList.add("active");
+        step2.textContent = "② Dev 测试配置（下一步）";
+        step3.textContent = "③ Prod 正式配置（独立隔离）";
+        step3.classList.add("locked");
+        stepNote.innerHTML = "当前处于<strong>阶段 1（立项）</strong>：仅修改工程命名空间与裁剪 Kit；提交后将自动进入阶段 2，<code>③ Prod</code> 须通过 <code>./kmp studio prod</code> 独立启动。";
+      } else if (isDev) {
+        step1.textContent = "✔ ① 项目立项（已完成）";
+        step1.classList.add("done");
+        step2.textContent = "② Dev 测试配置（当前）";
+        step2.classList.add("active");
+        step3.textContent = "③ Prod 正式配置（独立隔离）";
+        step3.classList.add("locked");
+        stepNote.innerHTML = "当前处于<strong>阶段 2（Dev 环境配置）</strong>：读写 <code>config/dev.xcconfig</code>，不触碰正式环境；准备发版时请运行 <code>./kmp studio prod</code> 进入阶段 3。";
+      } else if (state.isTemplate) {
+        step1.textContent = "① 项目立项（未完成）";
+        step1.classList.add("locked");
+        step2.textContent = "② Dev 测试配置（独立入口）";
+        step2.classList.add("locked");
+        step3.textContent = "③ Prod 正式配置（已锁定）";
+        step3.classList.add("active-prod");
+        stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 独立环境）</strong>：因尚未完成阶段 1 立项，写入与上传已锁定。";
+      } else {
+        step1.textContent = "✔ ① 项目立项（已完成）";
+        step1.classList.add("done");
+        step2.textContent = "② Dev 测试配置（独立隔离）";
+        step2.classList.add("locked");
+        step3.textContent = "③ Prod 正式配置（当前）";
+        step3.classList.add("active-prod");
+        stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 正式配置）</strong>：增量写入被 git 忽略的 <code>config/prod.local.xcconfig</code>，与 Dev 完全隔离。";
+      }
+
+      document.getElementById("ro-package-name").textContent = state.packageName || "xxx.yyy.zzz";
+
       const submitBtn = document.getElementById("btn-primary-submit");
+      const validateOnlyBtn = document.getElementById("btn-validate-only");
       const desc = document.getElementById("env-section-desc");
 
       if (BOOTSTRAP.mode !== "server") {
         submitBtn.disabled = true;
+        validateOnlyBtn.disabled = false;
         submitBtn.textContent = "请通过 ./kmp studio 启动";
         desc.textContent = "当前页面未挂载本地服务端，请在工程根目录运行 ./kmp studio dev 或 ./kmp studio prod。";
         updateCardVisibilityAndBadges();
@@ -1400,58 +1675,32 @@
       }
 
       submitBtn.disabled = false;
-      if (isDev) {
-        document.getElementById("project-init-fields").hidden = !state.isTemplate;
-        document.getElementById("init-section-desc").textContent = state.isTemplate
-          ? "检测到工程尚未改名初始化（仍为 xxx.yyy.zzz 模板），填写后将一键完成包名迁移、模块创建与 Kit 裁剪。"
-          : "工程已完成初始化改名；下方按细分卡片管理 Dev 测试环境参数。";
-        submitBtn.textContent = state.isTemplate ? "验证并一键立项保存 (Dev)" : "保存 Dev 配置至 config/dev.xcconfig";
-        desc.textContent = "配置写入 config/dev.xcconfig（唯一真源，Android & iOS 测试包原生直读，绝不接触 Prod）。";
+      validateOnlyBtn.disabled = false;
+      if (isDev && state.isTemplate) {
+        document.getElementById("project-init-fields").hidden = false;
+        submitBtn.textContent = "校验并执行阶段 1 立项";
+        validateOnlyBtn.textContent = "校验立项参数";
+      } else if (isDev) {
+        submitBtn.textContent = "保存 Dev 配置至 config/dev.xcconfig";
+        validateOnlyBtn.textContent = "仅执行格式校验";
+        desc.textContent = "阶段 2：配置写入 config/dev.xcconfig（唯一真源，Android & iOS 测试包原生直读，绝不接触 Prod）。";
       } else {
-        desc.textContent = "配置仅增量写入被 .gitignore 忽略的 config/prod.local.xcconfig（双端正式包直读，研发/测试环境完全不可见）。";
+        desc.textContent = "阶段 3：配置仅增量写入被 .gitignore 忽略的 config/prod.local.xcconfig（双端正式包直读，研发/测试环境完全不可见）。";
         submitBtn.textContent = "保存至本地 config/prod.local.xcconfig";
+        validateOnlyBtn.textContent = "仅执行格式校验";
       }
 
       document.getElementById("hint-fb-android").textContent = `目标目录：androidApp/src/${isDev ? "dev" : "prod"}/google-services.json`;
       document.getElementById("hint-fb-ios").textContent = `目标目录：iosApp/Config/Firebase/${isDev ? "Dev" : "Prod"}/GoogleService-Info.plist（免重跑 xcodegen）`;
       refreshFirebaseStatusUi("android");
       refreshFirebaseStatusUi("ios");
+      refreshInitDerivedPreview();
       updateCardVisibilityAndBadges();
     };
 
-    // Dev 骨架输入时智能联动 APP_ID 与 APP_NAME 建议值（未手改过时）
-    const initPkgEl = document.getElementById("init_package_name");
-    const initNameEl = document.getElementById("init_app_name");
-    initPkgEl.addEventListener("input", () => {
-      if (state.env !== "dev") return;
-      const pkg = initPkgEl.value.trim();
-      const appIdEl = document.getElementById("cfg_APP_ID");
-      if (pkg && (!appIdEl.dataset.userEdited)) {
-        appIdEl.value = `${pkg}.dev`;
-        refreshFirebaseStatusUi("android");
-        refreshFirebaseStatusUi("ios");
-      }
-    });
-    initNameEl.addEventListener("input", () => {
-      if (state.env !== "dev") return;
-      const nm = initNameEl.value.trim();
-      const appNameEl = document.getElementById("cfg_APP_NAME");
-      if (nm && (!appNameEl.dataset.userEdited)) {
-        appNameEl.value = `${nm} (Dev)`;
-      }
-    });
-    document.getElementById("cfg_APP_ID").addEventListener("input", (e) => {
-      e.target.dataset.userEdited = "1";
-      refreshFirebaseStatusUi("android");
-      refreshFirebaseStatusUi("ios");
-    });
-    document.getElementById("cfg_APP_NAME").addEventListener("input", (e) => {
-      e.target.dataset.userEdited = "1";
-    });
+    document.getElementById("init_package_name").addEventListener("input", refreshInitDerivedPreview);
+    document.getElementById("init_app_name").addEventListener("input", refreshInitDerivedPreview);
 
-    // ------------------------------------------------------------------
-    // 5. 初始化启动（拉取本机 /api/state）
-    // ------------------------------------------------------------------
     const initApp = async () => {
       if (BOOTSTRAP.mode === "server") {
         try {
@@ -1459,6 +1708,7 @@
           const data = await resp.json();
           state.env = data.lockedEnv;
           state.isTemplate = Boolean(data.isTemplate);
+          state.packageName = data.packageName || "xxx.yyy.zzz";
           state.firebaseServerState = data.firebase || state.firebaseServerState;
           fillFormWithValues(data.config || {});
           document.getElementById("init_debug_panel").checked = Boolean(data.debugPanelEnabled);
@@ -1500,13 +1750,83 @@
       }
     });
 
+    const submitButton = document.getElementById("btn-primary-submit");
+    const confirmDialog = document.getElementById("init-confirm-dialog");
+    const confirmSummaryList = document.getElementById("confirm-init-summary");
+    let pendingInitPayload = null;
+
+    const executeStage1Init = async (initPayload) => {
+      submitButton.disabled = true;
+      try {
+        const resp = await fetch("/api/init-project", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
+          body: JSON.stringify({ env: "dev", project_init: initPayload }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showResultPanel(false, "阶段 1 立项失败", data.errors || ["服务端返回异常"]);
+          return;
+        }
+        state.isTemplate = Boolean(data.state.isTemplate);
+        state.packageName = data.state.packageName || initPayload.package_name;
+        state.enabledKits = new Set(data.state.enabledKits || [...state.enabledKits]);
+        state.firebaseServerState = data.state.firebase || state.firebaseServerState;
+        fillFormWithValues(data.state.config || {});
+        updateEnvVisibility();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        showResultPanel(true, "✔ 阶段 1 立项已完成，已自动进入阶段 2（Dev 测试环境配置）", data.changes || []);
+      } catch (err) {
+        showResultPanel(false, "立项请求异常", [String(err)]);
+      } finally {
+        submitButton.disabled = false;
+      }
+    };
+
+    const openInitConfirmModal = (initPayload) => {
+      pendingInitPayload = initPayload;
+      const items = [
+        `源码命名空间迁移：xxx.yyy.zzz → ${initPayload.package_name}（插件前缀 ${initPayload.plugin_prefix}）`,
+        `工程基础名称：Architecture → ${initPayload.app_name}（主题 ${deriveThemeName(initPayload.app_name)}）`,
+        `Dev / Prod 初始 APP_ID：${initPayload.test_app_id} / ${initPayload.formal_app_id}`,
+        `开发者调试面板：${initPayload.debug_panel ? "保留" : "物理裁剪移除"}`,
+        `将被物理删除的 Kit：${initPayload.excluded_kits.length ? initPayload.excluded_kits.join(", ") : "无（全部保留）"}`,
+      ];
+      confirmSummaryList.replaceChildren();
+      items.forEach((txt) => {
+        const li = document.createElement("li");
+        li.textContent = txt;
+        confirmSummaryList.append(li);
+      });
+      if (typeof confirmDialog.showModal === "function") {
+        confirmDialog.showModal();
+      } else {
+        executeStage1Init(initPayload);
+      }
+    };
+
+    document.getElementById("btn-confirm-cancel").addEventListener("click", () => {
+      pendingInitPayload = null;
+      confirmDialog.close();
+    });
+
+    document.getElementById("btn-confirm-submit").addEventListener("click", () => {
+      const payload = pendingInitPayload;
+      pendingInitPayload = null;
+      confirmDialog.close();
+      if (payload) executeStage1Init(payload);
+    });
+
     document.getElementById("studio-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (BOOTSTRAP.mode !== "server") {
         showResultPanel(false, "未连接本机配置服务", ["请通过 ./kmp studio dev|prod 启动后再提交保存。"]);
         return;
       }
-      const submitBtn = document.getElementById("btn-primary-submit");
+      if (isProdLocked()) {
+        showResultPanel(false, "Prod 已锁定", ["请先通过 ./kmp studio dev 或 ./kmp init 完成阶段 1 项目立项。"]);
+        return;
+      }
       const { errors, cfg, initPayload, firstErrorEl } = validateClient();
       if (errors.length > 0) {
         showResultPanel(false, `提交已拦截（发现 ${errors.length} 项阻断错误）`, errors);
@@ -1514,13 +1834,17 @@
         return;
       }
 
-      submitBtn.disabled = true;
+      if (initPayload) {
+        openInitConfirmModal(initPayload);
+        return;
+      }
+
+      submitButton.disabled = true;
       try {
-        const endpoint = (state.env === "dev" && state.isTemplate && initPayload) ? "/api/init-project" : "/api/save";
-        const resp = await fetch(endpoint, {
+        const resp = await fetch("/api/save", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
-          body: JSON.stringify({ env: state.env, config: cfg, project_init: initPayload }),
+          body: JSON.stringify({ env: state.env, config: cfg }),
         });
         const data = await resp.json();
         if (!resp.ok || !data.ok) {
@@ -1529,10 +1853,10 @@
         }
         const allChanges = [...(data.changes || [])];
         state.isTemplate = Boolean(data.state.isTemplate);
+        state.packageName = data.state.packageName || state.packageName;
         state.enabledKits = new Set(data.state.enabledKits || [...state.enabledKits]);
         fillFormWithValues(data.state.config);
 
-        // 若是立项时预选了 Firebase 文件，立项包名迁移完立即写入对应环境目录
         const resolvedAppId = (data.state.config && data.state.config.APP_ID) || getEffectiveExpectedAppId();
         for (const platform of ["android", "ios"]) {
           const pending = state.firebasePending[platform];
@@ -1563,7 +1887,7 @@
       } catch (err) {
         showResultPanel(false, "请求异常", [String(err)]);
       } finally {
-        submitBtn.disabled = false;
+        submitButton.disabled = false;
       }
     });
 
