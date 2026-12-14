@@ -3,1142 +3,789 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>KMP 跨平台项目配置台 · Config Studio</title>
+  <title>Config Studio</title>
   <!-- __STUDIO_BOOTSTRAP__ -->
   <style>
     :root {
-      color-scheme: light dark;
-
-      --bg-light: #f4f6f9;
-      --bg-dark: #10141a;
-      --surface-light: #ffffff;
-      --surface-dark: #171d26;
-      --surface-alt-light: #f8fafc;
-      --surface-alt-dark: #1e2632;
-      --border-light: #cbd5e1;
-      --border-dark: #334155;
-      --text-light: #0f172a;
-      --text-dark: #e2e8f0;
-      --muted-light: #475569;
-      --muted-dark: #94a3b8;
-      --brand-light: #0f52ba;
-      --brand-dark: #60a5fa;
-      --brand-contrast-light: #ffffff;
-      --brand-contrast-dark: #0b1220;
-      --danger-light: #b91c1c;
-      --danger-dark: #f87171;
-      --danger-bg-light: #fef2f2;
-      --danger-bg-dark: #3b171b;
-      --warn-light: #92400e;
-      --warn-dark: #fbbf24;
-      --warn-bg-light: #fffbeb;
-      --warn-bg-dark: #32240d;
-      --ok-light: #166534;
-      --ok-dark: #4ade80;
-      --ok-bg-light: #f0fdf4;
-      --ok-bg-dark: #11291d;
-
-      --bg: var(--bg-light);
-      --surface: var(--surface-light);
-      --surface-alt: var(--surface-alt-light);
-      --border: var(--border-light);
-      --text: var(--text-light);
-      --muted: var(--muted-light);
-      --brand: var(--brand-light);
-      --brand-contrast: var(--brand-contrast-light);
-      --danger: var(--danger-light);
-      --danger-bg: var(--danger-bg-light);
-      --warn: var(--warn-light);
-      --warn-bg: var(--warn-bg-light);
-      --ok: var(--ok-light);
-      --ok-bg: var(--ok-bg-light);
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --surface-alt: #f5f5f7;
+      --border: #e5e5ea;
+      --border-strong: #d2d2d7;
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --accent: #0071e3;
+      --on-accent: #ffffff;
+      --radius: 10px;
+      --radius-sm: 7px;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
     }
 
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: var(--bg-dark);
-        --surface: var(--surface-dark);
-        --surface-alt: var(--surface-alt-dark);
-        --border: var(--border-dark);
-        --text: var(--text-dark);
-        --muted: var(--muted-dark);
-        --brand: var(--brand-dark);
-        --brand-contrast: var(--brand-contrast-dark);
-        --danger: var(--danger-dark);
-        --danger-bg: var(--danger-bg-dark);
-        --warn: var(--warn-dark);
-        --warn-bg: var(--warn-bg-dark);
-        --ok: var(--ok-dark);
-        --ok-bg: var(--ok-bg-dark);
-      }
-    }
-
-    @supports (color: light-dark(white, black)) {
-      :root {
-        --bg: light-dark(var(--bg-light), var(--bg-dark));
-        --surface: light-dark(var(--surface-light), var(--surface-dark));
-        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
-        --border: light-dark(var(--border-light), var(--border-dark));
-        --text: light-dark(var(--text-light), var(--text-dark));
-        --muted: light-dark(var(--muted-light), var(--muted-dark));
-        --brand: light-dark(var(--brand-light), var(--brand-dark));
-        --brand-contrast: light-dark(var(--brand-contrast-light), var(--brand-contrast-dark));
-        --danger: light-dark(var(--danger-light), var(--danger-dark));
-        --danger-bg: light-dark(var(--danger-bg-light), var(--danger-bg-dark));
-        --warn: light-dark(var(--warn-light), var(--warn-dark));
-        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
-        --ok: light-dark(var(--ok-light), var(--ok-dark));
-        --ok-bg: light-dark(var(--ok-bg-light), var(--ok-bg-dark));
-      }
+    *, *::before, *::after {
+      box-sizing: border-box;
     }
 
     html {
-      accent-color: var(--brand);
-    }
-
-    *,
-    *::before,
-    *::after {
-      box-sizing: border-box;
+      font-family: var(--font);
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
     }
 
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      background-color: var(--bg);
-      color: var(--text);
-      line-height: 1.55;
-    }
-
-    .container {
-      max-width: 980px;
-      margin-inline: auto;
-      padding: 1.5rem 1rem 4rem;
-    }
-
-    .header {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 1.25rem 1.5rem;
-      margin-block-end: 1.25rem;
-    }
-
-    .header-top {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-    }
-
-    .title {
-      margin: 0;
-      font-size: 1.375rem;
-      font-weight: 700;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      padding: 0.3rem 0.75rem;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-    }
-
-    .badge-dev {
-      border-color: var(--brand);
-      color: var(--brand);
-    }
-
-    .badge-prod {
-      border-color: var(--warn);
-      color: var(--warn);
-      background: var(--warn-bg);
-    }
-
-    .notice {
-      margin-block-start: 0.9rem;
-      padding: 0.75rem 1rem;
-      border-radius: 10px;
-      background: var(--warn-bg);
-      color: var(--warn);
-      border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
-      font-size: 0.9rem;
-    }
-
-    .anchor-nav {
-      position: sticky;
-      top: 0.5rem;
-      z-index: 30;
-      display: flex;
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      gap: 0.45rem;
-      padding: 0.55rem 0.75rem;
-      margin-block-end: 1.15rem;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: color-mix(in srgb, var(--surface) 92%, transparent);
-      backdrop-filter: blur(8px);
-      scrollbar-width: thin;
-    }
-
-    .anchor-pill {
-      display: inline-flex;
-      align-items: center;
-      white-space: nowrap;
-      min-height: 36px;
-      padding: 0.35rem 0.85rem;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--text);
-      text-decoration: none;
-      font-size: 0.84rem;
-      font-weight: 600;
-    }
-
-    .anchor-pill:hover {
-      border-color: var(--brand);
-      color: var(--brand);
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 1.25rem 1.5rem;
-      margin-block-end: 1.15rem;
-      scroll-margin-top: 4.5rem;
-    }
-
-    .platform-columns {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 1rem;
-      margin-block-start: 0.5rem;
-    }
-
-    .platform-box {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1rem 1rem 0.35rem;
-      background: var(--surface-alt);
-    }
-
-    .platform-box-title {
-      margin: 0 0 0.85rem;
-      font-size: 0.95rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .inline-callout {
-      margin-block-start: 0.25rem;
-      padding: 0.65rem 0.85rem;
-      border-radius: 8px;
-      border: 1px dashed var(--border);
-      background: var(--surface-alt);
-      color: var(--muted);
-      font-size: 0.84rem;
-    }
-
-    .sticky-footer {
-      position: sticky;
-      bottom: 0.75rem;
-      z-index: 20;
-      box-shadow: 0 -4px 18px color-mix(in srgb, var(--bg) 80%, transparent);
-    }
-
-    .status-pill {
-      font-size: 0.78rem;
-      font-weight: 600;
-      padding: 0.22rem 0.7rem;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--muted);
-      white-space: nowrap;
-    }
-
-    .status-pill.configured {
-      border-color: color-mix(in srgb, var(--ok) 45%, transparent);
-      background: var(--ok-bg);
-      color: var(--ok);
-    }
-
-    fieldset.section-fieldset {
-      border: 0;
-      margin: 0;
       padding: 0;
-    }
-
-    fieldset.section-fieldset > legend {
-      font-size: 1.125rem;
-      font-weight: 700;
-      margin-block-end: 0.35rem;
-    }
-
-    .section-desc {
-      margin: 0 0 1rem;
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 1rem 1.25rem;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.3rem;
-      margin-block-end: 0.9rem;
-    }
-
-    .field label {
-      font-weight: 600;
-      font-size: 0.92rem;
-    }
-
-    .required-mark {
-      color: var(--danger);
-      margin-inline-start: 0.2rem;
-    }
-
-    .hint {
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-
-    input[type="text"],
-    input[type="url"],
-    select {
-      font: inherit;
-      font-size: max(1rem, 1em);
-      min-height: 48px;
-      padding: 0.65rem 0.8rem;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--surface-alt);
-      color: var(--text);
-      width: 100%;
-    }
-
-    input:focus-visible,
-    select:focus-visible,
-    button:focus-visible,
-    summary:focus-visible,
-    a:focus-visible {
-      outline: 3px solid var(--brand);
-      outline-offset: 2px;
-    }
-
-    :is(input, select):is(:user-invalid, .user-invalid-fallback) {
-      border-color: var(--danger);
-      background: var(--danger-bg);
-    }
-
-    .error-msg {
-      display: none;
-      font-size: 0.85rem;
-      color: var(--danger);
-      margin-block-start: 0.15rem;
-    }
-
-    :is(input, select):is(:user-invalid, .user-invalid-fallback) + .error-msg,
-    .error-msg.visible {
-      display: block;
-    }
-
-    .kits-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 0.6rem;
-      margin-block-start: 0.5rem;
-    }
-
-    .check-item {
-      display: flex;
-      align-items: center;
-      gap: 0.55rem;
-      min-height: 48px;
-      padding: 0.45rem 0.75rem;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--surface-alt);
-      cursor: pointer;
-    }
-
-    .check-item input[type="checkbox"] {
-      width: 1.15rem;
-      height: 1.15rem;
-      margin: 0;
-      flex-shrink: 0;
-    }
-
-    .check-item-title {
-      font-weight: 600;
-      font-size: 0.9rem;
-      display: block;
-    }
-
-    .check-item-sub {
-      font-size: 0.78rem;
-      color: var(--muted);
-      display: block;
-    }
-
-    .dropzone {
-      border: 2px dashed var(--border);
-      border-radius: 12px;
-      padding: 1rem;
-      background: var(--surface-alt);
-      transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .dropzone.drag-over {
-      border-color: var(--brand);
-      background: color-mix(in srgb, var(--brand) 8%, var(--surface-alt));
-    }
-
-    .dropzone-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.65rem;
-      margin-block-start: 0.55rem;
-    }
-
-    .file-status {
-      margin-block-start: 0.6rem;
-      padding: 0.55rem 0.75rem;
-      border-radius: 8px;
-      font-size: 0.86rem;
-      border: 1px solid var(--border);
-      background: var(--surface);
-    }
-
-    .file-status.ok {
-      border-color: var(--ok);
-      background: var(--ok-bg);
-      color: var(--ok);
-    }
-
-    .file-status.err {
-      border-color: var(--danger);
-      background: var(--danger-bg);
-      color: var(--danger);
-    }
-
-    .btn {
-      font: inherit;
-      font-weight: 600;
-      min-height: 48px;
-      padding: 0.65rem 1.25rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--text);
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.4rem;
-    }
-
-    .btn-primary {
-      background: var(--brand);
-      color: var(--brand-contrast);
-      border-color: var(--brand);
-    }
-
-    .btn:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-
-    .actions-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.85rem;
-      margin-block-start: 1rem;
-    }
-
-    .result-panel {
-      margin-block-start: 1rem;
-      padding: 0.9rem 1rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-    }
-
-    .result-panel.ok {
-      border-color: var(--ok);
-      background: var(--ok-bg);
-    }
-
-    .result-panel.err {
-      border-color: var(--danger);
-      background: var(--danger-bg);
-    }
-
-    .result-list {
-      margin: 0.4rem 0 0;
-      padding-inline-start: 1.25rem;
-      font-size: 0.9rem;
-    }
-
-    .stage-stepper {
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 0.85rem 1.25rem;
-      margin-block-end: 1.15rem;
-    }
-
-    .stage-track {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .stage-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      padding: 0.38rem 0.85rem;
-      border-radius: 999px;
-      font-family: inherit;
-      font-size: 0.85rem;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--muted);
-      appearance: none;
-    }
-
-    button.stage-pill:not(:disabled) {
-      cursor: pointer;
-      transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background 120ms ease;
-    }
-
-    button.stage-pill:not(:disabled):hover {
-      border-color: var(--brand);
-      color: var(--brand);
-      transform: translateY(-1px);
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
-    }
-
-    button.stage-pill.prod-btn:not(:disabled):hover {
-      border-color: var(--warn);
-      color: var(--warn);
-      background: var(--warn-bg);
-    }
-
-    button.stage-pill:disabled {
-      cursor: not-allowed;
-      opacity: 0.72;
-    }
-
-    .stage-pill.active {
-      border-color: var(--brand);
-      background: color-mix(in srgb, var(--brand) 12%, var(--surface));
-      color: var(--brand);
-    }
-
-    .stage-pill.active-prod {
-      border-color: var(--warn);
-      background: var(--warn-bg);
-      color: var(--warn);
-    }
-
-    .stage-pill.done {
-      border-color: color-mix(in srgb, var(--ok) 45%, transparent);
-      background: var(--ok-bg);
-      color: var(--ok);
-    }
-
-    .stage-pill.locked {
-      border-style: dashed;
-      opacity: 0.8;
-    }
-
-    .stage-arrow,
-    .stage-sep {
-      color: var(--muted);
-      font-size: 0.88rem;
-      font-weight: 700;
-      padding-inline: 0.15rem;
-    }
-
-    .stage-note {
-      font-size: 0.83rem;
-      color: var(--muted);
-    }
-
-    .preview-box {
-      margin-block-start: 0.75rem;
-      padding: 0.9rem 1rem;
-      border-radius: 10px;
-      border: 1px dashed var(--border);
-      background: var(--surface-alt);
-    }
-
-    .preview-title {
-      margin: 0 0 0.5rem;
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .preview-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 0.45rem 1rem;
-      font-size: 0.84rem;
-      color: var(--muted);
-    }
-
-    .preview-grid code {
-      color: var(--text);
-      font-weight: 600;
-    }
-
-    .info-strip {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.45rem 0.8rem;
-      padding: 0.65rem 0.9rem;
-      margin-block-end: 1rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      font-size: 0.88rem;
-    }
-
-    .lock-banner {
-      border-color: color-mix(in srgb, var(--warn) 45%, transparent);
-      background: var(--warn-bg);
-    }
-
-    .lock-banner h2 {
-      margin: 0 0 0.5rem;
-      font-size: 1.15rem;
-      color: var(--warn);
-    }
-
-    dialog.confirm-dialog {
-      max-width: 520px;
-      width: calc(100% - 2rem);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      background: var(--surface);
-      color: var(--text);
-      padding: 1.35rem 1.5rem;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
-    }
-
-    dialog.confirm-dialog::backdrop {
-      background: rgba(15, 23, 42, 0.55);
-      backdrop-filter: blur(2px);
-    }
-
-    dialog.confirm-dialog h3 {
-      margin: 0 0 0.5rem;
-      font-size: 1.1rem;
-    }
-
-    dialog.confirm-dialog .actions-bar {
-      justify-content: flex-end;
-      margin-block-start: 1.15rem;
-    }
-
-    details > summary {
-      cursor: pointer;
-      font-weight: 700;
-      font-size: 1.06rem;
-      min-height: 44px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      list-style: none;
-    }
-
-    details > summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .summary-title::before {
-      content: "▸ ";
-      display: inline-block;
-      color: var(--muted);
-      transition: transform 0.15s ease;
-    }
-
-    details[open] > summary .summary-title::before {
-      content: "▾ ";
-      color: var(--brand);
-    }
-
-    details[open] > summary {
-      margin-block-end: 0.5rem;
-    }
-
-    .visually-hidden {
-      position: absolute !important;
-      clip-path: inset(50%) !important;
-      overflow: hidden !important;
-      width: 1px !important;
-      height: 1px !important;
-      margin: -1px !important;
-      padding: 0 !important;
-      border: 0 !important;
-      white-space: nowrap !important;
+      line-height: 1.45;
+      font-size: 14px;
     }
 
     [hidden] {
       display: none !important;
     }
 
-    @supports not (accent-color: #0f52ba) {
-      input[type="checkbox"],
-      input[type="radio"] {
-        transform: scale(1.1);
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .app {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 18px 20px 32px;
+    }
+
+    /* 顶部栏：极简标题 + Segmented Control */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .brand {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 2px;
+      background: #e5e5ea;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      gap: 2px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 4px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .seg-btn:hover:not(:disabled):not(.active) {
+      color: var(--text);
+    }
+
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--accent);
+      border-color: var(--border-strong);
+      font-weight: 600;
+    }
+
+    .seg-btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+
+    /* 顶部单行反馈条（始终位于首屏） */
+    .feedback-bar {
+      position: sticky;
+      top: 8px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      min-height: 28px;
+      padding: 4px 10px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      font-size: 12.5px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .feedback-bar.is-err {
+      border-color: var(--text);
+      font-weight: 500;
+    }
+
+    .feedback-bar.is-busy {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    /* 主表面卡片 */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .panel-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .link-btn {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 4px 6px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--accent);
+      cursor: pointer;
+    }
+
+    .link-btn:hover:not(:disabled) {
+      opacity: 0.8;
+    }
+
+    .link-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn {
+      appearance: none;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-alt);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+      font-weight: 600;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      opacity: 0.88;
+      background: var(--accent);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* 表单栅格与输入 */
+    .section-body {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .field-label label {
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .info-tip {
+      font-size: 11px;
+      color: var(--muted);
+      cursor: help;
+      user-select: none;
+    }
+
+    input[type="text"],
+    select {
+      width: 100%;
+      height: 32px;
+      padding: 0 9px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      outline: none;
+      transition: border-color 120ms ease;
+    }
+
+    input[type="text"]:focus,
+    select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.14);
+    }
+
+    input[aria-invalid="true"],
+    .field-invalid {
+      border-color: var(--text) !important;
+      border-style: dashed !important;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      margin: 0;
+    }
+
+    /* 立项 "将生成" 只读块 */
+    .derived-box {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .derived-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .derived-list {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px 12px;
+      font-size: 12.5px;
+    }
+
+    .derived-item span {
+      display: block;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .derived-item code {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    /* 立项裁剪可选展开列表 */
+    .kits-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 12px;
+      background: var(--surface-alt);
+    }
+
+    /* 单行折叠分组（Dev / Prod 低频区） */
+    .accordion-list {
+      border-top: 1px solid var(--border);
+    }
+
+    .acc-item {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .acc-item:last-child {
+      border-bottom: 0;
+    }
+
+    .acc-item > summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      user-select: none;
+    }
+
+    .acc-item > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .acc-item > summary:hover {
+      background: var(--surface-alt);
+    }
+
+    .acc-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .acc-chevron {
+      font-size: 11px;
+      color: var(--muted);
+      transition: transform 120ms ease;
+    }
+
+    .acc-item[open] > summary .acc-chevron {
+      transform: rotate(90deg);
+    }
+
+    .acc-status {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .acc-body {
+      padding: 4px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .group-note {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    /* Firebase 文件行 */
+    .fb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+    }
+
+    .fb-row.drag-over {
+      border-color: var(--accent);
+    }
+
+    .fb-info {
+      min-width: 0;
+    }
+
+    .fb-name {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .fb-status {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sub-grid-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 4px 0 0;
+    }
+
+    /* 内联确认卡（Prod 进入确认） & 锁定卡 */
+    .inline-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .inline-card-line {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text);
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      font-family: var(--mono);
+    }
+
+    .inline-card-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .derived-list, .kits-box {
+        grid-template-columns: 1fr;
+      }
+      .topbar {
+        flex-wrap: wrap;
       }
     }
   </style>
 </head>
 <body>
-  <main class="container">
-    <header class="header">
-      <div class="header-top">
-        <h1 class="title">KMP 跨平台统一配置台 (Config Studio)</h1>
-        <span id="mode-badge" class="badge">本机配置台</span>
-      </div>
-      <div class="notice">
-        <strong>安全边界声明：</strong>本工具 100% 在本地运行（零云端上传），且<strong>全程不收集 Android 正式签名私钥 (.jks) 与密码、GitHub Token</strong>；正式签名仍由研发通过 <code>./kmp keystore --write-prod-config</code> 或 CI 环境变量注入。
-      </div>
+  <main class="app">
+    <header class="topbar">
+      <span class="brand">Config Studio</span>
+      <nav class="segmented" aria-label="配置阶段">
+        <button type="button" id="seg-init" class="seg-btn">立项</button>
+        <button type="button" id="seg-dev" class="seg-btn">Dev</button>
+        <button type="button" id="seg-prod" class="seg-btn">Prod</button>
+      </nav>
     </header>
 
-    <section id="stage-stepper" class="stage-stepper" aria-label="配置三阶段进度">
-      <div class="stage-track">
-        <span id="step-1" class="stage-pill">① 项目立项</span>
-        <span class="stage-arrow" aria-hidden="true">→</span>
-        <button type="button" id="step-2" class="stage-pill">② Dev 测试配置</button>
-        <span class="stage-sep" aria-hidden="true">｜</span>
-        <button type="button" id="step-3" class="stage-pill prod-btn">③ Prod 正式配置</button>
-      </div>
-      <div id="stage-stepper-note" class="stage-note">
-        Dev 与 Prod 物理隔离：完成阶段 1 立项后，点击上方 ② Dev 或 ③ Prod 按钮进入对应环境配置。
-      </div>
-    </section>
+    <div id="feedback-bar" class="feedback-bar" role="status" aria-live="polite" hidden></div>
 
-    <section id="card-prod-locked" class="card lock-banner" hidden>
-      <h2>阶段 3 已锁定：请先完成阶段 1 项目立项</h2>
-      <p class="section-desc">
-        检测到当前工程仍为模板占位态（<code>xxx.yyy.zzz</code>）。未完成立项改名前，<code>config/prod.xcconfig</code> 尚未切换到目标包名，为避免正式环境配置或 Firebase 文件错配，已锁定 Prod 写入与上传。
-      </p>
-      <div class="inline-callout">
-        请先运行 <code>./kmp studio</code>（或双击根目录 <code>ConfigStudio.command</code>）完成阶段 1 立项，然后再进入 Prod 正式配置。
+    <!-- Prod 锁定卡（仅 CLI 以 --env prod 启动且仓库未立项时可见） -->
+    <section id="card-prod-locked" class="panel" hidden>
+      <div class="panel-head">
+        <h1 class="panel-title">Prod 已锁定</h1>
+      </div>
+      <div class="inline-card">
+        <p class="inline-card-line">需先完成「立项」（当前包名仍为 xxx.yyy.zzz）</p>
       </div>
     </section>
 
-    <nav id="anchor-nav" class="anchor-nav" aria-label="配置分类快捷导航">
-      <a class="anchor-pill" data-target="#card-identity" href="#card-identity">身份、版本与签名</a>
-      <a class="anchor-pill" data-target="#card-network" href="#card-network">网络与日志</a>
-      <a class="anchor-pill" data-target="#card-firebase" href="#card-firebase">Firebase 平台</a>
-      <a class="anchor-pill" data-target="#card-admob" href="#card-admob">AdMob 广告</a>
-      <a class="anchor-pill" data-target="#card-mmp" href="#card-mmp">AppsFlyer 归因</a>
-      <a class="anchor-pill" data-target="#card-pay" href="#card-pay">应用内购</a>
-    </nav>
+    <!-- Prod 内联确认卡 -->
+    <section id="card-prod-confirm" class="panel" hidden>
+      <div class="panel-head">
+        <h1 class="panel-title">解锁 Prod 正式配置</h1>
+      </div>
+      <div class="inline-card">
+        <p class="inline-card-line">写入位置 = prod.local.xcconfig（不入库）</p>
+        <label class="check-row" for="prod-confirm-checkbox">
+          <input type="checkbox" id="prod-confirm-checkbox">
+          <span>不含测试广告 ID，未沿用 Dev 的 Firebase 文件</span>
+        </label>
+        <div class="inline-card-actions">
+          <button type="button" id="btn-prod-cancel" class="btn">取消</button>
+          <button type="button" id="btn-prod-unlock" class="btn btn-primary" disabled>解锁并进入</button>
+        </div>
+      </div>
+    </section>
 
-    <form id="studio-form" method="POST" novalidate aria-labelledby="form-heading">
-      <h2 id="form-heading" class="visually-hidden">项目与环境配置表单</h2>
+    <!-- 主内容表单（立项屏 / Dev / Prod 共用单主 CTA 容器） -->
+    <form id="studio-form" class="panel" method="POST" novalidate hidden>
+      <div class="panel-head">
+        <h1 id="view-title" class="panel-title">项目立项</h1>
+        <div class="panel-actions">
+          <button type="button" id="btn-validate-only" class="link-btn">校验</button>
+          <button type="submit" id="btn-primary-submit" class="btn btn-primary">创建项目</button>
+        </div>
+      </div>
 
-      <!-- Card 1: 阶段 1 项目立项与模块裁剪（仅 Dev 模板态可见，完成后自动进入阶段 2） -->
-      <section id="card-init" class="card">
-        <fieldset class="section-fieldset">
-          <legend>阶段 1：项目立项与模块裁剪（仅新建独立项目时执行一次）</legend>
-          <p id="init-section-desc" class="section-desc">
-            修改代码命名空间（替换 <code>xxx.yyy.zzz</code>）并按需裁剪不需要的 Kit。提交立项后将自动展开阶段 2（Dev 测试环境配置）。
-          </p>
-
-          <div id="project-init-fields">
-            <div class="grid-2">
-              <div class="field">
-                <label for="init_app_name">工程基础名称 <span class="required-mark" aria-hidden="true">*</span></label>
-                <span id="hint_init_app_name" class="hint">用于项目标识、Compose 主题前缀与默认名，例如 NovaHealth（不能填 Architecture）；阶段 2/3 可分别再改桌面名</span>
-                <input type="text" id="init_app_name" name="init_app_name" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="hint_init_app_name" data-error="err_init_app_name" enterkeyhint="next">
-                <div id="err_init_app_name" class="error-msg">请输入有效的应用名称，且不能保持默认值 Architecture。</div>
-              </div>
-
-              <div class="field">
-                <label for="init_package_name">代码命名空间 (Package Name) <span class="required-mark" aria-hidden="true">*</span></label>
-                <span id="hint_init_package_name" class="hint">Kotlin/Android 源码包名，反域名纯小写，例如 com.acme.novahealth；阶段 2/3 可分别再改 APP_ID</span>
-                <input type="text" id="init_package_name" name="init_package_name" autocorrect="off" autocapitalize="none" spellcheck="false" pattern="[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+" aria-describedby="hint_init_package_name" data-error="err_init_package_name" enterkeyhint="next">
-                <div id="err_init_package_name" class="error-msg">须为多段全小写反域名格式（如 com.acme.app）。</div>
-              </div>
-
-              <div class="field">
-                <label class="check-item" for="init_debug_panel">
-                  <input type="checkbox" id="init_debug_panel" name="init_debug_panel" checked>
-                  <span>
-                    <span class="check-item-title">保留开发者调试面板 (debug_panel)</span>
-                    <span class="check-item-sub">强烈建议保留，正式打包会自动从产物物理剥离</span>
-                  </span>
-                </label>
-              </div>
+      <!-- 阶段 1：立项屏 -->
+      <div id="view-init" class="section-body" hidden>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-label">
+              <label for="init_app_name">工程名称</label>
+              <span class="info-tip" title="应用默认名与 Compose 主题前缀，不能填 Architecture">ⓘ</span>
             </div>
-
-            <div class="field">
-              <label>十大基础设施与商业化 Kit 保留开关（取消勾选将在初始化时干净裁剪；立项后若再裁剪请用 CLI <code>./kmp kit remove</code>）：</label>
-              <div id="kits-grid" class="kits-grid"></div>
-            </div>
-
-            <div id="init-derived-preview" class="preview-box" aria-live="polite">
-              <div class="preview-title">自动推导预览（立项提交后生成，无需在此重复填写）：</div>
-              <div class="preview-grid">
-                <div>Gradle 插件前缀：<code id="pv-prefix">—</code></div>
-                <div>Compose 主题名：<code id="pv-theme">—</code></div>
-                <div>Dev 默认 APP_ID / 桌面名：<code id="pv-dev">—</code></div>
-                <div>Prod 默认 APP_ID / 桌面名：<code id="pv-prod">—</code></div>
-              </div>
-            </div>
-          </div>
-        </fieldset>
-      </section>
-
-      <!-- Card 2: 应用身份、版本与签名 -->
-      <section id="card-identity" class="card">
-        <fieldset class="section-fieldset">
-          <legend>应用身份、版本与签名</legend>
-          <p id="env-section-desc" class="section-desc">
-            Android Gradle 与 iOS Xcode 原生直读同一份配置文件，管理包名 ID、桌面展示名、版本号及 iOS 签名团队。
-          </p>
-
-          <div id="identity-package-strip" class="info-strip">
-            <strong>当前源码命名空间 (Package Name)：</strong>
-            <code id="ro-package-name">xxx.yyy.zzz</code>
-            <span class="hint">由阶段 1 立项确定（只读）；下方为当前环境的对外 <code>APP_ID</code> 与桌面展示名，可按需独立调整。</span>
+            <input type="text" id="init_app_name" name="init_app_name" placeholder="NovaHealth" autocorrect="off" autocapitalize="none" spellcheck="false">
           </div>
 
+          <div class="field">
+            <div class="field-label">
+              <label for="init_package_name">包名</label>
+              <span class="info-tip" title="全小写反域名包名，例如 com.acme.novahealth">ⓘ</span>
+            </div>
+            <input type="text" id="init_package_name" name="init_package_name" placeholder="com.acme.novahealth" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+        </div>
+
+        <label class="check-row" for="init_keep_all_kits">
+          <input type="checkbox" id="init_keep_all_kits" checked>
+          <span>保留全部 Kit</span>
+        </label>
+
+        <div id="init-custom-kits" class="kits-box" hidden>
+          <label class="check-row" for="init_debug_panel">
+            <input type="checkbox" id="init_debug_panel" name="init_debug_panel" checked>
+            <span>debug_panel</span>
+          </label>
+          <div id="kits-grid" style="display:contents"></div>
+        </div>
+
+        <div class="derived-box" aria-live="polite">
+          <div class="derived-title">将生成</div>
+          <div class="derived-list">
+            <div class="derived-item"><span>Gradle 前缀</span><code id="pv-prefix">—</code></div>
+            <div class="derived-item"><span>Dev 包名</span><code id="pv-dev">—</code></div>
+            <div class="derived-item"><span>Prod 包名</span><code id="pv-prod">—</code></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 阶段 2 / 3：Dev / Prod 配置屏 -->
+      <div id="view-env" hidden>
+        <div class="section-body">
           <div class="grid-2">
             <div class="field">
-              <label for="cfg_APP_ID">应用包名 ID (APP_ID)</label>
-              <span id="hint_APP_ID" class="hint">Android ApplicationId 与 iOS Bundle ID 共用</span>
-              <input type="text" id="cfg_APP_ID" name="APP_ID" autocorrect="off" autocapitalize="none" spellcheck="false" pattern="[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+" aria-describedby="hint_APP_ID" data-error="err_cfg_APP_ID">
-              <div id="err_cfg_APP_ID" class="error-msg">须符合反域名规范（例如 com.acme.app.dev）。</div>
+              <div class="field-label"><label for="cfg_APP_ID">APP_ID</label></div>
+              <input type="text" id="cfg_APP_ID" name="APP_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
             </div>
 
             <div class="field">
-              <label for="cfg_APP_NAME">桌面展示名称 (APP_NAME)</label>
-              <span id="hint_APP_NAME" class="hint">同步展示在 Android 与 iOS 桌面</span>
-              <input type="text" id="cfg_APP_NAME" name="APP_NAME" aria-describedby="hint_APP_NAME">
+              <div class="field-label"><label for="cfg_APP_NAME">桌面名称</label></div>
+              <input type="text" id="cfg_APP_NAME" name="APP_NAME">
             </div>
 
             <div class="field">
-              <label for="cfg_VERSION_NAME">版本名称 (VERSION_NAME)</label>
-              <span id="hint_VERSION_NAME" class="hint">语义化版本号，例如 1.0.0</span>
-              <input type="text" id="cfg_VERSION_NAME" name="VERSION_NAME" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="hint_VERSION_NAME">
+              <div class="field-label"><label for="cfg_VERSION_NAME">版本</label></div>
+              <input type="text" id="cfg_VERSION_NAME" name="VERSION_NAME" autocorrect="off" autocapitalize="none" spellcheck="false">
             </div>
 
             <div class="field">
-              <label for="cfg_VERSION_CODE">构建编号 (VERSION_CODE)</label>
-              <span id="hint_VERSION_CODE" class="hint">正整数递增，例如 1</span>
-              <input type="text" id="cfg_VERSION_CODE" name="VERSION_CODE" inputmode="numeric" pattern="\d+" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="hint_VERSION_CODE" data-error="err_cfg_VERSION_CODE">
-              <div id="err_cfg_VERSION_CODE" class="error-msg">请输入非负整数（如 1）。</div>
+              <div class="field-label"><label for="cfg_VERSION_CODE">构建号</label></div>
+              <input type="text" id="cfg_VERSION_CODE" name="VERSION_CODE" inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false">
             </div>
 
             <div class="field">
-              <label for="cfg_DEVELOPMENT_TEAM">iOS 签名 Team ID (DEVELOPMENT_TEAM)</label>
-              <span id="hint_DEVELOPMENT_TEAM" class="hint">10 位大写字母/数字（如 A1B2C3D4E5）；仅跑模拟器可留空</span>
-              <input type="text" id="cfg_DEVELOPMENT_TEAM" name="DEVELOPMENT_TEAM" autocorrect="off" autocapitalize="characters" spellcheck="false" pattern="[A-Za-z0-9]{10}" aria-describedby="hint_DEVELOPMENT_TEAM" data-error="err_cfg_DEVELOPMENT_TEAM">
-              <div id="err_cfg_DEVELOPMENT_TEAM" class="error-msg">Apple Team ID 应为 10 位字母或数字。</div>
-            </div>
-          </div>
-
-          <div class="inline-callout">
-            Android Debug 自动回退系统默认签名；正式签名私钥 (<code>.jks</code>) 与密码不在页面收集，请按 SOP 0001 使用 <code>./kmp keystore --write-prod-config</code> 或 CI <code>PROD_STORE_*</code> 注入。
-          </div>
-        </fieldset>
-      </section>
-
-      <!-- Card 3: 业务网络与日志 -->
-      <section id="card-network" class="card">
-        <fieldset class="section-fieldset">
-          <legend>业务网络与日志</legend>
-          <p class="section-desc">
-            配置后端接口协议、域名与 Ktor 请求日志开关；纯单机或无自建服务端时可将域名留空。
-          </p>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="cfg_API_SCHEME">业务服务器协议 (API_SCHEME)</label>
-              <span id="hint_API_SCHEME" class="hint">与域名分开存储，彻底避免 xcconfig 转义坑</span>
-              <select id="cfg_API_SCHEME" name="API_SCHEME" aria-describedby="hint_API_SCHEME">
-                <option value="https">https（推荐）</option>
-                <option value="http">http（仅内网联调）</option>
+              <div class="field-label"><label for="cfg_API_SCHEME">协议</label></div>
+              <select id="cfg_API_SCHEME" name="API_SCHEME">
+                <option value="https">https</option>
+                <option value="http">http</option>
               </select>
             </div>
 
             <div class="field">
-              <label for="cfg_API_HOST">业务服务器接口域名 (API_HOST)</label>
-              <span id="hint_API_HOST" class="hint">填纯域名（如 api.example.com），无自建后端可留空</span>
-              <input type="text" id="cfg_API_HOST" name="API_HOST" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="hint_API_HOST">
-            </div>
-
-            <div class="field">
-              <label for="cfg_ENABLE_HTTP_LOG">HTTP 网络日志 (ENABLE_HTTP_LOG)</label>
-              <span id="hint_http_log" class="hint">测试环境建议开启，正式包推荐关闭以免输出请求明细</span>
-              <select id="cfg_ENABLE_HTTP_LOG" name="ENABLE_HTTP_LOG" aria-describedby="hint_http_log">
-                <option value="YES">YES（开启日志）</option>
-                <option value="NO">NO（关闭日志，Prod 推荐）</option>
-              </select>
+              <div class="field-label"><label for="cfg_API_HOST">接口域名</label></div>
+              <input type="text" id="cfg_API_HOST" name="API_HOST" placeholder="api.example.com" autocorrect="off" autocapitalize="none" spellcheck="false">
             </div>
           </div>
-        </fieldset>
-      </section>
+        </div>
 
-      <!-- Card 4: Firebase 平台（配置文件 / 埋点 / 远程配置） -->
-      <section id="card-firebase" class="card">
-        <fieldset class="section-fieldset">
-          <legend>Firebase 平台（配置文件 · Analytics · Remote Config）</legend>
-          <p class="section-desc">
-            拖入或选择从 Firebase 控制台下载的文件（自动核对与当前 <code>APP_ID</code> 一致性），并调整埋点调试及远程配置拉取间隔。
-          </p>
-
-          <div class="grid-2">
-            <div class="dropzone" id="dropzone-android">
-              <strong>Android: <code>google-services.json</code></strong>
-              <p class="hint" id="hint-fb-android">目标目录：<code>androidApp/src/{dev|prod}/google-services.json</code></p>
-              <div class="dropzone-actions">
+        <div class="accordion-list">
+          <!-- Firebase -->
+          <details id="card-firebase" class="acc-item">
+            <summary>
+              <span class="acc-left"><span class="acc-chevron">▶</span>Firebase</span>
+              <span id="badge-firebase" class="acc-status">未接入</span>
+            </summary>
+            <div class="acc-body">
+              <p class="group-note" id="note-firebase">拖入或选择控制台文件（自动核验 APP_ID 一致性）。</p>
+              <div class="fb-row" id="dropzone-android">
+                <div class="fb-info">
+                  <div class="fb-name">google-services.json</div>
+                  <div id="status-fb-android" class="fb-status">未接入</div>
+                </div>
                 <input type="file" id="file-fb-android" accept=".json,application/json" class="visually-hidden">
-                <button type="button" class="btn" id="btn-pick-android">选择 google-services.json</button>
+                <button type="button" id="btn-pick-android" class="btn">选择</button>
               </div>
-              <div id="status-fb-android" class="file-status">暂未选择文件（未接 Firebase 可跳过）</div>
-            </div>
-
-            <div class="dropzone" id="dropzone-ios">
-              <strong>iOS: <code>GoogleService-Info.plist</code></strong>
-              <p class="hint" id="hint-fb-ios">目标目录：<code>iosApp/Config/Firebase/{Dev|Prod}/GoogleService-Info.plist</code>（免重跑 xcodegen）</p>
-              <div class="dropzone-actions">
+              <div class="fb-row" id="dropzone-ios">
+                <div class="fb-info">
+                  <div class="fb-name">GoogleService-Info.plist</div>
+                  <div id="status-fb-ios" class="fb-status">未接入</div>
+                </div>
                 <input type="file" id="file-fb-ios" accept=".plist,text/xml,application/xml" class="visually-hidden">
-                <button type="button" class="btn" id="btn-pick-ios">选择 GoogleService-Info.plist</button>
+                <button type="button" id="btn-pick-ios" class="btn">选择</button>
               </div>
-              <div id="status-fb-ios" class="file-status">暂未选择文件（未接 Firebase 可跳过）</div>
-            </div>
-
-            <div class="field" id="field-analytics-debug">
-              <label for="cfg_ANALYTICS_DEBUG_MODE">埋点调试模式 (ANALYTICS_DEBUG_MODE)</label>
-              <span id="hint_analytics_debug" class="hint">对应 Firebase Analytics DebugView 开关</span>
-              <select id="cfg_ANALYTICS_DEBUG_MODE" name="ANALYTICS_DEBUG_MODE" aria-describedby="hint_analytics_debug">
-                <option value="YES">YES（DebugView 调试）</option>
-                <option value="NO">NO（关闭调试，Prod 推荐）</option>
-              </select>
-            </div>
-
-            <div class="field" id="field-abtesting-interval">
-              <label for="cfg_REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS">Remote Config 最小拉取间隔（秒）</label>
-              <span id="hint_fetch_interval" class="hint">测试环境建议 0（实时生效），正式环境建议 3600</span>
-              <input type="text" id="cfg_REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS" name="REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS" inputmode="numeric" pattern="\d+" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="hint_fetch_interval">
-            </div>
-          </div>
-        </fieldset>
-      </section>
-
-      <!-- Card 6: 广告变现 · Google AdMob（默认折叠 + 双端子栏） -->
-      <section id="card-admob" class="card">
-        <details id="details-admob">
-          <summary>
-            <span class="summary-title">广告变现 · Google AdMob</span>
-            <span id="badge-admob" class="status-pill">未填写</span>
-          </summary>
-          <p class="section-desc" id="commercial-desc">
-            测试环境可使用 Google 官方测试 ID；正式环境严禁填入测试 ID (<code>3940256099942544</code>)，注意 App ID (<code>~</code>) 与广告位 ID (<code>/</code>) 区分。
-          </p>
-
-          <div class="platform-columns">
-            <div class="platform-box">
-              <h3 class="platform-box-title">Android AdMob ID</h3>
-              <div class="field">
-                <label for="cfg_ANDROID_ADMOB_APP_ID">Android AdMob App ID (<code>~</code>)</label>
-                <input type="text" id="cfg_ANDROID_ADMOB_APP_ID" name="ANDROID_ADMOB_APP_ID" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="ca-app-pub-xxxxxxxxxxxxxxxx~yyyyyyyyyy">
-              </div>
-              <div class="field">
-                <label for="cfg_ANDROID_ADMOB_BANNER_ID">横幅广告位 Banner (<code>/</code>)</label>
-                <input type="text" id="cfg_ANDROID_ADMOB_BANNER_ID" name="ANDROID_ADMOB_BANNER_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
-              </div>
-              <div class="field">
-                <label for="cfg_ANDROID_ADMOB_INTERSTITIAL_ID">插屏广告位 Interstitial (<code>/</code>)</label>
-                <input type="text" id="cfg_ANDROID_ADMOB_INTERSTITIAL_ID" name="ANDROID_ADMOB_INTERSTITIAL_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
-              </div>
-              <div class="field">
-                <label for="cfg_ANDROID_ADMOB_REWARDED_ID">激励视频广告位 Rewarded (<code>/</code>)</label>
-                <input type="text" id="cfg_ANDROID_ADMOB_REWARDED_ID" name="ANDROID_ADMOB_REWARDED_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
-              </div>
-              <div class="field">
-                <label for="cfg_ANDROID_ADMOB_APP_OPEN_ID">开屏广告位 App Open (<code>/</code>)</label>
-                <input type="text" id="cfg_ANDROID_ADMOB_APP_OPEN_ID" name="ANDROID_ADMOB_APP_OPEN_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
+              <div class="grid-2">
+                <div class="field" id="field-analytics-debug">
+                  <div class="field-label"><label for="cfg_ANALYTICS_DEBUG_MODE">Analytics Debug</label></div>
+                  <select id="cfg_ANALYTICS_DEBUG_MODE" name="ANALYTICS_DEBUG_MODE">
+                    <option value="YES">YES</option>
+                    <option value="NO">NO</option>
+                  </select>
+                </div>
+                <div class="field" id="field-abtesting-interval">
+                  <div class="field-label"><label for="cfg_REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS">Remote Config 间隔(秒)</label></div>
+                  <input type="text" id="cfg_REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS" name="REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS" inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
               </div>
             </div>
+          </details>
 
-            <div class="platform-box">
-              <h3 class="platform-box-title">iOS AdMob ID</h3>
-              <div class="field">
-                <label for="cfg_IOS_ADMOB_APP_ID">iOS AdMob App ID (<code>~</code>)</label>
-                <input type="text" id="cfg_IOS_ADMOB_APP_ID" name="IOS_ADMOB_APP_ID" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="ca-app-pub-xxxxxxxxxxxxxxxx~yyyyyyyyyy">
+          <!-- AdMob -->
+          <details id="card-admob" class="acc-item">
+            <summary>
+              <span class="acc-left"><span class="acc-chevron">▶</span>AdMob</span>
+              <span id="badge-admob" class="acc-status">未接入</span>
+            </summary>
+            <div class="acc-body">
+              <p class="group-note">App ID 用 ~ 分隔，广告位用 / 分隔；Prod 禁止 3940256099942544 测试 ID。</p>
+              <div class="grid-2">
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="sub-grid-title">Android</div>
+                  <div class="field"><div class="field-label"><label for="cfg_ANDROID_ADMOB_APP_ID">App ID (~)</label></div><input type="text" id="cfg_ANDROID_ADMOB_APP_ID" name="ANDROID_ADMOB_APP_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                  <div class="field"><div class="field-label"><label for="cfg_ANDROID_ADMOB_BANNER_ID">Banner (/)</label></div><input type="text" id="cfg_ANDROID_ADMOB_BANNER_ID" name="ANDROID_ADMOB_BANNER_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                  <div class="field"><div class="field-label"><label for="cfg_ANDROID_ADMOB_INTERSTITIAL_ID">Interstitial (/)</label></div><input type="text" id="cfg_ANDROID_ADMOB_INTERSTITIAL_ID" name="ANDROID_ADMOB_INTERSTITIAL_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                  <div class="field"><div class="field-label"><label for="cfg_ANDROID_ADMOB_REWARDED_ID">Rewarded (/)</label></div><input type="text" id="cfg_ANDROID_ADMOB_REWARDED_ID" name="ANDROID_ADMOB_REWARDED_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                  <div class="field"><div class="field-label"><label for="cfg_ANDROID_ADMOB_APP_OPEN_ID">App Open (/)</label></div><input type="text" id="cfg_ANDROID_ADMOB_APP_OPEN_ID" name="ANDROID_ADMOB_APP_OPEN_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="sub-grid-title">iOS</div>
+                  <div class="field"><div class="field-label"><label for="cfg_IOS_ADMOB_APP_ID">App ID (~)</label></div><input type="text" id="cfg_IOS_ADMOB_APP_ID" name="IOS_ADMOB_APP_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                  <div class="field"><div class="field-label"><label for="cfg_IOS_ADMOB_BANNER_ID">Banner (/)</label></div><input type="text" id="cfg_IOS_ADMOB_BANNER_ID" name="IOS_ADMOB_BANNER_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                  <div class="field"><div class="field-label"><label for="cfg_IOS_ADMOB_INTERSTITIAL_ID">Interstitial (/)</label></div><input type="text" id="cfg_IOS_ADMOB_INTERSTITIAL_ID" name="IOS_ADMOB_INTERSTITIAL_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                  <div class="field"><div class="field-label"><label for="cfg_IOS_ADMOB_REWARDED_ID">Rewarded (/)</label></div><input type="text" id="cfg_IOS_ADMOB_REWARDED_ID" name="IOS_ADMOB_REWARDED_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                  <div class="field"><div class="field-label"><label for="cfg_IOS_ADMOB_APP_OPEN_ID">App Open (/)</label></div><input type="text" id="cfg_IOS_ADMOB_APP_OPEN_ID" name="IOS_ADMOB_APP_OPEN_ID" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                </div>
               </div>
-              <div class="field">
-                <label for="cfg_IOS_ADMOB_BANNER_ID">横幅广告位 Banner (<code>/</code>)</label>
-                <input type="text" id="cfg_IOS_ADMOB_BANNER_ID" name="IOS_ADMOB_BANNER_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
-              </div>
-              <div class="field">
-                <label for="cfg_IOS_ADMOB_INTERSTITIAL_ID">插屏广告位 Interstitial (<code>/</code>)</label>
-                <input type="text" id="cfg_IOS_ADMOB_INTERSTITIAL_ID" name="IOS_ADMOB_INTERSTITIAL_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
-              </div>
-              <div class="field">
-                <label for="cfg_IOS_ADMOB_REWARDED_ID">激励视频广告位 Rewarded (<code>/</code>)</label>
-                <input type="text" id="cfg_IOS_ADMOB_REWARDED_ID" name="IOS_ADMOB_REWARDED_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
-              </div>
-              <div class="field">
-                <label for="cfg_IOS_ADMOB_APP_OPEN_ID">开屏广告位 App Open (<code>/</code>)</label>
-                <input type="text" id="cfg_IOS_ADMOB_APP_OPEN_ID" name="IOS_ADMOB_APP_OPEN_ID" autocorrect="off" autocapitalize="none" spellcheck="false">
+            </div>
+          </details>
+
+          <!-- AppsFlyer -->
+          <details id="card-mmp" class="acc-item">
+            <summary>
+              <span class="acc-left"><span class="acc-chevron">▶</span>AppsFlyer</span>
+              <span id="badge-mmp" class="acc-status">未接入</span>
+            </summary>
+            <div class="acc-body">
+              <div class="grid-2">
+                <div class="field"><div class="field-label"><label for="cfg_APPSFLYER_KEY">Dev Key</label></div><input type="text" id="cfg_APPSFLYER_KEY" name="APPSFLYER_KEY" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                <div class="field"><div class="field-label"><label for="cfg_IOS_APPSFLYER_APP_ID">iOS App ID</label></div><input type="text" id="cfg_IOS_APPSFLYER_APP_ID" name="IOS_APPSFLYER_APP_ID" inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
               </div>
             </div>
-          </div>
-        </details>
-      </section>
+          </details>
 
-      <!-- Card 7: 归因分析 · AppsFlyer (MMP) -->
-      <section id="card-mmp" class="card">
-        <details id="details-mmp">
-          <summary>
-            <span class="summary-title">归因分析 · AppsFlyer (MMP)</span>
-            <span id="badge-mmp" class="status-pill">未填写</span>
-          </summary>
-          <p class="section-desc">
-            配置 AppsFlyer 归因 Dev Key（双端共用）与 iOS App Store 数字 ID。
-          </p>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="cfg_APPSFLYER_KEY">AppsFlyer Dev Key（双端共用）</label>
-              <input type="text" id="cfg_APPSFLYER_KEY" name="APPSFLYER_KEY" autocorrect="off" autocapitalize="none" spellcheck="false">
+          <!-- 内购 -->
+          <details id="card-pay" class="acc-item">
+            <summary>
+              <span class="acc-left"><span class="acc-chevron">▶</span>内购</span>
+              <span id="badge-pay" class="acc-status">未接入</span>
+            </summary>
+            <div class="acc-body">
+              <div class="grid-3">
+                <div class="field"><div class="field-label"><label for="cfg_PAY_SUBS_IDS">订阅 ID</label></div><input type="text" id="cfg_PAY_SUBS_IDS" name="PAY_SUBS_IDS" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                <div class="field"><div class="field-label"><label for="cfg_PAY_CONSUMABLE_IDS">消耗型 ID</label></div><input type="text" id="cfg_PAY_CONSUMABLE_IDS" name="PAY_CONSUMABLE_IDS" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+                <div class="field"><div class="field-label"><label for="cfg_PAY_NON_CONSUMABLE_IDS">非消耗型 ID</label></div><input type="text" id="cfg_PAY_NON_CONSUMABLE_IDS" name="PAY_NON_CONSUMABLE_IDS" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+              </div>
             </div>
+          </details>
 
-            <div class="field">
-              <label for="cfg_IOS_APPSFLYER_APP_ID">AppsFlyer Apple App ID（仅 iOS）</label>
-              <span id="hint_af_app_id" class="hint">纯数字 App Store ID（误填 id123456 将自动提取数字）</span>
-              <input type="text" id="cfg_IOS_APPSFLYER_APP_ID" name="IOS_APPSFLYER_APP_ID" inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="hint_af_app_id">
+          <!-- 签名与高级 -->
+          <details id="card-advanced" class="acc-item">
+            <summary>
+              <span class="acc-left"><span class="acc-chevron">▶</span>签名与高级</span>
+              <span id="badge-advanced" class="acc-status">日志开</span>
+            </summary>
+            <div class="acc-body">
+              <p class="group-note">源码包名：<code id="ro-package-name">xxx.yyy.zzz</code>；正式 .jks 通过 ./kmp keystore 注入。</p>
+              <div class="grid-2">
+                <div class="field">
+                  <div class="field-label"><label for="cfg_DEVELOPMENT_TEAM">iOS Team ID</label></div>
+                  <input type="text" id="cfg_DEVELOPMENT_TEAM" name="DEVELOPMENT_TEAM" autocorrect="off" autocapitalize="characters" spellcheck="false">
+                </div>
+                <div class="field">
+                  <div class="field-label"><label for="cfg_ENABLE_HTTP_LOG">HTTP 日志</label></div>
+                  <select id="cfg_ENABLE_HTTP_LOG" name="ENABLE_HTTP_LOG">
+                    <option value="YES">YES</option>
+                    <option value="NO">NO</option>
+                  </select>
+                </div>
+              </div>
             </div>
-          </div>
-        </details>
-      </section>
-
-      <!-- Card 8: 应用内购 · Pay SKU -->
-      <section id="card-pay" class="card">
-        <details id="details-pay">
-          <summary>
-            <span class="summary-title">应用内购 · Play Billing / StoreKit 2</span>
-            <span id="badge-pay" class="status-pill">未填写</span>
-          </summary>
-          <p class="section-desc">
-            按商品类型填写应用内购商品 SKU（多个 ID 使用英文逗号分隔）。
-          </p>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="cfg_PAY_SUBS_IDS">订阅型商品 ID (PAY_SUBS_IDS)</label>
-              <input type="text" id="cfg_PAY_SUBS_IDS" name="PAY_SUBS_IDS" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="subs_plus,subs_pro">
-            </div>
-
-            <div class="field">
-              <label for="cfg_PAY_CONSUMABLE_IDS">消耗型商品 ID (PAY_CONSUMABLE_IDS)</label>
-              <input type="text" id="cfg_PAY_CONSUMABLE_IDS" name="PAY_CONSUMABLE_IDS" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="consumable_product_01">
-            </div>
-
-            <div class="field">
-              <label for="cfg_PAY_NON_CONSUMABLE_IDS">非消耗型商品 ID (PAY_NON_CONSUMABLE_IDS)</label>
-              <input type="text" id="cfg_PAY_NON_CONSUMABLE_IDS" name="PAY_NON_CONSUMABLE_IDS" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="one_time_product_01">
-            </div>
-          </div>
-        </details>
-      </section>
-
-      <!-- 吸底操作与结果反馈区 -->
-      <section id="sticky-footer-card" class="card sticky-footer">
-        <div class="actions-bar">
-          <button type="submit" id="btn-primary-submit" class="btn btn-primary">校验并保存配置</button>
-          <button type="button" id="btn-validate-only" class="btn">仅执行格式校验</button>
+          </details>
         </div>
-
-        <div id="result-panel" class="result-panel" role="status" aria-live="polite" hidden>
-          <strong id="result-title">校验结果</strong>
-          <ul id="result-list" class="result-list"></ul>
-        </div>
-      </section>
+      </div>
     </form>
   </main>
-
-  <dialog id="init-confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-dialog-title">
-    <h3 id="confirm-dialog-title">确认执行阶段 1 项目立项？</h3>
-    <p class="section-desc">
-      以下操作将重命名源码包目录并物理删除未勾选的 Kit 模块（不可逆；若版本库尚未提交请先确认）：
-    </p>
-    <ul id="confirm-init-summary" class="result-list"></ul>
-    <div class="actions-bar">
-      <button type="button" id="btn-confirm-cancel" class="btn">返回修改</button>
-      <button type="button" id="btn-confirm-submit" class="btn btn-primary">确认立项并执行</button>
-    </div>
-  </dialog>
-
-  <dialog id="prod-unlock-dialog" class="confirm-dialog" aria-labelledby="prod-dialog-title">
-    <h3 id="prod-dialog-title">确认进入 ③ Prod 正式配置？</h3>
-    <p class="section-desc">
-      即将切换至 <strong>Prod 正式环境</strong>并解锁写入权限，请确认以下隔离要求：
-    </p>
-    <ul class="result-list">
-      <li>配置将直接写入本地 <code>config/prod.local.xcconfig</code>（被 git 忽略），Firebase 将写入 Prod 目录；</li>
-      <li>严禁填入 Google 测试广告 ID（<code>ca-app-pub-3940256099942544</code>）或上传 Dev 环境 Firebase 文件；</li>
-      <li>切换环境后将重新载入 Prod 服务端配置，已选择的未上传文件将被清空以防止跨环境污染。</li>
-    </ul>
-    <div class="actions-bar">
-      <button type="button" id="btn-prod-confirm-cancel" class="btn">留在 Dev</button>
-      <button type="button" id="btn-prod-confirm-submit" class="btn btn-primary">确认进入 Prod 正式配置</button>
-    </div>
-  </dialog>
 
   <script type="module">
     const BOOTSTRAP = window.__STUDIO_BOOTSTRAP__ || { mode: "disconnected", lockedEnv: null, csrfToken: "" };
 
-    const ALL_KITS = [
-      { id: "log", title: "log · 基础日志", desc: "全工程核心基础设施（必选）", required: true },
-      { id: "crashreport", title: "crashreport · 崩溃监控", desc: "Firebase Crashlytics" },
-      { id: "analytics", title: "analytics · 数据埋点", desc: "Firebase Analytics" },
-      { id: "abtesting", title: "abtesting · 远程配置", desc: "Firebase Remote Config" },
-      { id: "mmp", title: "mmp · 归因与深链", desc: "AppsFlyer" },
-      { id: "ads", title: "ads · 广告变现", desc: "Google AdMob" },
-      { id: "pay", title: "pay · 应用内购", desc: "Play Billing / StoreKit 2" },
-      { id: "push", title: "push · 消息推送", desc: "FCM / APNs" },
-      { id: "video", title: "video · 视频播放", desc: "Media3 / AVPlayer" },
-      { id: "pag", title: "pag · PAG 动效", desc: "libpag" },
+    const OPTIONAL_KITS = [
+      "crashreport", "analytics", "abtesting", "mmp",
+      "ads", "pay", "push", "video", "pag",
     ];
 
     const EDITABLE_KEYS = [
@@ -1150,20 +797,29 @@
       "PAY_SUBS_IDS", "PAY_CONSUMABLE_IDS", "PAY_NON_CONSUMABLE_IDS",
     ];
 
+    const ADMOB_KEYS = [
+      "ANDROID_ADMOB_APP_ID", "ANDROID_ADMOB_BANNER_ID", "ANDROID_ADMOB_INTERSTITIAL_ID", "ANDROID_ADMOB_REWARDED_ID", "ANDROID_ADMOB_APP_OPEN_ID",
+      "IOS_ADMOB_APP_ID", "IOS_ADMOB_BANNER_ID", "IOS_ADMOB_INTERSTITIAL_ID", "IOS_ADMOB_REWARDED_ID", "IOS_ADMOB_APP_OPEN_ID",
+    ];
+
     const isUnifiedMode = () => BOOTSTRAP.mode === "server" && !BOOTSTRAP.lockedEnv;
 
     const state = {
       env: (BOOTSTRAP.mode === "server" && BOOTSTRAP.lockedEnv) ? BOOTSTRAP.lockedEnv : "dev",
       isTemplate: true,
       packageName: "xxx.yyy.zzz",
-      enabledKits: new Set(ALL_KITS.map((k) => k.id)),
+      enabledKits: new Set(["log", ...OPTIONAL_KITS]),
       environments: {},
       loadedConfigSnapshot: "",
       prodUnlocked: false,
       prodUnlockToken: "",
-      firebasePending: { android: null, ios: null }, // { bytes: Uint8Array, meta: {} }
+      awaitingProdConfirm: false,
+      busy: false,
+      firebasePending: { android: null, ios: null },
       firebaseServerState: { android: { present: false }, ios: { present: false } },
     };
+
+    const $ = (id) => document.getElementById(id);
 
     const buildHeaders = (targetEnv = state.env) => {
       const headers = {
@@ -1176,76 +832,36 @@
       return headers;
     };
 
-    const snapshotConfig = (cfg) => JSON.stringify(EDITABLE_KEYS.map((key) => [key, cfg[key] ?? ""]));
+    const showFeedback = (kind, text) => {
+      const bar = $("feedback-bar");
+      if (!text) {
+        bar.hidden = true;
+        bar.textContent = "";
+        bar.className = "feedback-bar";
+        return;
+      }
+      const trimmed = String(text).replace(/\s+/g, " ").trim();
+      const shortText = trimmed.length > 30 ? `${trimmed.slice(0, 29)}…` : trimmed;
+      bar.hidden = false;
+      bar.className = `feedback-bar${kind === "err" ? " is-err" : kind === "busy" ? " is-busy" : ""}`;
+      bar.textContent = shortText;
+      bar.title = trimmed;
+    };
 
-    // ------------------------------------------------------------------
-    // 1. 构建 Kits 复选框网格 & ARIA 错误状态绑定（遵循 validate-input-after-interaction）
-    // ------------------------------------------------------------------
-    const kitsGrid = document.getElementById("kits-grid");
-    ALL_KITS.forEach((kit) => {
+    const kitsGrid = $("kits-grid");
+    OPTIONAL_KITS.forEach((kitId) => {
       const label = document.createElement("label");
-      label.className = "check-item";
-      label.setAttribute("for", `kit_${kit.id}`);
-
+      label.className = "check-row";
+      label.setAttribute("for", `kit_${kitId}`);
       const cb = document.createElement("input");
       cb.type = "checkbox";
-      cb.id = `kit_${kit.id}`;
-      cb.name = `kit_${kit.id}`;
+      cb.id = `kit_${kitId}`;
       cb.checked = true;
-      if (kit.required) {
-        cb.disabled = true;
-      }
-
-      const spanWrap = document.createElement("span");
-      const titleSpan = document.createElement("span");
-      titleSpan.className = "check-item-title";
-      titleSpan.textContent = kit.title;
-      const subSpan = document.createElement("span");
-      subSpan.className = "check-item-sub";
-      subSpan.textContent = kit.desc;
-      spanWrap.append(titleSpan, subSpan);
-
-      label.append(cb, spanWrap);
+      cb.addEventListener("change", () => updateGroupBadgesAndVisibility());
+      const span = document.createElement("span");
+      span.textContent = kitId;
+      label.append(cb, span);
       kitsGrid.append(label);
-      if (!kit.required) {
-        cb.addEventListener("change", () => updateCardVisibilityAndBadges());
-      }
-    });
-
-    const linkErrorDescribedBy = (el, shown) => {
-      const errorId = el.dataset.error;
-      if (!errorId) return;
-      const ids = (el.getAttribute("aria-describedby") || "").split(/\s+/).filter((id) => id && id !== errorId);
-      if (shown) ids.push(errorId);
-      if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
-      else el.removeAttribute("aria-describedby");
-    };
-
-    const supportsUserInvalid = typeof CSS !== "undefined" && CSS.supports && CSS.supports("selector(:user-invalid)");
-    const dirtyFields = new WeakMap();
-
-    const syncAria = (el, interacted = false) => {
-      if (!el.matches?.("input, select")) return;
-      const isNativeInvalid = supportsUserInvalid ? el.matches(":user-invalid") : (interacted && !el.validity.valid);
-      if (!supportsUserInvalid && interacted) {
-        el.classList.toggle("user-invalid-fallback", !el.validity.valid);
-      }
-      el.setAttribute("aria-invalid", isNativeInvalid ? "true" : "false");
-      linkErrorDescribedBy(el, isNativeInvalid);
-    };
-
-    document.querySelectorAll("#studio-form input, #studio-form select").forEach((el) => syncAria(el, false));
-    document.addEventListener("blur", (e) => {
-      const st = dirtyFields.get(e.target) || { touched: true };
-      st.blurred = true;
-      dirtyFields.set(e.target, st);
-      syncAria(e.target, true);
-    }, true);
-    document.addEventListener("input", (e) => {
-      const st = dirtyFields.get(e.target) || { touched: false, blurred: false };
-      st.touched = true;
-      dirtyFields.set(e.target, st);
-      if (e.target.hasAttribute("aria-invalid")) syncAria(e.target, Boolean(st.blurred));
     });
 
     const bytesToBase64 = (bytes) => {
@@ -1257,29 +873,20 @@
       return btoa(binary);
     };
 
-    // ------------------------------------------------------------------
-    // 3. Firebase 客户端实时解析与包名核验
-    // ------------------------------------------------------------------
     const parseAndroidFirebaseJson = (bytes) => {
-      const text = new TextDecoder().decode(bytes);
-      const data = JSON.parse(text);
+      const data = JSON.parse(new TextDecoder().decode(bytes));
       const projectId = data?.project_info?.project_id || "";
       const clients = Array.isArray(data?.client) ? data.client : [];
       const pkgs = clients.map((c) => c?.client_info?.android_client_info?.package_name).filter(Boolean);
-      if (!projectId || pkgs.length === 0) {
-        throw new Error("缺少 project_info.project_id 或 android_client_info.package_name");
-      }
+      if (!projectId || pkgs.length === 0) throw new Error("缺少 project_id 或包名");
       return { project_id: projectId, package_names: pkgs.join(",") };
     };
 
     const parseIosFirebasePlist = (bytes) => {
-      const text = new TextDecoder().decode(bytes);
-      const doc = new DOMParser().parseFromString(text, "application/xml");
-      if (doc.querySelector("parsererror")) {
-        throw new Error("非 XML 格式或 plist 损坏（仅支持 XML 格式 GoogleService-Info.plist；二进制 plist 请直接交由本地服务解析）");
-      }
+      const doc = new DOMParser().parseFromString(new TextDecoder().decode(bytes), "application/xml");
+      if (doc.querySelector("parsererror")) throw new Error("plist 非 XML 格式");
       const dict = doc.querySelector("plist > dict");
-      if (!dict) throw new Error("未找到 <plist><dict>");
+      if (!dict) throw new Error("plist 结构无效");
       const result = {};
       const children = Array.from(dict.children);
       for (let i = 0; i < children.length - 1; i++) {
@@ -1287,51 +894,361 @@
           result[children[i].textContent.trim()] = children[i + 1].textContent.trim();
         }
       }
-      if (!result.BUNDLE_ID || !result.GOOGLE_APP_ID) {
-        throw new Error("缺少 BUNDLE_ID 或 GOOGLE_APP_ID");
-      }
+      if (!result.BUNDLE_ID || !result.GOOGLE_APP_ID) throw new Error("缺少 BUNDLE_ID");
       return { bundle_id: result.BUNDLE_ID, google_app_id: result.GOOGLE_APP_ID, project_id: result.PROJECT_ID || "" };
     };
 
-    const getEffectiveExpectedAppId = () => document.getElementById("cfg_APP_ID").value.trim();
+    const getEffectiveExpectedAppId = () => $("cfg_APP_ID").value.trim();
 
-    const refreshFirebaseStatusUi = (platform) => {
-      const box = document.getElementById(`status-fb-${platform}`);
+    const shouldUseProjectInit = () => state.env === "dev" && BOOTSTRAP.mode === "server" && state.isTemplate;
+    const isProdLocked = () => state.env === "prod" && BOOTSTRAP.mode === "server" && state.isTemplate;
+
+    const collectConfigMap = () => {
+      const out = {};
+      EDITABLE_KEYS.forEach((key) => {
+        const el = $(`cfg_${key}`);
+        if (!el) return;
+        let val = el.value.trim();
+        if (key === "DEVELOPMENT_TEAM" && val) val = val.toUpperCase();
+        if (key === "IOS_APPSFLYER_APP_ID" && /^id\d+$/i.test(val)) val = val.slice(2);
+        if (key === "API_HOST" && val) {
+          if (val.toLowerCase().startsWith("https://")) {
+            out.API_SCHEME = "https";
+            val = val.slice(8).replace(/\/+$/, "");
+          } else if (val.toLowerCase().startsWith("http://")) {
+            out.API_SCHEME = "http";
+            val = val.slice(7).replace(/\/+$/, "");
+          }
+        }
+        if (!(key === "API_SCHEME" && out.API_SCHEME)) out[key] = val;
+      });
+      return out;
+    };
+
+    const snapshotConfig = (cfg) => JSON.stringify(EDITABLE_KEYS.map((key) => [key, cfg[key] ?? ""]));
+
+    const fillFormWithValues = (cfg) => {
+      EDITABLE_KEYS.forEach((key) => {
+        const el = $(`cfg_${key}`);
+        if (el) el.value = cfg[key] ?? "";
+      });
+    };
+
+    const collectProjectInit = () => {
+      if (!shouldUseProjectInit()) return null;
+      const appName = $("init_app_name").value.trim();
+      const pkg = $("init_package_name").value.trim();
+      const prefix = pkg ? pkg.split(".").pop() : "";
+      const keepAll = $("init_keep_all_kits").checked;
+      const excluded = keepAll
+        ? []
+        : OPTIONAL_KITS.filter((k) => !$(`kit_${k}`).checked);
+      return {
+        app_name: appName,
+        package_name: pkg,
+        formal_app_id: pkg,
+        test_app_id: pkg ? `${pkg}.dev` : "",
+        plugin_prefix: prefix,
+        initial_features: [],
+        debug_panel: keepAll ? true : $("init_debug_panel").checked,
+        excluded_kits: excluded,
+      };
+    };
+
+    const isKitEnabled = (kitId) => {
+      if (shouldUseProjectInit()) {
+        if ($("init_keep_all_kits").checked) return true;
+        const cb = $(`kit_${kitId}`);
+        return cb ? cb.checked : true;
+      }
+      return state.enabledKits.has(kitId);
+    };
+
+    const refreshFirebaseUi = (platform) => {
+      const box = $(`status-fb-${platform}`);
       const pending = state.firebasePending[platform];
       const serverInfo = state.firebaseServerState[platform];
       const expectedAppId = getEffectiveExpectedAppId();
 
-      box.className = "file-status";
       if (pending) {
-        if (pending.parseError && BOOTSTRAP.mode === "offline") {
-          box.classList.add("err");
-          box.textContent = `✘ 解析失败：${pending.parseError}`;
-          return;
-        }
-        const meta = pending.meta || {};
-        if (platform === "android") {
-          const pkgs = (meta.package_names || "").split(",").filter(Boolean);
-          const mismatch = expectedAppId && pkgs.length > 0 && !pkgs.includes(expectedAppId);
-          box.classList.add(mismatch ? "err" : "ok");
-          box.textContent = mismatch
-            ? `✘ 包名不匹配：文件内为 [${pkgs.join(", ")}]，当前 APP_ID 为 ${expectedAppId}`
-            : `✔ 已就绪：项目 ${meta.project_id}，包名 ${pkgs.join(", ")}`;
+        if (pending.parseError) {
+          box.textContent = `✘ ${pending.parseError}`;
+        } else if (platform === "android") {
+          const pkgs = (pending.meta.package_names || "").split(",");
+          box.textContent = expectedAppId && !pkgs.includes(expectedAppId)
+            ? `✘ 包名不匹配 (${pending.meta.package_names})`
+            : `已选 (${pending.meta.project_id})`;
         } else {
-          const bid = meta.bundle_id || "";
-          const mismatch = expectedAppId && bid && bid !== expectedAppId;
-          box.classList.add(mismatch ? "err" : "ok");
-          box.textContent = mismatch
-            ? `✘ BUNDLE_ID 不匹配：文件内为 ${bid}，当前 APP_ID 为 ${expectedAppId}`
-            : `✔ 已就绪：BUNDLE_ID=${bid} (${meta.google_app_id || "iOS"})`;
+          const bid = pending.meta.bundle_id || "";
+          box.textContent = expectedAppId && bid !== expectedAppId
+            ? `✘ BUNDLE_ID 不匹配 (${bid})`
+            : `已选 (${bid})`;
         }
       } else if (serverInfo && serverInfo.present) {
-        box.classList.add("ok");
         box.textContent = platform === "android"
-          ? `✔ 本地已存在 (${serverInfo.project_id} / ${serverInfo.package_names})`
-          : `✔ 本地已存在 (BUNDLE_ID=${serverInfo.bundle_id})`;
+          ? `已接入 (${serverInfo.package_names || serverInfo.project_id})`
+          : `已接入 (${serverInfo.bundle_id})`;
       } else {
-        box.textContent = "暂未选择文件（未接 Firebase 可跳过）";
+        box.textContent = "未接入";
       }
+    };
+
+    const refreshInitDerivedPreview = () => {
+      const appName = $("init_app_name").value.trim();
+      const pkg = $("init_package_name").value.trim();
+      const validPkg = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(pkg) && pkg !== "xxx.yyy.zzz";
+      const validName = Boolean(appName) && appName !== "Architecture";
+
+      $("pv-prefix").textContent = validPkg ? pkg.split(".").pop() : "—";
+      $("pv-dev").textContent = validPkg ? `${pkg}.dev` : "—";
+      $("pv-prod").textContent = validPkg ? pkg : "—";
+
+      if (shouldUseProjectInit() && !state.busy) {
+        $("btn-primary-submit").disabled = !(validAppInputs(appName, pkg, validName, validPkg));
+      }
+    };
+
+    const validAppInputs = (appName, pkg, validName, validPkg) => (
+      Boolean(appName) && Boolean(pkg) && validName && validPkg
+    );
+
+    const countFilled = (keys) => keys.filter((k) => {
+      const el = $(`cfg_${k}`);
+      return el && el.value.trim().length > 0;
+    }).length;
+
+    const updateGroupBadgesAndVisibility = () => {
+      const serverReady = BOOTSTRAP.mode === "server";
+      const inInit = shouldUseProjectInit();
+      const showEnv = !inInit && !isProdLocked() && !state.awaitingProdConfirm;
+
+      $("card-admob").hidden = !serverReady || !showEnv || !isKitEnabled("ads");
+      $("card-mmp").hidden = !serverReady || !showEnv || !isKitEnabled("mmp");
+      $("card-pay").hidden = !serverReady || !showEnv || !isKitEnabled("pay");
+      $("field-analytics-debug").hidden = !isKitEnabled("analytics");
+      $("field-abtesting-interval").hidden = !isKitEnabled("abtesting");
+
+      const fbCount = ["android", "ios"].filter(
+        (p) => Boolean(state.firebasePending[p] || state.firebaseServerState[p]?.present),
+      ).length;
+      $("badge-firebase").textContent = fbCount === 0 ? "未接入" : `${fbCount}/2`;
+
+      const admobFilled = countFilled(ADMOB_KEYS);
+      $("badge-admob").textContent = admobFilled === 0 ? "未接入" : `${admobFilled}/10`;
+
+      const mmpFilled = countFilled(["APPSFLYER_KEY", "IOS_APPSFLYER_APP_ID"]);
+      $("badge-mmp").textContent = mmpFilled === 0 ? "未接入" : `${mmpFilled}/2`;
+
+      const payFilled = countFilled(["PAY_SUBS_IDS", "PAY_CONSUMABLE_IDS", "PAY_NON_CONSUMABLE_IDS"]);
+      $("badge-pay").textContent = payFilled === 0 ? "未接入" : `${payFilled}/3`;
+
+      const logVal = $("cfg_ENABLE_HTTP_LOG")?.value || "YES";
+      const teamVal = $("cfg_DEVELOPMENT_TEAM")?.value.trim();
+      $("badge-advanced").textContent = `${logVal === "YES" ? "日志开" : "日志关"}${teamVal ? " · Team" : ""}`;
+    };
+
+    const renderView = () => {
+      const unified = isUnifiedMode();
+      const locked = isProdLocked();
+      const inInit = shouldUseProjectInit();
+      const inProdConfirm = state.awaitingProdConfirm && !locked && !inInit;
+
+      const segInit = $("seg-init");
+      const segDev = $("seg-dev");
+      const segProd = $("seg-prod");
+
+      [segInit, segDev, segProd].forEach((b) => b.classList.remove("active"));
+
+      if (inInit) {
+        segInit.classList.add("active");
+        segInit.disabled = false;
+        segDev.disabled = true;
+        segProd.disabled = true;
+      } else if (locked) {
+        segProd.classList.add("active");
+        segInit.disabled = true;
+        segDev.disabled = true;
+        segProd.disabled = true;
+      } else if (inProdConfirm || state.env === "prod") {
+        segProd.classList.add("active");
+        segInit.disabled = true;
+        segDev.disabled = !unified;
+        segProd.disabled = !unified;
+      } else {
+        segDev.classList.add("active");
+        segInit.disabled = true;
+        segDev.disabled = !unified;
+        segProd.disabled = !unified;
+      }
+
+      $("card-prod-locked").hidden = !locked;
+      $("card-prod-confirm").hidden = !inProdConfirm;
+      $("studio-form").hidden = locked || inProdConfirm;
+
+      if (locked || inProdConfirm) {
+        if (inProdConfirm) {
+          $("prod-confirm-checkbox").checked = false;
+          $("btn-prod-unlock").disabled = true;
+        }
+        return;
+      }
+
+      $("view-init").hidden = !inInit;
+      $("view-env").hidden = inInit;
+      $("ro-package-name").textContent = state.packageName || "xxx.yyy.zzz";
+
+      const titleEl = $("view-title");
+      const submitBtn = $("btn-primary-submit");
+      const validateBtn = $("btn-validate-only");
+
+      if (BOOTSTRAP.mode !== "server") {
+        titleEl.textContent = "Dev 配置";
+        submitBtn.textContent = "保存";
+        submitBtn.disabled = true;
+        validateBtn.disabled = false;
+      } else if (inInit) {
+        titleEl.textContent = "项目立项";
+        submitBtn.textContent = state.busy ? "创建中…" : "创建项目";
+        validateBtn.disabled = state.busy;
+        refreshInitDerivedPreview();
+      } else if (state.env === "dev") {
+        titleEl.textContent = "Dev 配置";
+        submitBtn.textContent = state.busy ? "保存中…" : "保存";
+        submitBtn.disabled = state.busy;
+        validateBtn.disabled = state.busy;
+      } else {
+        titleEl.textContent = "Prod 配置";
+        submitBtn.textContent = state.busy ? "保存中…" : "保存";
+        submitBtn.disabled = state.busy;
+        validateBtn.disabled = state.busy;
+      }
+
+      refreshFirebaseUi("android");
+      refreshFirebaseUi("ios");
+      updateGroupBadgesAndVisibility();
+    };
+
+    const applyServerState = (data, preferredEnv) => {
+      if (!data) return;
+      state.isTemplate = Boolean(data.isTemplate);
+      state.packageName = data.packageName || "xxx.yyy.zzz";
+      state.prodUnlocked = Boolean(data.prodUnlocked);
+      if (!state.prodUnlocked) state.prodUnlockToken = "";
+      state.environments = data.environments || {};
+
+      const targetEnv = data.lockedEnv || preferredEnv || state.env || "dev";
+      state.env = targetEnv;
+
+      const bundle = state.environments[targetEnv] || null;
+      const cfg = bundle?.config || data.config || {};
+      const fb = bundle?.firebase || data.firebase || { android: { present: false }, ios: { present: false } };
+
+      state.firebaseServerState = fb;
+      state.firebasePending = { android: null, ios: null };
+      $("file-fb-android").value = "";
+      $("file-fb-ios").value = "";
+
+      fillFormWithValues(cfg);
+      state.loadedConfigSnapshot = snapshotConfig(collectConfigMap());
+
+      $("init_debug_panel").checked = Boolean(data.debugPanelEnabled);
+      const enabledSet = new Set(data.enabledKits || []);
+      state.enabledKits = enabledSet;
+      OPTIONAL_KITS.forEach((k) => {
+        const cb = $(`kit_${k}`);
+        if (cb) cb.checked = enabledSet.has(k);
+      });
+    };
+
+    const clearInvalidMarks = () => {
+      document.querySelectorAll("#studio-form .field-invalid").forEach((el) => {
+        el.classList.remove("field-invalid");
+        el.removeAttribute("aria-invalid");
+      });
+    };
+
+    const focusInvalid = (el) => {
+      if (!el) return;
+      el.classList.add("field-invalid");
+      el.setAttribute("aria-invalid", "true");
+      const acc = el.closest("details");
+      if (acc) acc.open = true;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+    };
+
+    const validateClient = () => {
+      clearInvalidMarks();
+      const errors = [];
+      let firstEl = null;
+      const fail = (msg, id) => {
+        errors.push(msg);
+        if (!firstEl && id) firstEl = $(id);
+      };
+
+      const initPayload = collectProjectInit();
+      if (initPayload) {
+        if (!initPayload.app_name || initPayload.app_name === "Architecture") {
+          fail("工程名称不能留空或为 Architecture", "init_app_name");
+        }
+        if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(initPayload.package_name) || initPayload.package_name === "xxx.yyy.zzz") {
+          fail("包名须为全小写反域名格式", "init_package_name");
+        }
+        return { errors, cfg: {}, initPayload, firstEl };
+      }
+
+      const cfg = collectConfigMap();
+      const secretRe = /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|STORE_PASSWORD|KEY_PASSWORD/;
+      for (const [k, v] of Object.entries(cfg)) {
+        if (secretRe.test(v)) fail(`${k} 含禁止填写的机密`, `cfg_${k}`);
+      }
+
+      if (cfg.APP_ID && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(cfg.APP_ID)) {
+        fail("APP_ID 格式错误", "cfg_APP_ID");
+      }
+      if (cfg.VERSION_CODE && !/^\d+$/.test(cfg.VERSION_CODE)) {
+        fail("构建号必须为非负整数", "cfg_VERSION_CODE");
+      }
+      if (cfg.DEVELOPMENT_TEAM && !/^[A-Z0-9]{10}$/.test(cfg.DEVELOPMENT_TEAM)) {
+        fail("Team ID 须为 10 位字母或数字", "cfg_DEVELOPMENT_TEAM");
+      }
+      if (isKitEnabled("abtesting") && cfg.REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS && !/^\d+$/.test(cfg.REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS)) {
+        fail("Remote Config 间隔须为整数", "cfg_REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS");
+      }
+      if (isKitEnabled("mmp") && cfg.IOS_APPSFLYER_APP_ID && !/^\d+$/.test(cfg.IOS_APPSFLYER_APP_ID)) {
+        fail("iOS App ID 须为纯数字", "cfg_IOS_APPSFLYER_APP_ID");
+      }
+
+      if (isKitEnabled("ads")) {
+        for (const k of ["ANDROID_ADMOB_APP_ID", "IOS_ADMOB_APP_ID"]) {
+          if (!cfg[k]) continue;
+          if (state.env === "prod" && cfg[k].includes("3940256099942544")) fail("Prod 禁止测试广告 ID", `cfg_${k}`);
+          else if (!/^ca-app-pub-\d+~\d+$/.test(cfg[k])) fail(`${k} 须用 ~ 分隔`, `cfg_${k}`);
+        }
+        for (const k of ADMOB_KEYS.filter((k) => !k.endsWith("_APP_ID"))) {
+          if (!cfg[k]) continue;
+          if (state.env === "prod" && cfg[k].includes("3940256099942544")) fail("Prod 禁止测试广告 ID", `cfg_${k}`);
+          else if (!/^ca-app-pub-\d+\/\d+$/.test(cfg[k])) fail(`${k} 须用 / 分隔`, `cfg_${k}`);
+        }
+      }
+
+      const expectedAppId = getEffectiveExpectedAppId();
+      if (state.firebasePending.android) {
+        const p = state.firebasePending.android;
+        if (p.parseError) fail(`google-services.json 无效`, "btn-pick-android");
+        else if (expectedAppId && !(p.meta.package_names || "").split(",").includes(expectedAppId)) {
+          fail("Android Firebase 包名不匹配", "btn-pick-android");
+        }
+      }
+      if (state.firebasePending.ios) {
+        const p = state.firebasePending.ios;
+        if (p.parseError) fail("GoogleService-Info.plist 无效", "btn-pick-ios");
+        else if (p.meta?.bundle_id && expectedAppId && p.meta.bundle_id !== expectedAppId) {
+          fail("iOS Firebase BUNDLE_ID 不匹配", "btn-pick-ios");
+        }
+      }
+
+      return { errors, cfg, initPayload: null, firstEl };
     };
 
     const handleFirebaseFile = async (platform, file) => {
@@ -1346,7 +1263,6 @@
       }
 
       if (BOOTSTRAP.mode === "server" && !shouldUseProjectInit()) {
-        // 已初始化项目中可直接上传到服务端立即校检落盘
         try {
           const resp = await fetch("/api/upload-firebase", {
             method: "POST",
@@ -1361,35 +1277,32 @@
           });
           const data = await resp.json();
           if (!resp.ok || !data.ok) {
-            state.firebasePending[platform] = { bytes: buf, meta, parseError: (data.errors || []).join("；") || parseError };
-            showResultPanel(false, "Firebase 上传校验失败", data.errors || [parseError]);
+            state.firebasePending[platform] = { bytes: buf, meta, parseError: (data.errors || [])[0] || parseError };
+            showFeedback("err", `✘ ${(data.errors || [parseError])[0] || "Firebase 校验失败"}`);
           } else {
             state.firebasePending[platform] = null;
             state.firebaseServerState = data.state.firebase;
             if (data.state.environments) state.environments = data.state.environments;
-            showResultPanel(true, `已保存 ${platform.toUpperCase()} Firebase 配置`, data.changes || []);
+            showFeedback("ok", `✔ 已保存 ${platform === "android" ? "Android" : "iOS"} Firebase`);
           }
         } catch (err) {
-          showResultPanel(false, "上传失败", [String(err)]);
+          showFeedback("err", `✘ 上传失败：${err.message || err}`);
         }
       } else {
         state.firebasePending[platform] = { bytes: buf, meta, parseError };
       }
-      refreshFirebaseStatusUi(platform);
+      refreshFirebaseUi(platform);
+      updateGroupBadgesAndVisibility();
     };
 
     const setupDropzone = (platform) => {
-      const dz = document.getElementById(`dropzone-${platform}`);
-      const input = document.getElementById(`file-fb-${platform}`);
-      const btn = document.getElementById(`btn-pick-${platform}`);
-      btn.addEventListener("click", () => input.click());
+      const dz = $(`dropzone-${platform}`);
+      const input = $(`file-fb-${platform}`);
+      $(`btn-pick-${platform}`).addEventListener("click", () => input.click());
       input.addEventListener("change", () => {
         if (input.files && input.files[0]) handleFirebaseFile(platform, input.files[0]);
       });
-      dz.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        dz.classList.add("drag-over");
-      });
+      dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag-over"); });
       dz.addEventListener("dragleave", () => dz.classList.remove("drag-over"));
       dz.addEventListener("drop", (e) => {
         e.preventDefault();
@@ -1400,439 +1313,34 @@
     setupDropzone("android");
     setupDropzone("ios");
 
-    // ------------------------------------------------------------------
-    // 4. 表单读写、视图联动与前端校验规则（对齐后端 scripts/internal/config_studio.py）
-    // ------------------------------------------------------------------
-    const shouldUseProjectInit = () => (
-      state.env === "dev" && BOOTSTRAP.mode === "server" && state.isTemplate
-    );
-
-    const isProdLocked = () => (
-      state.env === "prod" && BOOTSTRAP.mode === "server" && state.isTemplate
-    );
-
-    const deriveThemeName = (appName) => {
-      let compact = (appName || "").replace(/[^A-Za-z0-9]/g, "");
-      if (!compact || /^[0-9]/.test(compact)) compact = `App${compact}`;
-      return `${compact}Theme`;
-    };
-
-    const refreshInitDerivedPreview = () => {
-      const pkg = document.getElementById("init_package_name").value.trim();
-      const appName = document.getElementById("init_app_name").value.trim();
-      const validPkg = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(pkg) && pkg !== "xxx.yyy.zzz";
-      const validName = Boolean(appName) && appName !== "Architecture";
-      const prefix = validPkg ? pkg.split(".").pop() : "";
-
-      document.getElementById("pv-prefix").textContent = validPkg ? prefix : "—";
-      document.getElementById("pv-theme").textContent = validName ? deriveThemeName(appName) : "—";
-      document.getElementById("pv-dev").textContent = (validPkg && validName)
-        ? `${pkg}.dev / ${appName} (Dev)`
-        : (validPkg ? `${pkg}.dev` : "—");
-      document.getElementById("pv-prod").textContent = (validPkg && validName)
-        ? `${pkg} / ${appName}`
-        : (validPkg ? pkg : "—");
-    };
-
-    const collectConfigMap = () => {
-      const out = {};
-      EDITABLE_KEYS.forEach((key) => {
-        const el = document.getElementById(`cfg_${key}`);
-        if (!el) return;
-        let val = el.value.trim();
-        if (key === "DEVELOPMENT_TEAM" && val) val = val.toUpperCase();
-        if (key === "IOS_APPSFLYER_APP_ID" && /^id\d+$/i.test(val)) val = val.slice(2);
-        if (key === "API_HOST" && val) {
-          if (val.toLowerCase().startsWith("https://")) {
-            out.API_SCHEME = "https";
-            val = val.slice(8).replace(/\/+$/, "");
-          } else if (val.toLowerCase().startsWith("http://")) {
-            out.API_SCHEME = "http";
-            val = val.slice(7).replace(/\/+$/, "");
-          }
+    const switchToDev = async () => {
+      state.awaitingProdConfirm = false;
+      try {
+        let latest = null;
+        if (state.prodUnlocked) {
+          const resp = await fetch("/api/lock-prod", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
+            body: JSON.stringify({}),
+          });
+          const data = await resp.json();
+          if (resp.ok && data.ok) latest = data.state;
         }
-        if (!(key === "API_SCHEME" && out.API_SCHEME)) {
-          out[key] = val;
+        if (!latest) {
+          const resp = await fetch("/api/state");
+          latest = await resp.json();
         }
-      });
-      return out;
-    };
-
-    const collectProjectInit = () => {
-      if (!shouldUseProjectInit()) return null;
-      const pkg = document.getElementById("init_package_name").value.trim();
-      const appName = document.getElementById("init_app_name").value.trim();
-      const prefix = pkg ? pkg.split(".").pop() : "";
-      const excludedKits = ALL_KITS.filter((k) => !k.required && !document.getElementById(`kit_${k.id}`).checked).map((k) => k.id);
-      return {
-        app_name: appName,
-        package_name: pkg,
-        formal_app_id: pkg,
-        test_app_id: pkg ? `${pkg}.dev` : "",
-        plugin_prefix: prefix,
-        initial_features: [],
-        debug_panel: document.getElementById("init_debug_panel").checked,
-        excluded_kits: excludedKits,
-      };
-    };
-
-    const isKitEnabled = (kitId) => {
-      if (shouldUseProjectInit()) {
-        const cb = document.getElementById(`kit_${kitId}`);
-        return cb ? cb.checked : true;
-      }
-      return state.enabledKits.has(kitId);
-    };
-
-    const setStatusBadge = (elId, keys) => {
-      const badgeEl = document.getElementById(elId);
-      if (!badgeEl) return;
-      const filled = keys.filter((k) => {
-        const input = document.getElementById(`cfg_${k}`);
-        return input && input.value.trim().length > 0;
-      }).length;
-      if (filled > 0) {
-        badgeEl.textContent = `已配置 ${filled}/${keys.length} 项`;
-        badgeEl.classList.add("configured");
-      } else {
-        badgeEl.textContent = "未填写";
-        badgeEl.classList.remove("configured");
+        state.prodUnlockToken = "";
+        applyServerState(latest, "dev");
+        renderView();
+        showFeedback("ok", "✔ 已切回 Dev 并锁定 Prod");
+      } catch (err) {
+        showFeedback("err", `✘ 切换失败：${err.message || err}`);
       }
     };
 
-    const updateCardVisibilityAndBadges = () => {
-      const serverReady = BOOTSTRAP.mode === "server";
-      const inInitStage = shouldUseProjectInit();
-      const prodLocked = isProdLocked();
-      const showEnvCards = !inInitStage && !prodLocked;
-
-      document.getElementById("card-prod-locked").hidden = !prodLocked;
-      document.getElementById("card-init").hidden = !inInitStage;
-      document.getElementById("card-identity").hidden = !showEnvCards;
-      document.getElementById("card-network").hidden = !showEnvCards;
-      document.getElementById("card-firebase").hidden = !showEnvCards;
-      document.getElementById("card-admob").hidden = !serverReady || !showEnvCards || !isKitEnabled("ads");
-      document.getElementById("card-mmp").hidden = !serverReady || !showEnvCards || !isKitEnabled("mmp");
-      document.getElementById("card-pay").hidden = !serverReady || !showEnvCards || !isKitEnabled("pay");
-      document.getElementById("sticky-footer-card").hidden = prodLocked;
-
-      document.getElementById("field-analytics-debug").hidden = !isKitEnabled("analytics");
-      document.getElementById("field-abtesting-interval").hidden = !isKitEnabled("abtesting");
-
-      document.querySelectorAll("#anchor-nav .anchor-pill").forEach((pill) => {
-        const target = document.querySelector(pill.dataset.target || "");
-        pill.hidden = !serverReady || !showEnvCards || !target || target.hidden;
-      });
-      document.getElementById("anchor-nav").hidden = !serverReady || !showEnvCards;
-
-      setStatusBadge("badge-admob", [
-        "ANDROID_ADMOB_APP_ID", "ANDROID_ADMOB_BANNER_ID", "ANDROID_ADMOB_INTERSTITIAL_ID", "ANDROID_ADMOB_REWARDED_ID", "ANDROID_ADMOB_APP_OPEN_ID",
-        "IOS_ADMOB_APP_ID", "IOS_ADMOB_BANNER_ID", "IOS_ADMOB_INTERSTITIAL_ID", "IOS_ADMOB_REWARDED_ID", "IOS_ADMOB_APP_OPEN_ID",
-      ]);
-      setStatusBadge("badge-mmp", ["APPSFLYER_KEY", "IOS_APPSFLYER_APP_ID"]);
-      setStatusBadge("badge-pay", ["PAY_SUBS_IDS", "PAY_CONSUMABLE_IDS", "PAY_NON_CONSUMABLE_IDS"]);
-    };
-
-    document.querySelectorAll("#anchor-nav .anchor-pill").forEach((pill) => {
-      pill.addEventListener("click", (e) => {
-        const target = document.querySelector(pill.dataset.target || "");
-        if (!target) return;
-        const details = target.querySelector("details");
-        if (details) details.open = true;
-        e.preventDefault();
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    });
-
-    const focusFirstError = (el) => {
-      if (!el) return;
-      const details = el.closest("details");
-      if (details) details.open = true;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.focus({ preventScroll: true });
-    };
-
-    const validateClient = () => {
-      const errors = [];
-      const warnings = [];
-      let firstErrorEl = null;
-      const addError = (msg, elId) => {
-        errors.push(msg);
-        if (!firstErrorEl && elId) {
-          firstErrorEl = document.getElementById(elId);
-        }
-      };
-
-      const cfg = collectConfigMap();
-      const initPayload = collectProjectInit();
-
-      if (initPayload) {
-        if (!initPayload.app_name || initPayload.app_name === "Architecture") {
-          addError("阶段 1 立项：工程基础名称不能为空且不能为 Architecture", "init_app_name");
-        }
-        if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(initPayload.package_name) || initPayload.package_name === "xxx.yyy.zzz") {
-          addError("阶段 1 立项：代码命名空间须为反域名纯小写格式（如 com.acme.app）", "init_package_name");
-        }
-        return { errors, warnings, cfg: {}, initPayload, firstErrorEl };
-      }
-
-      const secretRe = /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|STORE_PASSWORD|KEY_PASSWORD/;
-      for (const [k, v] of Object.entries(cfg)) {
-        if (secretRe.test(v)) addError(`字段 ${k} 检测到禁止粘贴的机密内容`, `cfg_${k}`);
-      }
-
-      if (cfg.APP_ID && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(cfg.APP_ID)) {
-        addError(`APP_ID 格式非法：${cfg.APP_ID}`, "cfg_APP_ID");
-      }
-      if (cfg.VERSION_CODE && !/^\d+$/.test(cfg.VERSION_CODE)) {
-        addError("VERSION_CODE 必须为非负整数", "cfg_VERSION_CODE");
-      }
-      if (cfg.DEVELOPMENT_TEAM && !/^[A-Z0-9]{10}$/.test(cfg.DEVELOPMENT_TEAM)) {
-        addError("DEVELOPMENT_TEAM 应为 10 位大写字母或数字", "cfg_DEVELOPMENT_TEAM");
-      }
-      if (isKitEnabled("abtesting") && cfg.REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS && !/^\d+$/.test(cfg.REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS)) {
-        addError("Remote Config 最小拉取间隔须为非负整数", "cfg_REMOTE_CONFIG_MIN_FETCH_INTERVAL_SECONDS");
-      }
-      if (isKitEnabled("mmp") && cfg.IOS_APPSFLYER_APP_ID && !/^\d+$/.test(cfg.IOS_APPSFLYER_APP_ID)) {
-        addError("IOS_APPSFLYER_APP_ID 须为纯数字", "cfg_IOS_APPSFLYER_APP_ID");
-      }
-
-      const admobAppKeys = ["ANDROID_ADMOB_APP_ID", "IOS_ADMOB_APP_ID"];
-      const admobUnitKeys = [
-        "ANDROID_ADMOB_BANNER_ID", "ANDROID_ADMOB_INTERSTITIAL_ID", "ANDROID_ADMOB_REWARDED_ID", "ANDROID_ADMOB_APP_OPEN_ID",
-        "IOS_ADMOB_BANNER_ID", "IOS_ADMOB_INTERSTITIAL_ID", "IOS_ADMOB_REWARDED_ID", "IOS_ADMOB_APP_OPEN_ID",
-      ];
-      if (isKitEnabled("ads")) {
-        for (const k of admobAppKeys) {
-          if (!cfg[k]) continue;
-          if (state.env === "prod" && cfg[k].includes("3940256099942544")) addError(`${k} 正式环境严禁填入 Google 测试广告 ID`, `cfg_${k}`);
-          else if (!/^ca-app-pub-\d+~\d+$/.test(cfg[k])) addError(`${k} 格式错误（须使用 ~ 分隔）`, `cfg_${k}`);
-        }
-        for (const k of admobUnitKeys) {
-          if (!cfg[k]) continue;
-          if (state.env === "prod" && cfg[k].includes("3940256099942544")) addError(`${k} 正式环境严禁填入 Google 测试广告 ID`, `cfg_${k}`);
-          else if (!/^ca-app-pub-\d+\/\d+$/.test(cfg[k])) addError(`${k} 格式错误（须使用 / 分隔）`, `cfg_${k}`);
-        }
-      }
-
-      const expectedAppId = getEffectiveExpectedAppId();
-      if (state.firebasePending.android) {
-        const p = state.firebasePending.android;
-        if (p.parseError) addError(`google-services.json 无效：${p.parseError}`, "btn-pick-android");
-        else if (expectedAppId && !(p.meta.package_names || "").split(",").includes(expectedAppId)) {
-          addError(`google-services.json 包名与 ${expectedAppId} 不匹配`, "btn-pick-android");
-        }
-      }
-      if (state.firebasePending.ios) {
-        const p = state.firebasePending.ios;
-        if (p.meta?.bundle_id && expectedAppId && p.meta.bundle_id !== expectedAppId) {
-          addError(`GoogleService-Info.plist 的 BUNDLE_ID (${p.meta.bundle_id}) 与 ${expectedAppId} 不匹配`, "btn-pick-ios");
-        }
-      }
-
-      if (state.env === "prod" && !cfg.APP_ID && !cfg.API_HOST && !cfg.DEVELOPMENT_TEAM && !cfg.APPSFLYER_KEY && !state.firebasePending.android && !state.firebasePending.ios) {
-        warnings.push("您尚未在 Prod 模式填入任何修改字段或上传文件（请填写所需字段或拖入正式 Firebase 文件）。");
-      }
-
-      return { errors, warnings, cfg, initPayload, firstErrorEl };
-    };
-
-    const showResultPanel = (isOk, title, items) => {
-      const panel = document.getElementById("result-panel");
-      const titleEl = document.getElementById("result-title");
-      const listEl = document.getElementById("result-list");
-
-      panel.hidden = false;
-      panel.className = `result-panel ${isOk ? "ok" : "err"}`;
-      titleEl.textContent = title;
-      listEl.replaceChildren();
-      (items || []).forEach((item) => {
-        const li = document.createElement("li");
-        li.textContent = item;
-        listEl.append(li);
-      });
-    };
-
-    const fillFormWithValues = (cfg) => {
-      EDITABLE_KEYS.forEach((key) => {
-        const el = document.getElementById(`cfg_${key}`);
-        if (el) el.value = cfg[key] ?? "";
-      });
-    };
-
-    const hasUnsavedChanges = () => {
-      if (BOOTSTRAP.mode !== "server" || shouldUseProjectInit()) return false;
-      if (state.firebasePending.android || state.firebasePending.ios) return true;
-      return snapshotConfig(collectConfigMap()) !== state.loadedConfigSnapshot;
-    };
-
-    const applyServerState = (data, preferredEnv) => {
-      if (!data) return;
-      state.isTemplate = Boolean(data.isTemplate);
-      state.packageName = data.packageName || "xxx.yyy.zzz";
-      state.prodUnlocked = Boolean(data.prodUnlocked);
-      if (!state.prodUnlocked) state.prodUnlockToken = "";
-      state.environments = data.environments || {};
-
-      const targetEnv = data.lockedEnv || preferredEnv || state.env || "dev";
-      state.env = targetEnv;
-
-      const envBundle = (state.environments && state.environments[targetEnv]) || null;
-      const cfg = (envBundle && envBundle.config) || data.config || {};
-      const fb = (envBundle && envBundle.firebase) || data.firebase || { android: { present: false }, ios: { present: false } };
-
-      state.firebaseServerState = fb;
-      state.firebasePending = { android: null, ios: null };
-      const androidInput = document.getElementById("file-fb-android");
-      const iosInput = document.getElementById("file-fb-ios");
-      if (androidInput) androidInput.value = "";
-      if (iosInput) iosInput.value = "";
-
-      fillFormWithValues(cfg);
-      state.loadedConfigSnapshot = snapshotConfig(collectConfigMap());
-
-      document.getElementById("init_debug_panel").checked = Boolean(data.debugPanelEnabled);
-      const enabledSet = new Set(data.enabledKits || []);
-      state.enabledKits = enabledSet;
-      ALL_KITS.forEach((k) => {
-        if (!k.required) document.getElementById(`kit_${k.id}`).checked = enabledSet.has(k.id);
-      });
-    };
-
-    const updateEnvVisibility = () => {
-      const isDev = state.env === "dev";
-      const unified = isUnifiedMode();
-      const badge = document.getElementById("mode-badge");
-      if (BOOTSTRAP.mode === "server") {
-        badge.className = `badge ${isDev ? "badge-dev" : "badge-prod"}`;
-        if (!unified) {
-          badge.textContent = isDev ? "本机直写模式 · 已锁定 DEV 测试环境" : "本机直写模式 · 已锁定 PROD 正式环境";
-        } else if (state.isTemplate) {
-          badge.textContent = "统一配置台 · 阶段 1 项目立项";
-        } else if (isDev) {
-          badge.textContent = "统一配置台 · 当前 Dev 测试环境";
-        } else {
-          badge.textContent = "统一配置台 · 当前 Prod 正式环境（已解锁）";
-        }
-      } else {
-        badge.className = "badge badge-prod";
-        badge.textContent = "未连接本机配置服务（请通过 ./kmp studio 启动）";
-      }
-
-      const step1 = document.getElementById("step-1");
-      const step2 = document.getElementById("step-2");
-      const step3 = document.getElementById("step-3");
-      const stepNote = document.getElementById("stage-stepper-note");
-      step1.className = "stage-pill";
-      step2.className = "stage-pill";
-      step3.className = "stage-pill prod-btn";
-      step2.removeAttribute("aria-current");
-      step3.removeAttribute("aria-current");
-
-      if (BOOTSTRAP.mode !== "server") {
-        step1.textContent = "① 项目立项";
-        step2.textContent = "② Dev 测试配置";
-        step3.textContent = "③ Prod 正式配置";
-        step2.disabled = true;
-        step3.disabled = true;
-        stepNote.textContent = "离线预览模式：请双击 ConfigStudio.command 或运行 ./kmp studio 启动本地服务。";
-      } else if (isDev && state.isTemplate) {
-        step1.textContent = "① 项目立项（当前）";
-        step1.classList.add("active");
-        step2.textContent = "② Dev 测试配置（立项后可用）";
-        step2.disabled = true;
-        step3.textContent = "③ Prod 正式配置（立项后可用）";
-        step3.classList.add("locked");
-        step3.disabled = true;
-        stepNote.innerHTML = "当前处于<strong>阶段 1（立项）</strong>：仅修改工程命名空间与裁剪 Kit；提交后将自动进入阶段 2（Dev），届时可直接点击上方按钮进入 Dev 或 Prod。";
-      } else if (isDev) {
-        step1.textContent = "✔ ① 项目立项（已完成）";
-        step1.classList.add("done");
-        step2.textContent = "② Dev 测试配置（当前）";
-        step2.classList.add("active");
-        step2.setAttribute("aria-current", "step");
-        step2.disabled = !unified;
-        if (unified) {
-          step3.textContent = "③ 进入 Prod 正式配置";
-          step3.disabled = false;
-          stepNote.innerHTML = "当前处于<strong>阶段 2（Dev 测试配置）</strong>：读写 <code>config/dev.xcconfig</code>，不触碰正式环境；准备发版配置时请点击上方 <strong>③ 进入 Prod 正式配置</strong>。";
-        } else {
-          step3.textContent = "③ Prod 正式配置（独立隔离）";
-          step3.classList.add("locked");
-          step3.disabled = true;
-          stepNote.innerHTML = "当前处于<strong>阶段 2（Dev 单环境锁定）</strong>：读写 <code>config/dev.xcconfig</code>，不触碰正式环境。";
-        }
-      } else if (state.isTemplate) {
-        step1.textContent = "① 项目立项（未完成）";
-        step1.classList.add("locked");
-        step2.textContent = "② Dev 测试配置（需先立项）";
-        step2.classList.add("locked");
-        step2.disabled = true;
-        step3.textContent = "③ Prod 正式配置（已锁定）";
-        step3.classList.add("active-prod");
-        step3.setAttribute("aria-current", "step");
-        step3.disabled = true;
-        stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 独立环境）</strong>：因尚未完成阶段 1 立项，写入与上传已锁定。";
-      } else {
-        step1.textContent = "✔ ① 项目立项（已完成）";
-        step1.classList.add("done");
-        if (unified) {
-          step2.textContent = "② 切换回 Dev 测试配置";
-          step2.disabled = false;
-          stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 正式配置）</strong>：增量写入被 git 忽略的 <code>config/prod.local.xcconfig</code>，与 Dev 完全隔离；点击上方 <strong>② 切换回 Dev</strong> 将重新锁定 Prod。";
-        } else {
-          step2.textContent = "② Dev 测试配置（独立隔离）";
-          step2.classList.add("locked");
-          step2.disabled = true;
-          stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 单环境锁定）</strong>：增量写入被 git 忽略的 <code>config/prod.local.xcconfig</code>，与 Dev 完全隔离。";
-        }
-        step3.textContent = "③ Prod 正式配置（当前）";
-        step3.classList.add("active-prod");
-        step3.setAttribute("aria-current", "step");
-        step3.disabled = !unified;
-      }
-
-      document.getElementById("ro-package-name").textContent = state.packageName || "xxx.yyy.zzz";
-
-      const submitBtn = document.getElementById("btn-primary-submit");
-      const validateOnlyBtn = document.getElementById("btn-validate-only");
-      const desc = document.getElementById("env-section-desc");
-
-      if (BOOTSTRAP.mode !== "server") {
-        submitBtn.disabled = true;
-        validateOnlyBtn.disabled = false;
-        submitBtn.textContent = "请通过 ./kmp studio 启动";
-        desc.textContent = "当前页面未挂载本地服务端，请双击 ConfigStudio.command 或在工程根目录运行 ./kmp studio。";
-        updateCardVisibilityAndBadges();
-        return;
-      }
-
-      submitBtn.disabled = false;
-      validateOnlyBtn.disabled = false;
-      if (isDev && state.isTemplate) {
-        document.getElementById("project-init-fields").hidden = false;
-        submitBtn.textContent = "校验并执行阶段 1 立项";
-        validateOnlyBtn.textContent = "校验立项参数";
-      } else if (isDev) {
-        submitBtn.textContent = "保存 Dev 配置至 config/dev.xcconfig";
-        validateOnlyBtn.textContent = "仅执行格式校验";
-        desc.textContent = "阶段 2：配置写入 config/dev.xcconfig（唯一真源，Android & iOS 测试包原生直读，绝不接触 Prod）。";
-      } else {
-        desc.textContent = "阶段 3：配置仅增量写入被 .gitignore 忽略的 config/prod.local.xcconfig（双端正式包直读，研发/测试环境完全不可见）。";
-        submitBtn.textContent = "保存至本地 config/prod.local.xcconfig";
-        validateOnlyBtn.textContent = "仅执行格式校验";
-      }
-
-      document.getElementById("hint-fb-android").textContent = `目标目录：androidApp/src/${isDev ? "dev" : "prod"}/google-services.json`;
-      document.getElementById("hint-fb-ios").textContent = `目标目录：iosApp/Config/Firebase/${isDev ? "Dev" : "Prod"}/GoogleService-Info.plist（免重跑 xcodegen）`;
-      refreshFirebaseStatusUi("android");
-      refreshFirebaseStatusUi("ios");
-      refreshInitDerivedPreview();
-      updateCardVisibilityAndBadges();
-    };
-
-    const prodUnlockDialog = document.getElementById("prod-unlock-dialog");
     const unlockAndEnterProd = async () => {
+      $("btn-prod-unlock").disabled = true;
       try {
         const resp = await fetch("/api/unlock-prod", {
           method: "POST",
@@ -1841,213 +1349,134 @@
         });
         const data = await resp.json();
         if (!resp.ok || !data.ok) {
-          showResultPanel(false, "进入 Prod 失败", data.errors || ["无法解锁 Prod 环境"]);
+          showFeedback("err", `✘ ${(data.errors || [])[0] || "解锁 Prod 失败"}`);
+          $("btn-prod-unlock").disabled = !$("prod-confirm-checkbox").checked;
           return;
         }
         state.prodUnlockToken = data.prodUnlockToken || "";
+        state.awaitingProdConfirm = false;
         applyServerState(data.state, "prod");
-        updateEnvVisibility();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        showResultPanel(true, "✔ 已切换并解锁阶段 3（Prod 正式配置）", [
-          "当前可直接编辑 Prod 配置与上传正式 Firebase；写入目标为 config/prod.local.xcconfig。",
-        ]);
+        renderView();
+        showFeedback("ok", "✔ 已解锁并进入 Prod 配置");
       } catch (err) {
-        showResultPanel(false, "切换 Prod 异常", [String(err)]);
+        showFeedback("err", `✘ 解锁异常：${err.message || err}`);
+        $("btn-prod-unlock").disabled = !$("prod-confirm-checkbox").checked;
       }
     };
 
-    const switchToDev = async () => {
-      try {
-        let latestState = null;
-        if (state.prodUnlocked) {
-          const resp = await fetch("/api/lock-prod", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
-            body: JSON.stringify({}),
-          });
-          const data = await resp.json();
-          if (resp.ok && data.ok) latestState = data.state;
-        }
-        if (!latestState) {
-          const resp = await fetch("/api/state");
-          latestState = await resp.json();
-        }
-        state.prodUnlockToken = "";
-        applyServerState(latestState, "dev");
-        updateEnvVisibility();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        showResultPanel(true, "✔ 已切换回阶段 2（Dev 测试配置）", [
-          "已重新锁定 Prod 写权限并恢复加载 Dev 服务端配置。",
-        ]);
-      } catch (err) {
-        showResultPanel(false, "切换 Dev 异常", [String(err)]);
-      }
-    };
-
-    const requestSwitchEnvironment = async (targetEnv) => {
-      if (!isUnifiedMode() || state.isTemplate || state.env === targetEnv) return;
-      if (hasUnsavedChanges() && !window.confirm("当前环境有未保存的修改或待上传文件，切换环境将丢弃这些改动，确认继续？")) {
-        return;
-      }
-      if (targetEnv === "prod") {
-        if (!state.prodUnlocked || !state.prodUnlockToken) {
-          if (typeof prodUnlockDialog.showModal === "function") {
-            prodUnlockDialog.showModal();
-          } else {
-            await unlockAndEnterProd();
-          }
-          return;
-        }
-        try {
-          const resp = await fetch("/api/state");
-          const data = await resp.json();
-          applyServerState(data, "prod");
-          updateEnvVisibility();
-        } catch (err) {
-          showResultPanel(false, "读取 Prod 状态失败", [String(err)]);
-        }
+    $("seg-dev").addEventListener("click", async () => {
+      if (!isUnifiedMode() || state.isTemplate || state.busy) return;
+      if (state.env === "dev" && !state.awaitingProdConfirm) return;
+      if (state.awaitingProdConfirm) {
+        state.awaitingProdConfirm = false;
+        renderView();
         return;
       }
       await switchToDev();
-    };
-
-    document.getElementById("step-2").addEventListener("click", () => requestSwitchEnvironment("dev"));
-    document.getElementById("step-3").addEventListener("click", () => requestSwitchEnvironment("prod"));
-    document.getElementById("btn-prod-confirm-cancel").addEventListener("click", () => prodUnlockDialog.close());
-    document.getElementById("btn-prod-confirm-submit").addEventListener("click", async () => {
-      prodUnlockDialog.close();
-      await unlockAndEnterProd();
     });
 
-    document.getElementById("init_package_name").addEventListener("input", refreshInitDerivedPreview);
-    document.getElementById("init_app_name").addEventListener("input", refreshInitDerivedPreview);
-
-    const initApp = async () => {
-      if (BOOTSTRAP.mode === "server") {
-        try {
-          const resp = await fetch("/api/state");
-          const data = await resp.json();
-          const initialEnv = data.lockedEnv || "dev";
-          applyServerState(data, initialEnv);
-        } catch (err) {
-          showResultPanel(false, "无法读取本机服务状态", [String(err)]);
-        }
-      } else {
-        showResultPanel(
-          false,
-          "未检测到本机配置台服务",
-          [
-            "本页面需由工程脚手架启动的本机服务提供读写与校验支持。",
-            "请双击根目录 ConfigStudio.command，或在项目根目录执行 ./kmp studio。",
-          ],
-        );
+    $("seg-prod").addEventListener("click", async () => {
+      if (!isUnifiedMode() || state.isTemplate || state.busy) return;
+      if (state.env === "prod" && !state.awaitingProdConfirm) return;
+      if (!state.prodUnlocked || !state.prodUnlockToken) {
+        state.awaitingProdConfirm = true;
+        showFeedback("", "");
+        renderView();
+        return;
       }
-      updateEnvVisibility();
-    };
-
-    // ------------------------------------------------------------------
-    // 6. 表单提交（直写 Server API）
-    // ------------------------------------------------------------------
-    document.getElementById("studio-form").addEventListener("input", () => {
-      updateCardVisibilityAndBadges();
-    });
-
-    document.getElementById("btn-validate-only").addEventListener("click", () => {
-      const { errors, warnings, firstErrorEl } = validateClient();
-      if (errors.length > 0) {
-        showResultPanel(false, `校验未通过（发现 ${errors.length} 项错误）`, [...errors, ...warnings.map((w) => `警告：${w}`)]);
-        focusFirstError(firstErrorEl);
-      } else {
-        showResultPanel(true, "✔ 全部字段格式与环境边界校验通过！", warnings.length ? warnings.map((w) => `提示：${w}`) : ["无错误项，可以放心保存写入。"]);
-      }
-    });
-
-    const submitButton = document.getElementById("btn-primary-submit");
-    const confirmDialog = document.getElementById("init-confirm-dialog");
-    const confirmSummaryList = document.getElementById("confirm-init-summary");
-    let pendingInitPayload = null;
-
-    const executeStage1Init = async (initPayload) => {
-      submitButton.disabled = true;
       try {
-        const resp = await fetch("/api/init-project", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
-          body: JSON.stringify({ env: "dev", project_init: initPayload }),
-        });
+        const resp = await fetch("/api/state");
         const data = await resp.json();
-        if (!resp.ok || !data.ok) {
-          showResultPanel(false, "阶段 1 立项失败", data.errors || ["服务端返回异常"]);
-          return;
-        }
-        applyServerState(data.state, "dev");
-        updateEnvVisibility();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        showResultPanel(true, "✔ 阶段 1 立项已完成，已自动进入阶段 2（Dev 测试环境配置）", data.changes || []);
+        state.awaitingProdConfirm = false;
+        applyServerState(data, "prod");
+        renderView();
       } catch (err) {
-        showResultPanel(false, "立项请求异常", [String(err)]);
-      } finally {
-        submitButton.disabled = false;
+        showFeedback("err", `✘ 读取 Prod 失败：${err.message || err}`);
       }
-    };
+    });
 
-    const openInitConfirmModal = (initPayload) => {
-      pendingInitPayload = initPayload;
-      const items = [
-        `源码命名空间迁移：xxx.yyy.zzz → ${initPayload.package_name}（插件前缀 ${initPayload.plugin_prefix}）`,
-        `工程基础名称：Architecture → ${initPayload.app_name}（主题 ${deriveThemeName(initPayload.app_name)}）`,
-        `Dev / Prod 初始 APP_ID：${initPayload.test_app_id} / ${initPayload.formal_app_id}`,
-        `开发者调试面板：${initPayload.debug_panel ? "保留" : "物理裁剪移除"}`,
-        `将被物理删除的 Kit：${initPayload.excluded_kits.length ? initPayload.excluded_kits.join(", ") : "无（全部保留）"}`,
-      ];
-      confirmSummaryList.replaceChildren();
-      items.forEach((txt) => {
-        const li = document.createElement("li");
-        li.textContent = txt;
-        confirmSummaryList.append(li);
-      });
-      if (typeof confirmDialog.showModal === "function") {
-        confirmDialog.showModal();
+    $("prod-confirm-checkbox").addEventListener("change", (e) => {
+      $("btn-prod-unlock").disabled = !e.target.checked;
+    });
+    $("btn-prod-cancel").addEventListener("click", () => {
+      state.awaitingProdConfirm = false;
+      renderView();
+    });
+    $("btn-prod-unlock").addEventListener("click", unlockAndEnterProd);
+
+    $("init_keep_all_kits").addEventListener("change", (e) => {
+      $("init-custom-kits").hidden = e.target.checked;
+      updateGroupBadgesAndVisibility();
+    });
+    $("init_app_name").addEventListener("input", refreshInitDerivedPreview);
+    $("init_package_name").addEventListener("input", refreshInitDerivedPreview);
+
+    $("studio-form").addEventListener("input", (e) => {
+      if (e.target && e.target.id === "cfg_APP_ID") {
+        refreshFirebaseUi("android");
+        refreshFirebaseUi("ios");
+      }
+      updateGroupBadgesAndVisibility();
+    });
+    $("studio-form").addEventListener("change", () => updateGroupBadgesAndVisibility());
+
+    $("btn-validate-only").addEventListener("click", () => {
+      const { errors, firstEl } = validateClient();
+      if (errors.length > 0) {
+        showFeedback("err", `✘ ${errors[0]}`);
+        focusInvalid(firstEl);
       } else {
-        executeStage1Init(initPayload);
+        showFeedback("ok", "✔ 校验通过，可保存");
       }
-    };
-
-    document.getElementById("btn-confirm-cancel").addEventListener("click", () => {
-      pendingInitPayload = null;
-      confirmDialog.close();
     });
 
-    document.getElementById("btn-confirm-submit").addEventListener("click", () => {
-      const payload = pendingInitPayload;
-      pendingInitPayload = null;
-      confirmDialog.close();
-      if (payload) executeStage1Init(payload);
-    });
-
-    document.getElementById("studio-form").addEventListener("submit", async (e) => {
+    $("studio-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (BOOTSTRAP.mode !== "server") {
-        showResultPanel(false, "未连接本机配置服务", ["请双击 ConfigStudio.command 或通过 ./kmp studio 启动后再提交保存。"]);
+        showFeedback("err", "未连接本地服务，请运行 ./kmp studio");
         return;
       }
       if (isProdLocked()) {
-        showResultPanel(false, "Prod 已锁定", ["请先完成阶段 1 项目立项。"]);
+        showFeedback("err", "Prod 已锁定，请先完成立项");
         return;
       }
-      const { errors, cfg, initPayload, firstErrorEl } = validateClient();
+
+      const { errors, cfg, initPayload, firstEl } = validateClient();
       if (errors.length > 0) {
-        showResultPanel(false, `提交已拦截（发现 ${errors.length} 项阻断错误）`, errors);
-        focusFirstError(firstErrorEl);
+        showFeedback("err", `✘ ${errors[0]}`);
+        focusInvalid(firstEl);
         return;
       }
 
+      state.busy = true;
       if (initPayload) {
-        openInitConfirmModal(initPayload);
+        showFeedback("busy", "正在迁移包名，请稍候…");
+        renderView();
+        try {
+          const resp = await fetch("/api/init-project", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
+            body: JSON.stringify({ env: "dev", project_init: initPayload }),
+          });
+          const data = await resp.json();
+          state.busy = false;
+          if (!resp.ok || !data.ok) {
+            renderView();
+            showFeedback("err", `✘ ${(data.errors || [])[0] || "立项失败"}`);
+            return;
+          }
+          applyServerState(data.state, "dev");
+          renderView();
+          showFeedback("ok", "✔ 项目创建完成，已进入 Dev");
+        } catch (err) {
+          state.busy = false;
+          renderView();
+          showFeedback("err", `✘ 请求失败：${err.message || err}`);
+        }
         return;
       }
 
-      submitButton.disabled = true;
+      renderView();
       try {
         const resp = await fetch("/api/save", {
           method: "POST",
@@ -2056,14 +1485,16 @@
         });
         const data = await resp.json();
         if (!resp.ok || !data.ok) {
-          showResultPanel(false, "保存失败", data.errors || ["服务端返回异常"]);
+          state.busy = false;
+          renderView();
+          showFeedback("err", `✘ ${(data.errors || [])[0] || "保存失败"}`);
           return;
         }
-        const allChanges = [...(data.changes || [])];
         const pendingUploads = { ...state.firebasePending };
         applyServerState(data.state, state.env);
 
-        const resolvedAppId = (data.state.config && data.state.config.APP_ID) || getEffectiveExpectedAppId();
+        const resolvedAppId = collectConfigMap().APP_ID || getEffectiveExpectedAppId();
+        let fbErr = "";
         for (const platform of ["android", "ios"]) {
           const pending = pendingUploads[platform];
           if (!pending) continue;
@@ -2082,21 +1513,39 @@
           if (fbResp.ok && fbData.ok) {
             state.firebaseServerState = fbData.state.firebase;
             if (fbData.state.environments) state.environments = fbData.state.environments;
-            allChanges.push(...(fbData.changes || []));
           } else {
             state.firebasePending[platform] = pending;
-            allChanges.push(`⚠ ${platform} Firebase 写入失败：${(fbData.errors || []).join("；")}`);
+            fbErr = (fbData.errors || [])[0] || `${platform} Firebase 失败`;
           }
         }
-
-        updateEnvVisibility();
-        showResultPanel(true, "✔ 已校验并直接写入工程配置！Android 与 iOS 可直接运行/打包。", allChanges);
+        state.busy = false;
+        renderView();
+        if (fbErr) {
+          showFeedback("err", `✘ ${fbErr}`);
+        } else {
+          showFeedback("ok", state.env === "dev" ? "✔ 已写入 config/dev.xcconfig" : "✔ 已写入 prod.local.xcconfig");
+        }
       } catch (err) {
-        showResultPanel(false, "请求异常", [String(err)]);
-      } finally {
-        submitButton.disabled = false;
+        state.busy = false;
+        renderView();
+        showFeedback("err", `✘ 请求异常：${err.message || err}`);
       }
     });
+
+    const initApp = async () => {
+      if (BOOTSTRAP.mode === "server") {
+        try {
+          const resp = await fetch("/api/state");
+          const data = await resp.json();
+          applyServerState(data, data.lockedEnv || "dev");
+        } catch (err) {
+          showFeedback("err", `✘ 无法连接服务：${err.message || err}`);
+        }
+      } else {
+        showFeedback("err", "未连接本地服务，请运行 ./kmp studio");
+      }
+      renderView();
+    };
 
     initApp();
   </script>
