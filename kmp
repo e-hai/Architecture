@@ -24,8 +24,8 @@ print_main_usage() {
       新增或彻底卸载双端业务特性模块（api + impl + 路由 + Koin DI）
   kit <list|remove> [kit_name] [--force]
       检视当前启用的基础设施与商业化 Kit，或全链路安全裁剪
-  check [--fast | --full | --fix | --install-hooks]
-      运行本地代码质量门禁（ShellCheck / Python 单测 / 架构红线 / Spotless / Detekt / SwiftLint）
+  check [--fast | --android | --ios | --full | --fix | --install-hooks]
+      运行本地/CI 代码质量门禁（静态检查 / Android 编测与体积门禁 / iOS 编测与体积门禁 / 全量门禁）
   keystore [选项]
       生成 Android 正式/测试 Keystore 签名库并提取 SHA-1 / SHA-256 指纹
   doctor
