@@ -538,8 +538,26 @@ def _is_template_repo(root: Path) -> bool:
     return (root / "androidApp" / "src" / "main" / "kotlin" / "xxx" / "yyy" / "zzz").is_dir()
 
 
+def _detect_package_name(root: Path) -> str:
+    """扫描现有宿主/共享源码目录推导当前工程源码命名空间。"""
+    android_kotlin = root / "androidApp" / "src" / "main" / "kotlin"
+    if android_kotlin.is_dir():
+        for bootstrap in sorted(android_kotlin.rglob("NativeKitBootstrap.kt")):
+            rel_parts = bootstrap.relative_to(android_kotlin).parts
+            if len(rel_parts) >= 3 and rel_parts[-3:] == ("android", "bridge", "NativeKitBootstrap.kt"):
+                return ".".join(rel_parts[:-3])
+    shared_kotlin = root / "shared" / "src" / "commonMain" / "kotlin"
+    if shared_kotlin.is_dir():
+        for app_kt in sorted(shared_kotlin.rglob("App.kt")):
+            rel_parts = app_kt.relative_to(shared_kotlin).parts
+            if len(rel_parts) >= 2 and rel_parts[-2:] == ("shared", "App.kt"):
+                return ".".join(rel_parts[:-2])
+    return "xxx.yyy.zzz"
+
+
 def _inspect_workspace_state(root: Path, locked_env: str) -> dict[str, Any]:
     is_template = _is_template_repo(root)
+    package_name = "xxx.yyy.zzz" if is_template else _detect_package_name(root)
     enabled_kits = [k for k in ALL_KITS if (root / "core" / k).is_dir()]
     debug_panel_enabled = (root / "features" / "debug").is_dir()
 
@@ -557,6 +575,7 @@ def _inspect_workspace_state(root: Path, locked_env: str) -> dict[str, Any]:
         "mode": "server",
         "lockedEnv": locked_env,
         "isTemplate": is_template,
+        "packageName": package_name,
         "enabledKits": enabled_kits,
         "debugPanelEnabled": debug_panel_enabled,
         "config": get_public_config(locked_env, root),
@@ -657,6 +676,15 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
         env = self.server.locked_env
 
         if self.path == "/api/save":
+            if _is_template_repo(root):
+                self._send_json(
+                    403,
+                    {
+                        "ok": False,
+                        "errors": ["当前工程尚未完成阶段 1 项目立项（仍为 xxx.yyy.zzz 模板态），请先通过 ./kmp studio dev 或 ./kmp init 完成立项后再配置环境参数。"],
+                    },
+                )
+                return
             val = validate_config_payload(
                 env=env,
                 config=body.get("config") or {},
@@ -671,6 +699,15 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/upload-firebase":
+            if _is_template_repo(root):
+                self._send_json(
+                    403,
+                    {
+                        "ok": False,
+                        "errors": ["当前工程尚未完成阶段 1 项目立项（仍为 xxx.yyy.zzz 模板态），请先通过 ./kmp studio dev 或 ./kmp init 完成立项后再配置环境参数。"],
+                    },
+                )
+                return
             platform = str(body.get("platform", "")).strip().lower()
             b64 = str(body.get("contentBase64", "") or "")
             expected_app_id = str(body.get("expectedAppId", "") or "").strip() or get_public_config(env, root).get("APP_ID", "")
@@ -692,9 +729,7 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(403, {"ok": False, "errors": ["仅允许在未初始化的 Dev 环境下执行一键立项！"]})
                 return
             project_init = body.get("project_init") or {}
-            cfg = body.get("config") or {}
-            extras = body.get("extras") or {}
-            val = validate_config_payload(env="dev", config=cfg, extras=extras, project_init=project_init, expected_env="dev")
+            val = validate_config_payload(env="dev", config={}, extras={}, project_init=project_init, expected_env="dev")
             if not val.is_valid:
                 self._send_json(400, {"ok": False, "errors": val.errors, "warnings": val.warnings, "infos": val.infos})
                 return
@@ -704,7 +739,6 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"ok": False, "errors": [str(exc)]})
                 return
-            changes.extend(apply_env_changes(env="dev", root=root, config=val.normalized_config, extras=val.normalized_extras))
             self._send_json(200, {"ok": True, "changes": changes, "warnings": val.warnings, "infos": val.infos, "state": _inspect_workspace_state(root, env)})
             return
 
@@ -726,6 +760,11 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     print(f"  目标工程: {root}")
     print(f"  按 Ctrl+C 停止服务")
     print(f"====================================================", flush=True)
+    if args.env == "prod" and _is_template_repo(root):
+        print(
+            "[Config Studio][提示] 当前工程尚未完成阶段 1 项目立项（仍为 xxx.yyy.zzz 模板态），Prod 保存已锁定；请先执行 ./kmp studio dev 或 ./kmp init。",
+            flush=True,
+        )
     if not args.no_open:
         webbrowser.open(url)
     try:
