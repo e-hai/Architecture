@@ -425,8 +425,8 @@ class ConfigStudioTest(unittest.TestCase):
         dev_cfg.write_text(updated, encoding="utf-8")
         self.assertEqual(cs.parse_xcconfig(dev_cfg).get("NEW_KEY"), "from_local")
 
-    def test_template_state_locks_save_and_upload_and_init_project_stays_stage1_only(self) -> None:
-        tpl_root = self.tmp_dir / "tpl_repo"
+    def _create_template_fixture_workspace(self, dir_name: str = "tpl_repo") -> Path:
+        tpl_root = self.tmp_dir / dir_name
         (tpl_root / "config").mkdir(parents=True)
         (tpl_root / "androidApp" / "src" / "main" / "kotlin" / "xxx" / "yyy" / "zzz" / "android" / "bridge").mkdir(
             parents=True
@@ -434,6 +434,10 @@ class ConfigStudioTest(unittest.TestCase):
         (tpl_root / "shared" / "src" / "commonMain" / "kotlin" / "xxx" / "yyy" / "zzz" / "shared").mkdir(parents=True)
         shutil.copy(REPO_ROOT / "config" / "dev.xcconfig", tpl_root / "config" / "dev.xcconfig")
         shutil.copy(REPO_ROOT / "config" / "prod.xcconfig", tpl_root / "config" / "prod.xcconfig")
+        return tpl_root
+
+    def test_template_state_locks_save_and_upload_and_init_project_stays_stage1_only(self) -> None:
+        tpl_root = self._create_template_fixture_workspace("tpl_repo")
 
         # 1. 模板态下 ./kmp studio prod 必须对 /api/save 与 /api/upload-firebase 返回 403
         prod_server = cs.create_studio_server(root=tpl_root, locked_env="prod", host="127.0.0.1", port=0)
@@ -535,6 +539,162 @@ class ConfigStudioTest(unittest.TestCase):
             cs.run_project_init = orig_run_init  # type: ignore[assignment]
             dev_server.shutdown()
             dev_server.server_close()
+
+    def test_http_server_unified_mode_three_stage_and_prod_unlock_guard(self) -> None:
+        # 0. 验证 ./kmp studio --help 默认统一入口文案及根目录 ConfigStudio.command 可执行脚本
+        kmp_help = subprocess.run([str(REPO_ROOT / "kmp"), "studio", "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(kmp_help.returncode, 0)
+        self.assertIn("--env", kmp_help.stdout)
+        launcher = REPO_ROOT / "ConfigStudio.command"
+        self.assertTrue(launcher.is_file())
+        self.assertTrue((launcher.stat().st_mode & 0o111) != 0, "ConfigStudio.command 必须具备可执行权限")
+
+        # 1. 模板态下统一模式（locked_env=None）禁止解锁 Prod 或直接保存
+        tpl_root = self._create_template_fixture_workspace("tpl_unified_repo")
+        tpl_server = cs.create_studio_server(root=tpl_root, locked_env=None, host="127.0.0.1", port=0)
+        tpl_thread = threading.Thread(target=tpl_server.serve_forever, daemon=True)
+        tpl_thread.start()
+        try:
+            base = f"http://127.0.0.1:{tpl_server.server_address[1]}"
+            with urllib.request.urlopen(f"{base}/api/state") as resp:
+                tpl_state = json.loads(resp.read().decode("utf-8"))
+            self.assertIsNone(tpl_state["lockedEnv"])
+            self.assertTrue(tpl_state["isTemplate"])
+            self.assertFalse(tpl_state["prodUnlocked"])
+            self.assertIn("dev", tpl_state["environments"])
+            self.assertIn("prod", tpl_state["environments"])
+
+            req_unlock_tpl = urllib.request.Request(
+                f"{base}/api/unlock-prod",
+                data=b"{}",
+                headers={"Content-Type": "application/json", "X-Studio-Token": tpl_server.csrf_token},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req_unlock_tpl)
+            self.assertEqual(ctx.exception.code, 403)
+            ctx.exception.close()
+        finally:
+            tpl_server.shutdown()
+            tpl_server.server_close()
+
+        # 2. 已初始化项目统一模式：默认可读双环境状态，Dev 可直接保存；Prod 写入/上传需先 /api/unlock-prod 并携带 X-Prod-Unlock-Token
+        unified_server = cs.create_studio_server(root=self.root, locked_env=None, host="127.0.0.1", port=0)
+        unified_thread = threading.Thread(target=unified_server.serve_forever, daemon=True)
+        unified_thread.start()
+        try:
+            base = f"http://127.0.0.1:{unified_server.server_address[1]}"
+            with urllib.request.urlopen(f"{base}/") as resp:
+                html_body = resp.read().decode("utf-8")
+            self.assertIn('"lockedEnv": null', html_body)
+
+            with urllib.request.urlopen(f"{base}/api/state") as resp:
+                st = json.loads(resp.read().decode("utf-8"))
+            self.assertIsNone(st["lockedEnv"])
+            self.assertFalse(st["prodUnlocked"])
+            self.assertEqual(st["environments"]["dev"]["config"]["APP_ID"], "com.acme.app.dev")
+            self.assertEqual(st["environments"]["prod"]["config"]["APP_ID"], "com.acme.app")
+
+            # 未解锁时保存 Prod 必须被 403 拦截
+            prod_payload = json.dumps({"env": "prod", "config": {"API_HOST": "api.acme.com"}}).encode("utf-8")
+            req_prod_before = urllib.request.Request(
+                f"{base}/api/save",
+                data=prod_payload,
+                headers={"Content-Type": "application/json", "X-Studio-Token": unified_server.csrf_token},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx_before:
+                urllib.request.urlopen(req_prod_before)
+            self.assertEqual(ctx_before.exception.code, 403)
+            ctx_before.exception.close()
+
+            # 解锁 Prod
+            req_unlock = urllib.request.Request(
+                f"{base}/api/unlock-prod",
+                data=json.dumps({"env": "prod"}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-Studio-Token": unified_server.csrf_token},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_unlock) as resp:
+                self.assertEqual(resp.status, 200)
+                unlock_data = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(unlock_data["ok"])
+            self.assertTrue(unlock_data["state"]["prodUnlocked"])
+            prod_token = unlock_data["prodUnlockToken"]
+            self.assertTrue(len(prod_token) > 10)
+
+            # 缺少或错误 X-Prod-Unlock-Token 仍返回 403
+            req_prod_no_header = urllib.request.Request(
+                f"{base}/api/save",
+                data=prod_payload,
+                headers={"Content-Type": "application/json", "X-Studio-Token": unified_server.csrf_token},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx_no_hdr:
+                urllib.request.urlopen(req_prod_no_header)
+            self.assertEqual(ctx_no_hdr.exception.code, 403)
+            ctx_no_hdr.exception.close()
+
+            # 携带正确 X-Prod-Unlock-Token 后，保存 Prod 成功写入 prod.local.xcconfig 且不污染 dev.xcconfig
+            req_prod_ok = urllib.request.Request(
+                f"{base}/api/save",
+                data=prod_payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Studio-Token": unified_server.csrf_token,
+                    "X-Prod-Unlock-Token": prod_token,
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req_prod_ok) as resp:
+                self.assertEqual(resp.status, 200)
+                save_res = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(save_res["ok"])
+            self.assertEqual(save_res["state"]["environments"]["prod"]["config"]["API_HOST"], "api.acme.com")
+            self.assertNotIn("api.acme.com", (self.root / "config" / "dev.xcconfig").read_text(encoding="utf-8"))
+            self.assertIn("API_HOST = api.acme.com", (self.root / "config" / "prod.local.xcconfig").read_text(encoding="utf-8"))
+
+            # 切回 Dev 调用 /api/lock-prod 后，旧 Prod Token 立即失效
+            req_lock = urllib.request.Request(
+                f"{base}/api/lock-prod",
+                data=b"{}",
+                headers={"Content-Type": "application/json", "X-Studio-Token": unified_server.csrf_token},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_lock) as resp:
+                lock_res = json.loads(resp.read().decode("utf-8"))
+            self.assertFalse(lock_res["state"]["prodUnlocked"])
+
+            req_prod_revoked = urllib.request.Request(
+                f"{base}/api/save",
+                data=prod_payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Studio-Token": unified_server.csrf_token,
+                    "X-Prod-Unlock-Token": prod_token,
+                },
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx_revoked:
+                urllib.request.urlopen(req_prod_revoked)
+            self.assertEqual(ctx_revoked.exception.code, 403)
+            ctx_revoked.exception.close()
+
+            # Dev 在统一模式下可直接写入 dev.xcconfig
+            req_dev_ok = urllib.request.Request(
+                f"{base}/api/save",
+                data=json.dumps({"env": "dev", "config": {"API_HOST": "dev.acme.com"}}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-Studio-Token": unified_server.csrf_token},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_dev_ok) as resp:
+                self.assertEqual(resp.status, 200)
+                dev_res = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(dev_res["state"]["environments"]["dev"]["config"]["API_HOST"], "dev.acme.com")
+            self.assertIn("API_HOST = dev.acme.com", (self.root / "config" / "dev.xcconfig").read_text(encoding="utf-8"))
+        finally:
+            unified_server.shutdown()
+            unified_server.server_close()
 
 
 if __name__ == "__main__":

@@ -521,13 +521,38 @@
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
-      padding: 0.35rem 0.8rem;
+      padding: 0.38rem 0.85rem;
       border-radius: 999px;
+      font-family: inherit;
       font-size: 0.85rem;
       font-weight: 600;
       border: 1px solid var(--border);
       background: var(--surface-alt);
       color: var(--muted);
+      appearance: none;
+    }
+
+    button.stage-pill:not(:disabled) {
+      cursor: pointer;
+      transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background 120ms ease;
+    }
+
+    button.stage-pill:not(:disabled):hover {
+      border-color: var(--brand);
+      color: var(--brand);
+      transform: translateY(-1px);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    button.stage-pill.prod-btn:not(:disabled):hover {
+      border-color: var(--warn);
+      color: var(--warn);
+      background: var(--warn-bg);
+    }
+
+    button.stage-pill:disabled {
+      cursor: not-allowed;
+      opacity: 0.72;
     }
 
     .stage-pill.active {
@@ -716,12 +741,12 @@
       <div class="stage-track">
         <span id="step-1" class="stage-pill">① 项目立项</span>
         <span class="stage-arrow" aria-hidden="true">→</span>
-        <span id="step-2" class="stage-pill">② Dev 测试配置</span>
+        <button type="button" id="step-2" class="stage-pill">② Dev 测试配置</button>
         <span class="stage-sep" aria-hidden="true">｜</span>
-        <span id="step-3" class="stage-pill">③ Prod 正式配置（独立隔离）</span>
+        <button type="button" id="step-3" class="stage-pill prod-btn">③ Prod 正式配置</button>
       </div>
       <div id="stage-stepper-note" class="stage-note">
-        Dev 与 Prod 物理隔离：③ Prod 需通过 <code>./kmp studio prod</code> 独立启动进入，禁止页内切换。
+        Dev 与 Prod 物理隔离：完成阶段 1 立项后，点击上方 ② Dev 或 ③ Prod 按钮进入对应环境配置。
       </div>
     </section>
 
@@ -731,7 +756,7 @@
         检测到当前工程仍为模板占位态（<code>xxx.yyy.zzz</code>）。未完成立项改名前，<code>config/prod.xcconfig</code> 尚未切换到目标包名，为避免正式环境配置或 Firebase 文件错配，已锁定 Prod 写入与上传。
       </p>
       <div class="inline-callout">
-        请先运行 <code>./kmp studio dev</code>（完成网页阶段 1 立项）或命令行 <code>./kmp init</code>，立项完成后再重新执行 <code>./kmp studio prod</code>。
+        请先运行 <code>./kmp studio</code>（或双击根目录 <code>ConfigStudio.command</code>）完成阶段 1 立项，然后再进入 Prod 正式配置。
       </div>
     </section>
 
@@ -1084,6 +1109,22 @@
     </div>
   </dialog>
 
+  <dialog id="prod-unlock-dialog" class="confirm-dialog" aria-labelledby="prod-dialog-title">
+    <h3 id="prod-dialog-title">确认进入 ③ Prod 正式配置？</h3>
+    <p class="section-desc">
+      即将切换至 <strong>Prod 正式环境</strong>并解锁写入权限，请确认以下隔离要求：
+    </p>
+    <ul class="result-list">
+      <li>配置将直接写入本地 <code>config/prod.local.xcconfig</code>（被 git 忽略），Firebase 将写入 Prod 目录；</li>
+      <li>严禁填入 Google 测试广告 ID（<code>ca-app-pub-3940256099942544</code>）或上传 Dev 环境 Firebase 文件；</li>
+      <li>切换环境后将重新载入 Prod 服务端配置，已选择的未上传文件将被清空以防止跨环境污染。</li>
+    </ul>
+    <div class="actions-bar">
+      <button type="button" id="btn-prod-confirm-cancel" class="btn">留在 Dev</button>
+      <button type="button" id="btn-prod-confirm-submit" class="btn btn-primary">确认进入 Prod 正式配置</button>
+    </div>
+  </dialog>
+
   <script type="module">
     const BOOTSTRAP = window.__STUDIO_BOOTSTRAP__ || { mode: "disconnected", lockedEnv: null, csrfToken: "" };
 
@@ -1109,14 +1150,33 @@
       "PAY_SUBS_IDS", "PAY_CONSUMABLE_IDS", "PAY_NON_CONSUMABLE_IDS",
     ];
 
+    const isUnifiedMode = () => BOOTSTRAP.mode === "server" && !BOOTSTRAP.lockedEnv;
+
     const state = {
-      env: BOOTSTRAP.mode === "server" ? BOOTSTRAP.lockedEnv : "dev",
+      env: (BOOTSTRAP.mode === "server" && BOOTSTRAP.lockedEnv) ? BOOTSTRAP.lockedEnv : "dev",
       isTemplate: true,
       packageName: "xxx.yyy.zzz",
       enabledKits: new Set(ALL_KITS.map((k) => k.id)),
+      environments: {},
+      loadedConfigSnapshot: "",
+      prodUnlocked: false,
+      prodUnlockToken: "",
       firebasePending: { android: null, ios: null }, // { bytes: Uint8Array, meta: {} }
       firebaseServerState: { android: { present: false }, ios: { present: false } },
     };
+
+    const buildHeaders = (targetEnv = state.env) => {
+      const headers = {
+        "Content-Type": "application/json",
+        "X-Studio-Token": BOOTSTRAP.csrfToken,
+      };
+      if (targetEnv === "prod" && isUnifiedMode() && state.prodUnlockToken) {
+        headers["X-Prod-Unlock-Token"] = state.prodUnlockToken;
+      }
+      return headers;
+    };
+
+    const snapshotConfig = (cfg) => JSON.stringify(EDITABLE_KEYS.map((key) => [key, cfg[key] ?? ""]));
 
     // ------------------------------------------------------------------
     // 1. 构建 Kits 复选框网格 & ARIA 错误状态绑定（遵循 validate-input-after-interaction）
@@ -1290,10 +1350,7 @@
         try {
           const resp = await fetch("/api/upload-firebase", {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Studio-Token": BOOTSTRAP.csrfToken,
-            },
+            headers: buildHeaders(),
             body: JSON.stringify({
               env: state.env,
               platform,
@@ -1309,6 +1366,7 @@
           } else {
             state.firebasePending[platform] = null;
             state.firebaseServerState = data.state.firebase;
+            if (data.state.environments) state.environments = data.state.environments;
             showResultPanel(true, `已保存 ${platform.toUpperCase()} Firebase 配置`, data.changes || []);
           }
         } catch (err) {
@@ -1602,12 +1660,60 @@
       });
     };
 
+    const hasUnsavedChanges = () => {
+      if (BOOTSTRAP.mode !== "server" || shouldUseProjectInit()) return false;
+      if (state.firebasePending.android || state.firebasePending.ios) return true;
+      return snapshotConfig(collectConfigMap()) !== state.loadedConfigSnapshot;
+    };
+
+    const applyServerState = (data, preferredEnv) => {
+      if (!data) return;
+      state.isTemplate = Boolean(data.isTemplate);
+      state.packageName = data.packageName || "xxx.yyy.zzz";
+      state.prodUnlocked = Boolean(data.prodUnlocked);
+      if (!state.prodUnlocked) state.prodUnlockToken = "";
+      state.environments = data.environments || {};
+
+      const targetEnv = data.lockedEnv || preferredEnv || state.env || "dev";
+      state.env = targetEnv;
+
+      const envBundle = (state.environments && state.environments[targetEnv]) || null;
+      const cfg = (envBundle && envBundle.config) || data.config || {};
+      const fb = (envBundle && envBundle.firebase) || data.firebase || { android: { present: false }, ios: { present: false } };
+
+      state.firebaseServerState = fb;
+      state.firebasePending = { android: null, ios: null };
+      const androidInput = document.getElementById("file-fb-android");
+      const iosInput = document.getElementById("file-fb-ios");
+      if (androidInput) androidInput.value = "";
+      if (iosInput) iosInput.value = "";
+
+      fillFormWithValues(cfg);
+      state.loadedConfigSnapshot = snapshotConfig(collectConfigMap());
+
+      document.getElementById("init_debug_panel").checked = Boolean(data.debugPanelEnabled);
+      const enabledSet = new Set(data.enabledKits || []);
+      state.enabledKits = enabledSet;
+      ALL_KITS.forEach((k) => {
+        if (!k.required) document.getElementById(`kit_${k.id}`).checked = enabledSet.has(k.id);
+      });
+    };
+
     const updateEnvVisibility = () => {
       const isDev = state.env === "dev";
+      const unified = isUnifiedMode();
       const badge = document.getElementById("mode-badge");
       if (BOOTSTRAP.mode === "server") {
         badge.className = `badge ${isDev ? "badge-dev" : "badge-prod"}`;
-        badge.textContent = isDev ? "本机直写模式 · 已锁定 DEV 测试环境" : "本机直写模式 · 已锁定 PROD 正式环境";
+        if (!unified) {
+          badge.textContent = isDev ? "本机直写模式 · 已锁定 DEV 测试环境" : "本机直写模式 · 已锁定 PROD 正式环境";
+        } else if (state.isTemplate) {
+          badge.textContent = "统一配置台 · 阶段 1 项目立项";
+        } else if (isDev) {
+          badge.textContent = "统一配置台 · 当前 Dev 测试环境";
+        } else {
+          badge.textContent = "统一配置台 · 当前 Prod 正式环境（已解锁）";
+        }
       } else {
         badge.className = "badge badge-prod";
         badge.textContent = "未连接本机配置服务（请通过 ./kmp studio 启动）";
@@ -1619,44 +1725,71 @@
       const stepNote = document.getElementById("stage-stepper-note");
       step1.className = "stage-pill";
       step2.className = "stage-pill";
-      step3.className = "stage-pill";
+      step3.className = "stage-pill prod-btn";
+      step2.removeAttribute("aria-current");
+      step3.removeAttribute("aria-current");
 
       if (BOOTSTRAP.mode !== "server") {
         step1.textContent = "① 项目立项";
         step2.textContent = "② Dev 测试配置";
-        step3.textContent = "③ Prod 正式配置（独立隔离）";
-        stepNote.textContent = "离线预览模式：请运行 ./kmp studio dev 或 ./kmp studio prod 启动本地服务。";
+        step3.textContent = "③ Prod 正式配置";
+        step2.disabled = true;
+        step3.disabled = true;
+        stepNote.textContent = "离线预览模式：请双击 ConfigStudio.command 或运行 ./kmp studio 启动本地服务。";
       } else if (isDev && state.isTemplate) {
         step1.textContent = "① 项目立项（当前）";
         step1.classList.add("active");
-        step2.textContent = "② Dev 测试配置（下一步）";
-        step3.textContent = "③ Prod 正式配置（独立隔离）";
+        step2.textContent = "② Dev 测试配置（立项后可用）";
+        step2.disabled = true;
+        step3.textContent = "③ Prod 正式配置（立项后可用）";
         step3.classList.add("locked");
-        stepNote.innerHTML = "当前处于<strong>阶段 1（立项）</strong>：仅修改工程命名空间与裁剪 Kit；提交后将自动进入阶段 2，<code>③ Prod</code> 须通过 <code>./kmp studio prod</code> 独立启动。";
+        step3.disabled = true;
+        stepNote.innerHTML = "当前处于<strong>阶段 1（立项）</strong>：仅修改工程命名空间与裁剪 Kit；提交后将自动进入阶段 2（Dev），届时可直接点击上方按钮进入 Dev 或 Prod。";
       } else if (isDev) {
         step1.textContent = "✔ ① 项目立项（已完成）";
         step1.classList.add("done");
         step2.textContent = "② Dev 测试配置（当前）";
         step2.classList.add("active");
-        step3.textContent = "③ Prod 正式配置（独立隔离）";
-        step3.classList.add("locked");
-        stepNote.innerHTML = "当前处于<strong>阶段 2（Dev 环境配置）</strong>：读写 <code>config/dev.xcconfig</code>，不触碰正式环境；准备发版时请运行 <code>./kmp studio prod</code> 进入阶段 3。";
+        step2.setAttribute("aria-current", "step");
+        step2.disabled = !unified;
+        if (unified) {
+          step3.textContent = "③ 进入 Prod 正式配置";
+          step3.disabled = false;
+          stepNote.innerHTML = "当前处于<strong>阶段 2（Dev 测试配置）</strong>：读写 <code>config/dev.xcconfig</code>，不触碰正式环境；准备发版配置时请点击上方 <strong>③ 进入 Prod 正式配置</strong>。";
+        } else {
+          step3.textContent = "③ Prod 正式配置（独立隔离）";
+          step3.classList.add("locked");
+          step3.disabled = true;
+          stepNote.innerHTML = "当前处于<strong>阶段 2（Dev 单环境锁定）</strong>：读写 <code>config/dev.xcconfig</code>，不触碰正式环境。";
+        }
       } else if (state.isTemplate) {
         step1.textContent = "① 项目立项（未完成）";
         step1.classList.add("locked");
-        step2.textContent = "② Dev 测试配置（独立入口）";
+        step2.textContent = "② Dev 测试配置（需先立项）";
         step2.classList.add("locked");
+        step2.disabled = true;
         step3.textContent = "③ Prod 正式配置（已锁定）";
         step3.classList.add("active-prod");
+        step3.setAttribute("aria-current", "step");
+        step3.disabled = true;
         stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 独立环境）</strong>：因尚未完成阶段 1 立项，写入与上传已锁定。";
       } else {
         step1.textContent = "✔ ① 项目立项（已完成）";
         step1.classList.add("done");
-        step2.textContent = "② Dev 测试配置（独立隔离）";
-        step2.classList.add("locked");
+        if (unified) {
+          step2.textContent = "② 切换回 Dev 测试配置";
+          step2.disabled = false;
+          stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 正式配置）</strong>：增量写入被 git 忽略的 <code>config/prod.local.xcconfig</code>，与 Dev 完全隔离；点击上方 <strong>② 切换回 Dev</strong> 将重新锁定 Prod。";
+        } else {
+          step2.textContent = "② Dev 测试配置（独立隔离）";
+          step2.classList.add("locked");
+          step2.disabled = true;
+          stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 单环境锁定）</strong>：增量写入被 git 忽略的 <code>config/prod.local.xcconfig</code>，与 Dev 完全隔离。";
+        }
         step3.textContent = "③ Prod 正式配置（当前）";
         step3.classList.add("active-prod");
-        stepNote.innerHTML = "当前处于<strong>阶段 3（Prod 正式配置）</strong>：增量写入被 git 忽略的 <code>config/prod.local.xcconfig</code>，与 Dev 完全隔离。";
+        step3.setAttribute("aria-current", "step");
+        step3.disabled = !unified;
       }
 
       document.getElementById("ro-package-name").textContent = state.packageName || "xxx.yyy.zzz";
@@ -1669,7 +1802,7 @@
         submitBtn.disabled = true;
         validateOnlyBtn.disabled = false;
         submitBtn.textContent = "请通过 ./kmp studio 启动";
-        desc.textContent = "当前页面未挂载本地服务端，请在工程根目录运行 ./kmp studio dev 或 ./kmp studio prod。";
+        desc.textContent = "当前页面未挂载本地服务端，请双击 ConfigStudio.command 或在工程根目录运行 ./kmp studio。";
         updateCardVisibilityAndBadges();
         return;
       }
@@ -1698,6 +1831,94 @@
       updateCardVisibilityAndBadges();
     };
 
+    const prodUnlockDialog = document.getElementById("prod-unlock-dialog");
+    const unlockAndEnterProd = async () => {
+      try {
+        const resp = await fetch("/api/unlock-prod", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
+          body: JSON.stringify({ env: "prod" }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showResultPanel(false, "进入 Prod 失败", data.errors || ["无法解锁 Prod 环境"]);
+          return;
+        }
+        state.prodUnlockToken = data.prodUnlockToken || "";
+        applyServerState(data.state, "prod");
+        updateEnvVisibility();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        showResultPanel(true, "✔ 已切换并解锁阶段 3（Prod 正式配置）", [
+          "当前可直接编辑 Prod 配置与上传正式 Firebase；写入目标为 config/prod.local.xcconfig。",
+        ]);
+      } catch (err) {
+        showResultPanel(false, "切换 Prod 异常", [String(err)]);
+      }
+    };
+
+    const switchToDev = async () => {
+      try {
+        let latestState = null;
+        if (state.prodUnlocked) {
+          const resp = await fetch("/api/lock-prod", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
+            body: JSON.stringify({}),
+          });
+          const data = await resp.json();
+          if (resp.ok && data.ok) latestState = data.state;
+        }
+        if (!latestState) {
+          const resp = await fetch("/api/state");
+          latestState = await resp.json();
+        }
+        state.prodUnlockToken = "";
+        applyServerState(latestState, "dev");
+        updateEnvVisibility();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        showResultPanel(true, "✔ 已切换回阶段 2（Dev 测试配置）", [
+          "已重新锁定 Prod 写权限并恢复加载 Dev 服务端配置。",
+        ]);
+      } catch (err) {
+        showResultPanel(false, "切换 Dev 异常", [String(err)]);
+      }
+    };
+
+    const requestSwitchEnvironment = async (targetEnv) => {
+      if (!isUnifiedMode() || state.isTemplate || state.env === targetEnv) return;
+      if (hasUnsavedChanges() && !window.confirm("当前环境有未保存的修改或待上传文件，切换环境将丢弃这些改动，确认继续？")) {
+        return;
+      }
+      if (targetEnv === "prod") {
+        if (!state.prodUnlocked || !state.prodUnlockToken) {
+          if (typeof prodUnlockDialog.showModal === "function") {
+            prodUnlockDialog.showModal();
+          } else {
+            await unlockAndEnterProd();
+          }
+          return;
+        }
+        try {
+          const resp = await fetch("/api/state");
+          const data = await resp.json();
+          applyServerState(data, "prod");
+          updateEnvVisibility();
+        } catch (err) {
+          showResultPanel(false, "读取 Prod 状态失败", [String(err)]);
+        }
+        return;
+      }
+      await switchToDev();
+    };
+
+    document.getElementById("step-2").addEventListener("click", () => requestSwitchEnvironment("dev"));
+    document.getElementById("step-3").addEventListener("click", () => requestSwitchEnvironment("prod"));
+    document.getElementById("btn-prod-confirm-cancel").addEventListener("click", () => prodUnlockDialog.close());
+    document.getElementById("btn-prod-confirm-submit").addEventListener("click", async () => {
+      prodUnlockDialog.close();
+      await unlockAndEnterProd();
+    });
+
     document.getElementById("init_package_name").addEventListener("input", refreshInitDerivedPreview);
     document.getElementById("init_app_name").addEventListener("input", refreshInitDerivedPreview);
 
@@ -1706,17 +1927,8 @@
         try {
           const resp = await fetch("/api/state");
           const data = await resp.json();
-          state.env = data.lockedEnv;
-          state.isTemplate = Boolean(data.isTemplate);
-          state.packageName = data.packageName || "xxx.yyy.zzz";
-          state.firebaseServerState = data.firebase || state.firebaseServerState;
-          fillFormWithValues(data.config || {});
-          document.getElementById("init_debug_panel").checked = Boolean(data.debugPanelEnabled);
-          const enabledSet = new Set(data.enabledKits || []);
-          state.enabledKits = enabledSet;
-          ALL_KITS.forEach((k) => {
-            if (!k.required) document.getElementById(`kit_${k.id}`).checked = enabledSet.has(k.id);
-          });
+          const initialEnv = data.lockedEnv || "dev";
+          applyServerState(data, initialEnv);
         } catch (err) {
           showResultPanel(false, "无法读取本机服务状态", [String(err)]);
         }
@@ -1726,7 +1938,7 @@
           "未检测到本机配置台服务",
           [
             "本页面需由工程脚手架启动的本机服务提供读写与校验支持。",
-            "请在项目根目录执行 ./kmp studio dev 或 ./kmp studio prod。",
+            "请双击根目录 ConfigStudio.command，或在项目根目录执行 ./kmp studio。",
           ],
         );
       }
@@ -1768,11 +1980,7 @@
           showResultPanel(false, "阶段 1 立项失败", data.errors || ["服务端返回异常"]);
           return;
         }
-        state.isTemplate = Boolean(data.state.isTemplate);
-        state.packageName = data.state.packageName || initPayload.package_name;
-        state.enabledKits = new Set(data.state.enabledKits || [...state.enabledKits]);
-        state.firebaseServerState = data.state.firebase || state.firebaseServerState;
-        fillFormWithValues(data.state.config || {});
+        applyServerState(data.state, "dev");
         updateEnvVisibility();
         window.scrollTo({ top: 0, behavior: "smooth" });
         showResultPanel(true, "✔ 阶段 1 立项已完成，已自动进入阶段 2（Dev 测试环境配置）", data.changes || []);
@@ -1820,11 +2028,11 @@
     document.getElementById("studio-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (BOOTSTRAP.mode !== "server") {
-        showResultPanel(false, "未连接本机配置服务", ["请通过 ./kmp studio dev|prod 启动后再提交保存。"]);
+        showResultPanel(false, "未连接本机配置服务", ["请双击 ConfigStudio.command 或通过 ./kmp studio 启动后再提交保存。"]);
         return;
       }
       if (isProdLocked()) {
-        showResultPanel(false, "Prod 已锁定", ["请先通过 ./kmp studio dev 或 ./kmp init 完成阶段 1 项目立项。"]);
+        showResultPanel(false, "Prod 已锁定", ["请先完成阶段 1 项目立项。"]);
         return;
       }
       const { errors, cfg, initPayload, firstErrorEl } = validateClient();
@@ -1843,7 +2051,7 @@
       try {
         const resp = await fetch("/api/save", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
+          headers: buildHeaders(),
           body: JSON.stringify({ env: state.env, config: cfg }),
         });
         const data = await resp.json();
@@ -1852,18 +2060,16 @@
           return;
         }
         const allChanges = [...(data.changes || [])];
-        state.isTemplate = Boolean(data.state.isTemplate);
-        state.packageName = data.state.packageName || state.packageName;
-        state.enabledKits = new Set(data.state.enabledKits || [...state.enabledKits]);
-        fillFormWithValues(data.state.config);
+        const pendingUploads = { ...state.firebasePending };
+        applyServerState(data.state, state.env);
 
         const resolvedAppId = (data.state.config && data.state.config.APP_ID) || getEffectiveExpectedAppId();
         for (const platform of ["android", "ios"]) {
-          const pending = state.firebasePending[platform];
+          const pending = pendingUploads[platform];
           if (!pending) continue;
           const fbResp = await fetch("/api/upload-firebase", {
             method: "POST",
-            headers: { "Content-Type": "application/json", "X-Studio-Token": BOOTSTRAP.csrfToken },
+            headers: buildHeaders(),
             body: JSON.stringify({
               env: state.env,
               platform,
@@ -1874,10 +2080,11 @@
           });
           const fbData = await fbResp.json();
           if (fbResp.ok && fbData.ok) {
-            state.firebasePending[platform] = null;
             state.firebaseServerState = fbData.state.firebase;
+            if (fbData.state.environments) state.environments = fbData.state.environments;
             allChanges.push(...(fbData.changes || []));
           } else {
+            state.firebasePending[platform] = pending;
             allChanges.push(`⚠ ${platform} Firebase 写入失败：${(fbData.errors || []).join("；")}`);
           }
         }

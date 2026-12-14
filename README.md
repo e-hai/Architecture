@@ -10,8 +10,8 @@
 通过 Web 配置台或统一 CLI [`kmp`](kmp) 完成包名重命名、应用 ID、环境配置（单一真源 [`config/dev.xcconfig`](config/dev.xcconfig) / [`config/prod.xcconfig`](config/prod.xcconfig) + gitignored `prod.local.xcconfig`）与双端 Firebase 放置：
 
 ```bash
-./kmp studio dev     # Web 向导：立项 + Kit 裁剪 + Dev 测试配置
-./kmp studio prod    # Web 向导：Prod 正式配置（写入 prod.local.xcconfig）
+./kmp studio         # 统一 3 阶段 Web 配置台：立项 -> Dev 配置 -> 确认解锁 Prod 配置
+                     # （macOS 亦可直接双击根目录 ConfigStudio.command 启动；支持 --env dev|prod 单环境锁定）
 ./kmp init           # 交互式 CLI 立项（亦支持 --package / --name / --features / --yes）
 ```
 

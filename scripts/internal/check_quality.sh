@@ -56,7 +56,7 @@ run_fast_checks() {
 
     echo -e "${YELLOW}[1/4] L1 ShellCheck 脚本静态检查...${NC}"
     require_cmd shellcheck "brew install shellcheck"
-    shellcheck ./kmp scripts/internal/*.sh scripts/hooks/*.sh .githooks/pre-commit
+    shellcheck ./kmp ./ConfigStudio.command scripts/internal/*.sh scripts/hooks/*.sh .githooks/pre-commit
 
     echo -e "${YELLOW}[2/4] L1 + L2 Python 脚本单测与 Config Studio JS 语法校验...${NC}"
     require_cmd python3 "Xcode Command Line Tools / brew install python"

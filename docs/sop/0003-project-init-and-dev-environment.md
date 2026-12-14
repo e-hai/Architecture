@@ -36,9 +36,8 @@
 
 ```mermaid
 flowchart TD
-    A["1. 配置 GitHub Packages 凭证\n(~/.gradle/gradle.properties 或环境变量)"] --> B["2A. 阶段 1 立项 → 阶段 2 Dev 配置: ./kmp studio dev\n(或先命令行 ./kmp init)"]
-    B --> B2["2B. 阶段 3 独立 Prod 配置: ./kmp studio prod\n(未立项自动锁定；仅写入 gitignored 的 prod.local.xcconfig)"]
-    B2 --> C["3. 激活本地质量门禁\n./kmp check --install-hooks"]
+    A["1. 配置 GitHub Packages 凭证\n(~/.gradle/gradle.properties 或环境变量)"] --> B["2. 启动统一 Web 配置台: ./kmp studio 或双击 ConfigStudio.command\n(阶段 1 立项 → 阶段 2 Dev 配置 → 弹窗确认解锁阶段 3 Prod 配置)"]
+    B --> C["3. 激活本地质量门禁\n./kmp check --install-hooks"]
     C --> D["4. 验证静态与单测基准\n./kmp check --fast"]
     D --> E["5A. Android 首跑\nassembleDevDebug"]
     D --> F["5B. iOS 首跑\nxcodegen generate + iosApp-Dev"]
@@ -62,21 +61,19 @@ export GITHUB_TOKEN="<你的_GitHub_PAT>"
 
 ### 步骤二：新项目一键立项初始化（仅新开独立项目时执行）
 
-#### 方式 0（推荐，可视化本地直写）：零依赖 Web Config Studio（双端单一真源 + Dev/Prod 物理隔离）
-工程采用统一配置文件格式（[`config/dev.xcconfig`](../../config/dev.xcconfig) 与 [`config/prod.xcconfig`](../../config/prod.xcconfig)），由 Android Gradle 与 iOS Xcode 原生直读，**无需中间转换脚本**，同时提供本机启动的网页配置台（[`kmp`](../../kmp) + [`scripts/internal/config_studio.py`](../../scripts/internal/config_studio.py) + [`tools/config-studio/index.html`](../../tools/config-studio/index.html)）：
-1. **严格按三阶段与 `--env` 物理隔离启动**：执行以下命令后自动在浏览器打开 `127.0.0.1` 配置台，界面按三阶段进度条清晰拆分且绝不支持页内切换环境：
-   - **阶段 1（项目立项）+ 阶段 2（Dev 配置）**：执行 `./kmp studio dev`（等价于 `--env dev`）：
-     - 若检测到仍为 `xxx.yyy.zzz` 模板态，页面**仅展示阶段 1 立项表单**（工程基础名称、代码命名空间、调试面板与 10 大 Kit 开关，配只读推导预览与提交前二次确认弹窗），不重复展示 `APP_ID`/`APP_NAME` 等环境卡片；
-     - 立项提交仅执行 `init_project.sh`，完成后自动展开**阶段 2（Dev 环境配置）**，维护 [`config/dev.xcconfig`](../../config/dev.xcconfig) 与 Dev Firebase；
-   - **阶段 3（Prod 正式配置）**：执行 `./kmp studio prod`（等价于 `--env prod`）：
-     - 若工程尚未完成阶段 1 立项，页面会自动锁定并阻止 `/api/save` 与 `/api/upload-firebase`（HTTP 403），防止 `prod.local.xcconfig` 与正式 Firebase 错配；
-     - 已立项后，仅增量写入被 `.gitignore` 忽略的 `config/prod.local.xcconfig` 与 Prod Firebase，不触碰任何 Dev 文件或仓库模板；
+#### 方式 0（推荐，可视化本地直写）：零依赖统一 Web Config Studio（双端单一真源 + 3 阶段隔离）
+工程采用统一配置文件格式（[`config/dev.xcconfig`](../../config/dev.xcconfig) 与 [`config/prod.xcconfig`](../../config/prod.xcconfig)），由 Android Gradle 与 iOS Xcode 原生直读，**无需中间转换脚本**，同时提供本机启动的三阶段网页配置台（[`ConfigStudio.command`](../../ConfigStudio.command) + [`kmp`](../../kmp) + [`scripts/internal/config_studio.py`](../../scripts/internal/config_studio.py) + [`tools/config-studio/index.html`](../../tools/config-studio/index.html)）：
+1. **统一入口启动、页内按三阶段隔离流转**：运行 `./kmp studio`（或在 macOS Finder 中直接双击仓库根目录 [`ConfigStudio.command`](../../ConfigStudio.command)）即在浏览器打开 `127.0.0.1` 统一配置台（亦保留 `./kmp studio dev` / `--env prod` 用于单环境强制锁定）：
+   - **阶段 1（项目立项）**：若检测到仍为 `xxx.yyy.zzz` 模板态，页面仅激活阶段 1（工程基础名称、代码命名空间、调试面板与 10 大 Kit 开关，配只读推导预览与提交前二次确认弹窗），顶部 **② Dev** 与 **③ Prod** 按钮保持禁用；
+   - **阶段 2（Dev 测试配置）**：立项完成后自动进入阶段 2，维护 [`config/dev.xcconfig`](../../config/dev.xcconfig) 与 Dev Firebase；此时顶部同时亮起可点击的 **② Dev 测试配置** 与 **③ 进入 Prod 正式配置** 入口按钮；
+   - **阶段 3（Prod 正式配置）**：点击 **③ 进入 Prod 正式配置** 会先弹出隔离确认弹窗；确认后后端通过 `POST /api/unlock-prod` 签发会话级 `X-Prod-Unlock-Token` 并直接切换至可编辑的 Prod 视图（清空未上传临时文件，仅增量写入被 `.gitignore` 忽略的 `config/prod.local.xcconfig` 与 Prod Firebase）；点击 **② 切换回 Dev** 会立即吊销 Prod 解锁令牌并重新拉取 Dev 配置；
 ```bash
-# --- 阶段 1 立项 → 阶段 2 Dev 配置（Dev 隔离进程） ---
-./kmp studio dev
+# --- 推荐：统一三阶段 Web 配置台（macOS 可直接双击 ConfigStudio.command） ---
+./kmp studio
 
-# --- 阶段 3 正式发版录入（Prod 隔离进程，仅写入 prod.local.xcconfig） ---
-./kmp studio prod
+# --- 可选：仅调试或强制锁定单一环境 ---
+./kmp studio --env dev
+./kmp studio --env prod
 ```
 2. **安全与隔离红线**：
    - **Android 签名机密零暴露**：`ANDROID_STORE_FILE`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 绝不出现在 Web 界面或接口返回中，仍按 [SOP 0001](./0001-app-signing-and-certificates.md) 由 `./kmp keystore --write-prod-config` 或 CI Secret 单独注入；
