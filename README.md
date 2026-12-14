@@ -33,12 +33,12 @@
 | 用途 | 命令 | 说明 |
 | :--- | :--- | :--- |
 | **Android Dev 构建** | `./gradlew :androidApp:assembleDevDebug` | 测试包名与签名 APK |
-| **Android Prod 构建** | `./gradlew :androidApp:assembleProdRelease -PenableDebugPanel=false` | 正式签名 + R8 + 物理裁剪调试面板 |
+| **Android Prod 构建** | `./gradlew :androidApp:assembleProdRelease` | 正式签名 + R8 + 自动物理裁剪调试面板 |
 | **生成 iOS Xcode 工程** | `cd iosApp && xcodegen generate --spec project.yml` | 本地生成 `iosApp.xcodeproj`（已忽略提交） |
 | **iOS Simulator 测试** | `cd iosApp && xcodebuild -project iosApp.xcodeproj -scheme iosApp-Dev -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test` | 运行宿主桥接与 Swift 测试 |
 | **全平台单元测试** | `./gradlew allTests` | 运行 `commonTest`、Android 与 iOS Simulator 单测 |
 | **秒级静态门禁** | `./kmp check --fast` | ShellCheck + Python/JS 单测 + `verifyArchitecture` + Spotless + Detekt + SwiftLint |
-| **全量发布门禁** | `./kmp check --full` | 全套静态门禁 + 全平台单测 + Android Dev/Prod APK + iOS 测试与 Prod 构建 |
+| **分端 / 全量发布门禁** | `./kmp check --android` / `--ios` / `--full` | 分端或全量执行单测、Prod 构建剥离与产物体积红线校验 |
 | **格式化 / Git Hook** | `./kmp check --fix` / `./kmp check --install-hooks` | 自动格式化，或开启提交前 `--fast` 拦截 |
 
 ---

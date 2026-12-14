@@ -55,12 +55,14 @@ kotlin {
         }
     }
 
-    val enableDebugPanel =
+    val explicitDebugPanel =
         providers
             .gradleProperty("enableDebugPanel")
             .map { it.toBoolean() }
-            .orElse(true)
-            .get()
+            .orNull
+    val isProdReleaseTask =
+        gradle.startParameter.taskNames.any { it.contains("ProdRelease", ignoreCase = true) }
+    val enableDebugPanel = explicitDebugPanel ?: !isProdReleaseTask
     val hasDebugFeature =
         rootProject.findProject(":features:debug:api") != null &&
             rootProject.findProject(":features:debug:impl") != null

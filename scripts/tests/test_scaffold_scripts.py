@@ -265,6 +265,21 @@ class ScaffoldScriptsRegressionTest(unittest.TestCase):
                         f"Placeholder xxx.yyy.zzz leaked in {file_path.relative_to(repo_dir)}",
                     )
 
+    def test_check_cli_help_and_ci_uses_unified_check_script(self) -> None:
+        help_res = run_script(REPO_ROOT, ["./kmp", "check", "--help"])
+        for flag in ("--fast", "--android", "--ios", "--full", "--fix", "--install-hooks"):
+            self.assertIn(flag, help_res.stdout)
+
+        ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("./kmp check --fast", ci_yml)
+        self.assertIn("./kmp check --android", ci_yml)
+        self.assertIn("./kmp check --ios", ci_yml)
+        self.assertNotIn("node --check", ci_yml)
+
+        release_yml = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("./kmp check --fast", release_yml)
+        self.assertNotIn("node --check", release_yml)
+
 
 if __name__ == "__main__":
     unittest.main()

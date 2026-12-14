@@ -3,7 +3,7 @@
 # ==============================================================================
 # KMP + Android + iOS 统一代码质量检测门禁 CLI (L1 ~ L6)
 # 用法:
-#   ./kmp check [--fast | --full | --fix | --install-hooks]
+#   ./kmp check [--fast | --android | --ios | --full | --fix | --install-hooks]
 # ==============================================================================
 set -euo pipefail
 
@@ -17,11 +17,25 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 MODE="${1:---fast}"
+TMP_KEYSTORE=""
+IOS_DERIVED_DIR=""
+
+cleanup_quality_temps() {
+    if [ -n "$TMP_KEYSTORE" ] && [ -f "$TMP_KEYSTORE" ]; then
+        rm -f "$TMP_KEYSTORE"
+    fi
+    if [ -n "$IOS_DERIVED_DIR" ] && [ -d "$IOS_DERIVED_DIR" ]; then
+        rm -rf "$IOS_DERIVED_DIR"
+    fi
+}
+trap cleanup_quality_temps EXIT
 
 print_usage() {
-    echo "用法: ./kmp check [--fast | --full | --fix | --install-hooks]"
+    echo "用法: ./kmp check [--fast | --android | --ios | --full | --fix | --install-hooks]"
     echo "  --fast           默认模式：运行 ShellCheck + Python/JS 脚本自检 + 架构红线校验 + Spotless + Detekt + SwiftLint"
-    echo "  --full           完整模式：在 --fast 基础上追加全平台单测、Android Debug/Release Lint & APK 与 iOS Simulator 构建测试"
+    echo "  --android        Android 阶段门禁：KMP/Host 单测 + Dev Lint/APK + 临时签名 Prod R8 + Baseline Profile 与 APK 体积门禁"
+    echo "  --ios            iOS 阶段门禁：KMP iOS 单测 + SwiftLint + XcodeGen + iosApp-Dev 测试 + iosApp-Prod 构建与体积门禁"
+    echo "  --full           完整模式：依次执行 --fast + --android + --ios"
     echo "  --fix            自动修复 Kotlin/Gradle (spotlessApply) 与 Swift (swiftlint --fix) 格式问题"
     echo "  --install-hooks  一键启用仓库内置 .githooks/pre-commit 提交前静态拦截"
 }
@@ -46,7 +60,7 @@ run_fast_checks() {
 
     echo -e "${YELLOW}[2/4] L1 + L2 Python 脚本单测与 Config Studio JS 语法校验...${NC}"
     require_cmd python3 "Xcode Command Line Tools / brew install python"
-    python3 -B -m unittest scripts/tests/test_config_studio.py scripts/tests/test_copy_ios_firebase_plist.py scripts/tests/test_upload_ios_dsym.py scripts/tests/test_compile_kmp_framework.py scripts/tests/test_check_artifact_size.py scripts/tests/test_scaffold_scripts.py
+    python3 -B -m unittest discover -s scripts/tests -p "test_*.py" -v
     if command -v node >/dev/null 2>&1 && [ -f tools/config-studio/index.html ]; then
         python3 - <<'PY'
 import pathlib, re, subprocess, tempfile
@@ -77,6 +91,115 @@ PY
     echo -e "${GREEN}✔ Fast 静态质量门禁全部通过！${NC}"
 }
 
+run_android_checks() {
+    echo -e "${BLUE}====================================================${NC}"
+    echo -e "${BLUE}    [Quality Gate] Running Android Checks (--android)    ${NC}"
+    echo -e "${BLUE}====================================================${NC}"
+
+    chmod +x gradlew
+
+    echo -e "${YELLOW}[1/3] L2 + L6 运行 KMP / Android Host 单元测试...${NC}"
+    ./gradlew testAndroidHostTest
+    ./gradlew :shared:testAndroidHostTest -PenableDebugPanel=false
+
+    echo -e "${YELLOW}[2/3] L4 + L6 运行 Dev Lint 与 Debug APK 构建...${NC}"
+    ./gradlew :androidApp:lintDevDebug :androidApp:assembleDevDebug
+
+    echo -e "${YELLOW}[3/3] L4 + L6 验证临时签名下 ProdRelease Lint、R8 剥离与 APK 体积门禁...${NC}"
+    TMP_KEYSTORE="$(mktemp "${RUNNER_TEMP:-/tmp}/quality-release-XXXXXX.jks")"
+    rm -f "$TMP_KEYSTORE"
+    ./kmp keystore \
+        --type release \
+        --output "$TMP_KEYSTORE" \
+        --alias ci_release_key \
+        --store-pass ci_keystore_pass_123 \
+        --key-pass ci_keystore_pass_123 \
+        --force
+    PROD_STORE_FILE="$TMP_KEYSTORE" \
+    PROD_STORE_PASSWORD=ci_keystore_pass_123 \
+    PROD_KEY_ALIAS=ci_release_key \
+    PROD_KEY_PASSWORD=ci_keystore_pass_123 \
+    ./gradlew :androidApp:lintProdRelease :androidApp:assembleProdRelease
+    rm -f "$TMP_KEYSTORE"
+    TMP_KEYSTORE=""
+
+    local prod_apk="androidApp/build/outputs/apk/prod/release/androidApp-prod-release.apk"
+    if ! grep -Fq "assets/dexopt/baseline.prof" <(unzip -l "$prod_apk"); then
+        echo -e "${RED}[错误] Prod APK 缺少 Baseline Profile (assets/dexopt/baseline.prof)！${NC}" >&2
+        exit 1
+    fi
+    ./scripts/hooks/check_artifact_size.sh \
+        --platform android \
+        --artifact "$prod_apk" \
+        --warn-mb 65 \
+        --fail-mb 85
+
+    echo -e "${GREEN}✔ Android 阶段门禁全部通过！${NC}"
+}
+
+run_ios_checks() {
+    echo -e "${BLUE}====================================================${NC}"
+    echo -e "${BLUE}    [Quality Gate] Running iOS Checks (--ios)    ${NC}"
+    echo -e "${BLUE}====================================================${NC}"
+
+    if [ "$(uname -s)" != "Darwin" ]; then
+        echo -e "${YELLOW}[跳过] 当前非 macOS 环境，跳过 iOS 构建与测试。${NC}"
+        return 0
+    fi
+
+    require_cmd swiftlint "brew install swiftlint"
+    require_cmd xcodegen "brew install xcodegen"
+    require_cmd xcodebuild "Xcode Command Line Tools"
+    chmod +x gradlew
+
+    echo -e "${YELLOW}[1/3] L2 运行 KMP iOS Simulator 单元测试...${NC}"
+    ./gradlew iosSimulatorArm64Test
+
+    echo -e "${YELLOW}[2/3] L1 + L3 + L6 运行 SwiftLint、XcodeGen、Simulator 测试与 Prod 构建...${NC}"
+    IOS_DERIVED_DIR="${RUNNER_TEMP:-/tmp}/iosAppQualityDerivedData"
+    rm -rf "$IOS_DERIVED_DIR"
+    (
+        cd iosApp
+        swiftlint lint --config .swiftlint.yml --strict
+        xcodegen generate --spec project.yml
+        local sim_udid
+        sim_udid=$(xcrun simctl list devices available iPhone | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -n 1)
+        if [ -z "$sim_udid" ]; then
+            echo -e "${RED}[错误] 未找到可用的 iPhone Simulator！${NC}"
+            exit 1
+        fi
+        FORCE_KMP_BUILD=1 xcodebuild \
+            -project iosApp.xcodeproj \
+            -scheme iosApp-Dev \
+            -destination "id=${sim_udid}" \
+            -derivedDataPath "$IOS_DERIVED_DIR" \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            test
+        FORCE_KMP_BUILD=1 xcodebuild \
+            -project iosApp.xcodeproj \
+            -scheme iosApp-Prod \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$IOS_DERIVED_DIR" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+    )
+
+    echo -e "${YELLOW}[3/3] L6 校验 iOS Prod 构建产物体积红线...${NC}"
+    ./scripts/hooks/check_artifact_size.sh \
+        --platform ios \
+        --artifact "${IOS_DERIVED_DIR}/Build/Products/Release-iphonesimulator/iosApp.app" \
+        --warn-mb 80 \
+        --fail-mb 105
+    rm -rf "$IOS_DERIVED_DIR"
+    IOS_DERIVED_DIR=""
+
+    echo -e "${GREEN}✔ iOS 阶段门禁全部通过！${NC}"
+}
+
 run_full_checks() {
     run_fast_checks
 
@@ -84,60 +207,8 @@ run_full_checks() {
     echo -e "${BLUE}    [Quality Gate] Running Full Build & Test Suite (--full)    ${NC}"
     echo -e "${BLUE}====================================================${NC}"
 
-    echo -e "${YELLOW}[1/3] L2 + L4 + L6 运行 KMP 全平台单测、Android Dev Lint 与 Debug APK...${NC}"
-    ./gradlew allTests :shared:testAndroidHostTest -PenableDebugPanel=false :androidApp:lintDevDebug :androidApp:assembleDevDebug
-
-    echo -e "${YELLOW}[2/3] L4 验证临时签名下 ProdRelease Lint 与 R8 混淆剥离包...${NC}"
-    local tmp_keystore
-    tmp_keystore="$(mktemp /tmp/quality-release-XXXXXX.jks)"
-    rm -f "$tmp_keystore"
-    trap 'rm -f "${tmp_keystore:-}" /tmp/iosAppQualityDerivedData' EXIT
-    ./kmp keystore \
-        --type release \
-        --output "$tmp_keystore" \
-        --alias ci_release_key \
-        --store-pass ci_keystore_pass_123 \
-        --key-pass ci_keystore_pass_123 \
-        --force
-    PROD_STORE_FILE="$tmp_keystore" \
-    PROD_STORE_PASSWORD=ci_keystore_pass_123 \
-    PROD_KEY_ALIAS=ci_release_key \
-    PROD_KEY_PASSWORD=ci_keystore_pass_123 \
-    ./gradlew :androidApp:lintProdRelease :androidApp:assembleProdRelease -PenableDebugPanel=false
-    rm -f "$tmp_keystore"
-
-    echo -e "${YELLOW}[3/3] L2 + L6 运行 iOS XcodeGen、Simulator 集成测试与 Prod 构建...${NC}"
-    if [ "$(uname -s)" = "Darwin" ]; then
-        require_cmd xcodegen "brew install xcodegen"
-        require_cmd xcodebuild "Xcode Command Line Tools"
-        (
-            cd iosApp
-            xcodegen generate --spec project.yml
-            local sim_udid
-            sim_udid=$(xcrun simctl list devices available iPhone | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -n 1)
-            if [ -z "$sim_udid" ]; then
-                echo -e "${RED}[错误] 未找到可用的 iPhone Simulator！${NC}"
-                exit 1
-            fi
-            xcodebuild -project iosApp.xcodeproj \
-                -scheme iosApp-Dev \
-                -destination "id=${sim_udid}" \
-                -derivedDataPath /tmp/iosAppQualityDerivedData \
-                CODE_SIGNING_ALLOWED=NO \
-                test
-            xcodebuild -project iosApp.xcodeproj \
-                -scheme iosApp-Prod \
-                -destination 'generic/platform=iOS Simulator' \
-                -derivedDataPath /tmp/iosAppQualityDerivedData \
-                ARCHS=arm64 \
-                ONLY_ACTIVE_ARCH=YES \
-                CODE_SIGNING_ALLOWED=NO \
-                build
-        )
-        rm -rf /tmp/iosAppQualityDerivedData
-    else
-        echo -e "${YELLOW}[跳过] 当前非 macOS 环境，跳过 iOS 构建与测试。${NC}"
-    fi
+    run_android_checks
+    run_ios_checks
 
     echo -e "${GREEN}🎉 Full 全量质量门禁（L1~L6）全部通过！${NC}"
 }
@@ -165,6 +236,12 @@ install_hooks() {
 case "$MODE" in
     --fast)
         run_fast_checks
+        ;;
+    --android)
+        run_android_checks
+        ;;
+    --ios)
+        run_ios_checks
         ;;
     --full)
         run_full_checks

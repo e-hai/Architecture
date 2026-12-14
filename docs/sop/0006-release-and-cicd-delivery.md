@@ -26,7 +26,7 @@
 ```mermaid
 flowchart TD
     V["1. 核对版本号与 Prod 配置\n(dev.xcconfig / prod.local.xcconfig)"] --> Q["2. 封板全量质量门禁\n./kmp check --full"]
-    Q --> A["3. Android 正式产包\n:androidApp:bundleProdRelease -PenableDebugPanel=false"]
+    Q --> A["3. Android 正式产包\n:androidApp:bundleProdRelease"]
     Q --> I["4. iOS 正式归档\nxcodegen -> iosApp-Prod Archive -> Privacy Report"]
     A --> S["5. 产前合规终检与归档\n(无 Debug 入口 / R8 mapping.txt / dSYM)"]
     I --> S
@@ -52,18 +52,18 @@ flowchart TD
 ```bash
 ./kmp check --full
 ```
-该命令会完整验证：`ShellCheck`、`verifyArchitecture`、`Spotless`、`Detekt`、`allTests`（JVM + iOS Simulator）、`:shared:testAndroidHostTest -PenableDebugPanel=false`、`lintDevDebug`、`lintProdRelease`、临时密钥 `assembleProdRelease` R8 构建、`SwiftLint --strict` 与 `iosApp-Dev` / `iosApp-Prod` 编译测试。
+该命令会串联 `--fast`、`--android` 与 `--ios`，完整验证：`ShellCheck`、`unittest discover`、`verifyArchitecture`、`Spotless`、`Detekt`、KMP/Host 单测、`:shared:testAndroidHostTest -PenableDebugPanel=false`、`lintDevDebug`/`lintProdRelease`、临时密钥 `assembleProdRelease` + `baseline.prof` + 体积门禁、`SwiftLint --strict` 与 `iosApp-Dev`/`iosApp-Prod` 编译测试与 `.app` 体积门禁。
 
 ### 步骤三：打包 Android Google Play 正式包 (`.aab`) 与 R8 映射归档
 1. 确保本地已通过 `./kmp keystore --type release --write-prod-config` 在 `config/prod.local.xcconfig` 写入真实 `ANDROID_STORE_FILE` / `ANDROID_STORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`（或通过 CI Secrets 注入 `PROD_STORE_*` / `PROD_ANDROID_STORE_*`）。
-   > [`androidApp/build.gradle.kts`](../../androidApp/build.gradle.kts) 内建强制防误签拦截：若未提供有效 `prod` 签名文件执行 `ProdRelease` 打包任务将直接阻断报错，严禁测试证书流向线上。
-2. 构建 Google Play 上架所需的 AAB（显式剥离 Debug 面板与调试资源）：
+   > [`androidApp/build.gradle.kts`](../../androidApp/build.gradle.kts) 内建强制防误签拦截：若未提供有效 `prod` 签名文件执行 `ProdRelease` 打包任务将直接阻断报错，严禁测试证书流向线上。[`shared/build.gradle.kts`](../../shared/build.gradle.kts) 亦会在执行 `ProdRelease` 任务时自动关闭调试面板（无需手动追加 `-PenableDebugPanel=false`）。
+2. 构建 Google Play 上架所需的 AAB：
    ```bash
-   ./gradlew :androidApp:bundleProdRelease -PenableDebugPanel=false
+   ./gradlew :androidApp:bundleProdRelease
    ```
    如需本地直装验证 Release R8 包，改为执行：
    ```bash
-   ./gradlew :androidApp:assembleProdRelease -PenableDebugPanel=false
+   ./gradlew :androidApp:assembleProdRelease
    ```
 3. 归档产物与混淆符号表：
    - AAB：`androidApp/build/outputs/bundle/prodRelease/`
@@ -82,15 +82,15 @@ flowchart TD
 
 ### 步骤五：GitHub Actions CI/CD 流水线与 Release Secrets 核对
 1. **双端拆分布局 CI（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)）**：
-   - 采用 **Linux + macOS 3-Job 并行拆分架构**，并默认开启 Gradle Configuration Cache（`org.gradle.configuration-cache=true`）：
-     1. `fast-static-checks`（`ubuntu-latest`）：执行 `ShellCheck`、`scripts/` Python 单测、Config Studio JS 语法检查、`verifyArchitecture`、`spotlessCheck`、`detekt`；
-     2. `android-build-and-test`（`ubuntu-latest`，依赖 `fast-static-checks`）：执行 `testAndroidHostTest`、`:shared:testAndroidHostTest -PenableDebugPanel=false`、`lintDevDebug`/`assembleDevDebug` 以及临时 Keystore 校验 `:androidApp:lintProdRelease :androidApp:assembleProdRelease -PenableDebugPanel=false`；
-     3. `ios-build-and-test`（`macos-26`，依赖 `fast-static-checks`）：执行 `iosSimulatorArm64Test`、`swiftlint --strict`、`xcodegen generate`、`xcodebuild` `iosApp-Dev` 单测与 `iosApp-Prod` 构建验证。
+   - 采用 **Linux + macOS 3-Job 并行拆分架构**，各 Job 直接复用 `./kmp check --fast`、`./kmp check --android` 与 `./kmp check --ios`，彻底消除本地与 CI 脚本漂移：
+     1. `fast-static-checks`（`ubuntu-latest`）：执行 `./kmp check --fast`；
+     2. `android-build-and-test`（`ubuntu-latest`，依赖 `fast-static-checks`）：执行 `./kmp check --android`；
+     3. `ios-build-and-test`（`macos-26`，依赖 `fast-static-checks`）：执行 `./kmp check --ios`。
    - **基础读取权限**：所有 Job 均声明 `packages: read` 与 `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`，用于拉取 GitHub Packages 中的 `e-hai/*` Kit 制品；
-   - **CI 正式签名验证**：CI 使用 `scripts/internal/gen_keystore.sh`（经 `./kmp keystore`）生成一次性临时 Keystore 校验 Prod R8 可打包性，不会外泄真实生产证书。
+   - **CI 正式签名验证**：`./kmp check --android` 使用 `scripts/internal/gen_keystore.sh`（经 `./kmp keystore`）生成一次性临时 Keystore 校验 Prod R8 可打包性与 APK 体积红线，不会外泄真实生产证书。
 2. **Release CD 发版工作流模板（[`.github/workflows/release.yml`](../../.github/workflows/release.yml)）**：
    - **触发条件**：推送 `v*` 标签自动触发正式构建，或通过 `workflow_dispatch`（默认 `dry_run: true`）进行无 Secrets 演练验证（演练模式下若未配置正式签名，自动回退至临时 Keystore 生成 `.aab` + `mapping.txt` 验证链路）；
-   - **产物流水线**：`release-gate` 通过后，`android-release-bundle` 输出 `:androidApp:bundleProdRelease -PenableDebugPanel=false` 的 `.aab` 与 R8 `mapping.txt`（保留 90 天，含可选 Google Play Internal Track 上传注释模板）；`ios-release-verify` 校验 SwiftLint 与 `iosApp-Prod` 构建（含可选签名 Archive / App Store Connect 上传注释模板）。
+   - **产物流水线**：`release-gate` 通过（`./kmp check --fast` + Android Host 单测）后，`android-release-bundle` 输出 `:androidApp:bundleProdRelease`（自动剥离调试面板）的 `.aab` 与 R8 `mapping.txt`（保留 90 天，含可选 Google Play Internal Track 上传注释模板）；`ios-release-verify` 校验 SwiftLint 与 `iosApp-Prod` 构建（含可选签名 Archive / App Store Connect 上传注释模板）。
    - **建议配置的 GitHub Repository / Environment Secrets**：
 
 | Secret 名称 | 用途与解码位置 | 必填说明 |
