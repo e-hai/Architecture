@@ -16,8 +16,8 @@ print_main_usage() {
 用法: ./kmp <command> [args...]
 
 可用命令:
-  studio [--env <dev|prod> | dev | prod] [--port <端口>] [--no-open]
-      启动 127.0.0.1 可视化配置台，直写 config/*.xcconfig 与双端 Firebase 配置
+  studio [--port <端口>] [--no-open] [--env <dev|prod>]
+      启动 127.0.0.1 统一可视化配置台（支持三阶段流转；可选 --env 锁定单一环境）
   init [选项]
       非交互或交互式完成新项目立项（包名、App 名称、插件前缀与模块裁剪）
   feature <add|remove> <name> [--with-data | --force]
@@ -38,14 +38,14 @@ EOF
 print_studio_usage() {
     cat <<'EOF'
 用法:
-  ./kmp studio --env <dev|prod> [--port <端口>] [--no-open]
-  ./kmp studio <dev|prod> [--port <端口>] [--no-open]
+  ./kmp studio [--port <端口>] [--no-open]
+  ./kmp studio [--env <dev|prod> | dev | prod] [--port <端口>] [--no-open]
 
 作用:
-  启动 127.0.0.1 可视化配置台并物理锁定当前环境，校验并直写双端单一真源 config/*.xcconfig。
+  默认启动统一三阶段可视化配置台（① 立项 → ② Dev / ③ Prod 确认切入）；亦可选用 --env 锁定单一环境。
 
 选项:
-  --env <dev|prod>           必填（或首参简写 dev|prod），显式锁定操作环境
+  --env <dev|prod>           可选（或位置参数 dev|prod），启动并锁定单一环境
   --port <端口>              本地 HTTP 服务端口（默认 8765；传 0 自动分配可用端口）
   --no-open                  启动服务后不自动唤起默认浏览器
   -h, --help                 显示此帮助信息
@@ -53,14 +53,14 @@ EOF
 }
 
 cmd_studio() {
-    local env_lock=""
+    local env_lock="unified"
     local port="8765"
     local no_open=false
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
             dev|prod)
-                if [[ -n "$env_lock" && "$env_lock" != "$1" ]]; then
+                if [[ "$env_lock" != "unified" && "$env_lock" != "$1" ]]; then
                     echo "[错误] --env 与位置参数冲突：$env_lock vs $1" >&2
                     exit 1
                 fi
@@ -99,8 +99,8 @@ cmd_studio() {
         esac
     done
 
-    if [[ "$env_lock" != "dev" && "$env_lock" != "prod" ]]; then
-        echo "[错误] 必须通过 --env dev|prod 或 ./kmp studio dev|prod 显式锁定操作环境！" >&2
+    if [[ "$env_lock" != "unified" && "$env_lock" != "dev" && "$env_lock" != "prod" ]]; then
+        echo "[错误] --env 仅支持 unified、dev 或 prod！" >&2
         print_studio_usage >&2
         exit 1
     fi
