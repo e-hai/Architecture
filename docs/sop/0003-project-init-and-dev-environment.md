@@ -63,17 +63,13 @@ export GITHUB_TOKEN="<你的_GitHub_PAT>"
 
 #### 方式 0（推荐，可视化本地直写）：零依赖统一 Web Config Studio（双端单一真源 + 3 阶段隔离）
 工程采用统一配置文件格式（[`config/dev.xcconfig`](../../config/dev.xcconfig) 与 [`config/prod.xcconfig`](../../config/prod.xcconfig)），由 Android Gradle 与 iOS Xcode 原生直读，**无需中间转换脚本**，同时提供本机启动的三阶段网页配置台（[`ConfigStudio.command`](../../ConfigStudio.command) + [`kmp`](../../kmp) + [`scripts/internal/config_studio.py`](../../scripts/internal/config_studio.py) + [`tools/config-studio/index.html`](../../tools/config-studio/index.html)）：
-1. **统一入口启动、页内按三阶段隔离流转**：运行 `./kmp studio`（或在 macOS Finder 中直接双击仓库根目录 [`ConfigStudio.command`](../../ConfigStudio.command)）即在浏览器打开 `127.0.0.1` 统一配置台（亦保留 `./kmp studio dev` / `--env prod` 用于单环境强制锁定）：
-   - **阶段 1（项目立项）**：若检测到仍为 `xxx.yyy.zzz` 模板态，页面仅激活阶段 1（工程基础名称、代码命名空间、调试面板与 10 大 Kit 开关，配只读推导预览与提交前二次确认弹窗），顶部 **② Dev** 与 **③ Prod** 按钮保持禁用；
-   - **阶段 2（Dev 测试配置）**：立项完成后自动进入阶段 2，维护 [`config/dev.xcconfig`](../../config/dev.xcconfig) 与 Dev Firebase；此时顶部同时亮起可点击的 **② Dev 测试配置** 与 **③ 进入 Prod 正式配置** 入口按钮；
-   - **阶段 3（Prod 正式配置）**：点击 **③ 进入 Prod 正式配置** 会先弹出隔离确认弹窗；确认后后端通过 `POST /api/unlock-prod` 签发会话级 `X-Prod-Unlock-Token` 并直接切换至可编辑的 Prod 视图（清空未上传临时文件，仅增量写入被 `.gitignore` 忽略的 `config/prod.local.xcconfig` 与 Prod Firebase）；点击 **② 切换回 Dev** 会立即吊销 Prod 解锁令牌并重新拉取 Dev 配置；
+1. **统一入口启动、页内按三阶段隔离流转**：运行 `./kmp studio`（或在 macOS Finder 中直接双击仓库根目录 [`ConfigStudio.command`](../../ConfigStudio.command)）即在浏览器打开 `127.0.0.1` 统一配置台：
+   - **立项**：若检测到仍为 `xxx.yyy.zzz` 模板态，页面仅激活立项表单（工程名称、包名与 Kit 保留开关，配只读「将生成」预览），顶部 `Dev` / `Prod` 按钮保持禁用；
+   - **Dev**：立项完成后自动进入 Dev，维护 [`config/dev.xcconfig`](../../config/dev.xcconfig) 与 Dev Firebase；
+   - **Prod**：点击顶部 `Prod` 后展示内联确认卡（提示 `写入位置 = prod.local.xcconfig（不入库）` + 核对勾选项）；确认解锁后后端签发 `X-Prod-Unlock-Token` 并进入 Prod 配置，仅增量写入被 `.gitignore` 忽略的 `config/prod.local.xcconfig` 与 Prod Firebase；切回 `Dev` 时自动吊销解锁令牌并重新拉取 Dev 配置；
 ```bash
-# --- 推荐：统一三阶段 Web 配置台（macOS 可直接双击 ConfigStudio.command） ---
+# --- 统一三阶段 Web 配置台（macOS 可直接双击 ConfigStudio.command） ---
 ./kmp studio
-
-# --- 可选：仅调试或强制锁定单一环境 ---
-./kmp studio --env dev
-./kmp studio --env prod
 ```
 2. **安全与隔离红线**：
    - **Android 签名机密零暴露**：`ANDROID_STORE_FILE`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 绝不出现在 Web 界面或接口返回中，仍按 [SOP 0001](./0001-app-signing-and-certificates.md) 由 `./kmp keystore --write-prod-config` 或 CI Secret 单独注入；
@@ -114,7 +110,7 @@ export GITHUB_TOKEN="<你的_GitHub_PAT>"
    ```bash
    cd iosApp && xcodegen generate --spec project.yml
    ```
-   - 如需连接真机运行，可在 [`config/dev.xcconfig`](../../config/dev.xcconfig) 或 Config Studio（`--env dev`）中填写本地 `DEVELOPMENT_TEAM`（个人/公司调试 Team ID）；
+   - 如需连接真机运行，可在 [`config/dev.xcconfig`](../../config/dev.xcconfig) 或 Config Studio 的 Dev 视图中填写本地 `DEVELOPMENT_TEAM`（个人/公司调试 Team ID）；
    - 如需接入 Firebase，可在 Config Studio 页面直接拖拽上传 `GoogleService-Info.plist`，或手动放入 [`iosApp/Config/Firebase/`](../../iosApp/Config/Firebase/README.md) 的 `Dev/` 与 `Prod/` 子目录（均已 `.gitignore` 且免重跑 `xcodegen`，未放置时自动安全降级）；
    - 使用 Xcode 打开 `iosApp/iosApp.xcodeproj`，选择 Scheme `iosApp-Dev` 运行 Simulator 或真机；或通过命令行测试：
      ```bash
@@ -145,11 +141,11 @@ export GITHUB_TOKEN="<你的_GitHub_PAT>"
 
 ### Q3: `./kmp init` 或 Config Studio 立项报错 `未找到 xxx/yyy/zzz 模板目录`？
 - **原因**：工程之前已执行过初始化替换，脚本默认防重入拦截保护已改包名代码。
-- **解决方法**：确认确实要再次重构骨架时在命令行追加 `--force`；若仅需更新 Dev 测试配置或导入 Prod 正式配置，直接使用 `./kmp studio dev` / `./kmp studio prod` 修改参数即可，不会触动已有包结构。
+- **解决方法**：确认确实要再次重构骨架时在命令行追加 `--force`；若仅需更新 Dev 测试配置或导入 Prod 正式配置，直接运行 `./kmp studio` 在对应标签修改参数即可，不会触动已有包结构。
 
 ### Q4: `./kmp studio` 本地校验报错拦截怎么办？
 - **常见原因**：
-  1. **跨环境污染/误配**：如启动了 `--env dev` 却尝试传入 `env=prod` 请求、或企图在 Prod 环境触发表单初始化；
+  1. **Prod 未解锁或环境参数异常**：直接调用 Prod 写入接口而未先在页面解锁取得 `X-Prod-Unlock-Token`，或尝试在模板态直接保存；
   2. **正式环境误填测试广告 ID**：在 Prod 配置中填入了 Google 官方测试广告 ID（含 `3940256099942544`；注意 Dev 环境允许填测试 ID），或混淆了 `ANDROID_ADMOB_APP_ID` / `IOS_ADMOB_APP_ID`（`~`）与广告位 ID（`/`）；
   3. **Firebase 包名不匹配或签名红线触碰**：上传的 `google-services.json`（`package_name`）或 `GoogleService-Info.plist`（`BUNDLE_ID`）与当前填写的 `APP_ID` 不一致、未包含正确应用节点，或在非法字段携带 `ANDROID_STORE_*` 签名密码/GitHub Token（`ghp_` / `github_pat_`）。
 - **解决方法**：确保 Dev 与 Prod 操作严格分离并按报错提示核对 `APP_ID`、广告 ID 与 Firebase 文件，修正后重新保存即可。

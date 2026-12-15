@@ -205,7 +205,7 @@ class ConfigStudioTest(unittest.TestCase):
         dev_before = (self.root / "config" / "dev.xcconfig").read_text(encoding="utf-8")
         prod_before = (self.root / "config" / "prod.xcconfig").read_text(encoding="utf-8")
 
-        server = cs.create_studio_server(root=self.root, locked_env="prod", host="127.0.0.1", port=0)
+        server = cs.create_studio_server(root=self.root, host="127.0.0.1", port=0)
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -213,9 +213,9 @@ class ConfigStudioTest(unittest.TestCase):
             base = f"http://127.0.0.1:{port}"
             with urllib.request.urlopen(f"{base}/") as html_resp:
                 self.assertEqual(html_resp.status, 200)
-                self.assertIn('"lockedEnv": "prod"', html_resp.read().decode("utf-8"))
+                self.assertNotIn("lockedEnv", html_resp.read().decode("utf-8"))
 
-            # Prod 环境禁止执行首次立项
+            # 已初始化仓库禁止在 Prod 环境再次执行首次立项
             req_init = urllib.request.Request(
                 f"{base}/api/init-project",
                 data=json.dumps({"env": "prod", "project_init": {"app_name": "Acme", "package_name": "com.acme.app"}}).encode("utf-8"),
@@ -227,7 +227,17 @@ class ConfigStudioTest(unittest.TestCase):
             self.assertEqual(ctx.exception.code, 403)
             ctx.exception.close()
 
-            # Prod 保存仅写入 config/prod.local.xcconfig，不动 Dev 与 tracked prod.xcconfig
+            # 先解锁 Prod 再保存：仅写入 config/prod.local.xcconfig，不动 Dev 与 tracked prod.xcconfig
+            req_unlock = urllib.request.Request(
+                f"{base}/api/unlock-prod",
+                data=b"{}",
+                headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_unlock) as resp:
+                self.assertEqual(resp.status, 200)
+                prod_token = json.loads(resp.read().decode("utf-8"))["prodUnlockToken"]
+
             req_save = urllib.request.Request(
                 f"{base}/api/save",
                 data=json.dumps(
@@ -245,7 +255,11 @@ class ConfigStudioTest(unittest.TestCase):
                         "extras": {},
                     }
                 ).encode("utf-8"),
-                headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Studio-Token": server.csrf_token,
+                    "X-Prod-Unlock-Token": prod_token,
+                },
                 method="POST",
             )
             with urllib.request.urlopen(req_save) as resp:
@@ -272,7 +286,11 @@ class ConfigStudioTest(unittest.TestCase):
                             "contentBase64": base64.b64encode(raw_bytes).decode("ascii"),
                         }
                     ).encode("utf-8"),
-                    headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Studio-Token": server.csrf_token,
+                        "X-Prod-Unlock-Token": prod_token,
+                    },
                     method="POST",
                 )
                 with urllib.request.urlopen(req_fb) as resp:
@@ -285,8 +303,8 @@ class ConfigStudioTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
-    def test_http_server_locked_env_csrf_and_upload(self) -> None:
-        server = cs.create_studio_server(root=self.root, locked_env="dev", host="127.0.0.1", port=0)
+    def test_http_server_csrf_dev_save_and_upload(self) -> None:
+        server = cs.create_studio_server(root=self.root, host="127.0.0.1", port=0)
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -295,12 +313,11 @@ class ConfigStudioTest(unittest.TestCase):
             with urllib.request.urlopen(f"{base}/") as html_resp:
                 self.assertEqual(html_resp.status, 200)
                 html_text = html_resp.read().decode("utf-8")
-                self.assertIn('"lockedEnv": "dev"', html_text)
                 self.assertIn(server.csrf_token, html_text)
             with urllib.request.urlopen(f"{base}/api/state") as resp:
                 self.assertEqual(resp.status, 200)
                 state = json.loads(resp.read().decode("utf-8"))
-            self.assertEqual(state["lockedEnv"], "dev")
+            self.assertNotIn("lockedEnv", state)
             self.assertEqual(state["packageName"], "com.acme.app")
             for forbidden in cs.FORBIDDEN_SIGNING_KEYS:
                 self.assertNotIn(forbidden, state["config"])
@@ -317,10 +334,10 @@ class ConfigStudioTest(unittest.TestCase):
             self.assertEqual(ctx1.exception.code, 403)
             ctx1.exception.close()
 
-            # 跨环境 env="prod" 必须返回 403
+            # 非法 env="staging" 必须返回 403
             req_wrong_env = urllib.request.Request(
                 f"{base}/api/save",
-                data=json.dumps({"env": "prod", "config": {"API_HOST": "x.com"}}).encode("utf-8"),
+                data=json.dumps({"env": "staging", "config": {"API_HOST": "x.com"}}).encode("utf-8"),
                 headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
                 method="POST",
             )
@@ -367,7 +384,7 @@ class ConfigStudioTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
-    def test_shell_wrapper_help_and_rejects_removed_import_flag(self) -> None:
+    def test_shell_wrapper_help_and_rejects_removed_flags(self) -> None:
         (self.root / "scripts" / "internal").mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO_ROOT / "kmp", self.root / "kmp")
         shutil.copy(
@@ -384,16 +401,18 @@ class ConfigStudioTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(help_proc.returncode, 0, msg=help_proc.stderr)
-        self.assertIn("--env", help_proc.stdout)
+        self.assertIn("--port", help_proc.stdout)
+        self.assertNotIn("--env", help_proc.stdout)
 
-        bad_proc = subprocess.run(
-            ["bash", str(self.root / "kmp"), "studio", "--import", "bundle.zip", "--env", "dev"],
-            cwd=self.root,
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        self.assertNotEqual(bad_proc.returncode, 0)
+        for removed_args in (["--import", "bundle.zip"], ["--env", "dev"], ["prod"]):
+            bad_proc = subprocess.run(
+                ["bash", str(self.root / "kmp"), "studio", *removed_args],
+                cwd=self.root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_proc.returncode, 0)
 
     def test_dev_local_xcconfig_override_and_append_before_include(self) -> None:
         # 1. 无 dev.local.xcconfig 时回退 config/dev.xcconfig 默认值
@@ -439,18 +458,20 @@ class ConfigStudioTest(unittest.TestCase):
     def test_template_state_locks_save_and_upload_and_init_project_stays_stage1_only(self) -> None:
         tpl_root = self._create_template_fixture_workspace("tpl_repo")
 
-        # 1. 模板态下 ./kmp studio prod 必须对 /api/save 与 /api/upload-firebase 返回 403
-        prod_server = cs.create_studio_server(root=tpl_root, locked_env="prod", host="127.0.0.1", port=0)
-        prod_thread = threading.Thread(target=prod_server.serve_forever, daemon=True)
-        prod_thread.start()
+        # 模板态下 Dev/Prod /api/save、/api/upload-firebase 与 /api/unlock-prod 均返回 403；/api/init-project 仅执行 Stage 1 立项且不叠加 Dev config 覆写
+        server = cs.create_studio_server(root=tpl_root, host="127.0.0.1", port=0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        orig_run_init = cs.run_project_init
         try:
-            base = f"http://127.0.0.1:{prod_server.server_address[1]}"
+            base = f"http://127.0.0.1:{server.server_address[1]}"
             with urllib.request.urlopen(f"{base}/api/state") as resp:
-                prod_state = json.loads(resp.read().decode("utf-8"))
-            self.assertTrue(prod_state["isTemplate"])
-            self.assertEqual(prod_state["packageName"], "xxx.yyy.zzz")
+                tpl_state = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(tpl_state["isTemplate"])
+            self.assertEqual(tpl_state["packageName"], "xxx.yyy.zzz")
 
             for path, payload in (
+                ("/api/save", {"env": "dev", "config": {"API_HOST": "dev.nova.com"}}),
                 ("/api/save", {"env": "prod", "config": {"APP_ID": "com.acme.nova"}}),
                 (
                     "/api/upload-firebase",
@@ -461,38 +482,18 @@ class ConfigStudioTest(unittest.TestCase):
                         "contentBase64": base64.b64encode(_make_firebase_json("com.acme.nova")).decode("ascii"),
                     },
                 ),
+                ("/api/unlock-prod", {}),
             ):
                 req = urllib.request.Request(
                     f"{base}{path}",
                     data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json", "X-Studio-Token": prod_server.csrf_token},
+                    headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
                     method="POST",
                 )
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
                     urllib.request.urlopen(req)
                 self.assertEqual(ctx.exception.code, 403)
                 ctx.exception.close()
-        finally:
-            prod_server.shutdown()
-            prod_server.server_close()
-
-        # 2. 模板态下 Dev /api/save 返回 403；/api/init-project 仅执行 Stage 1 立项且不叠加 Dev config 覆写
-        dev_server = cs.create_studio_server(root=tpl_root, locked_env="dev", host="127.0.0.1", port=0)
-        dev_thread = threading.Thread(target=dev_server.serve_forever, daemon=True)
-        dev_thread.start()
-        orig_run_init = cs.run_project_init
-        try:
-            base = f"http://127.0.0.1:{dev_server.server_address[1]}"
-            req_save_dev = urllib.request.Request(
-                f"{base}/api/save",
-                data=json.dumps({"env": "dev", "config": {"API_HOST": "dev.nova.com"}}).encode("utf-8"),
-                headers={"Content-Type": "application/json", "X-Studio-Token": dev_server.csrf_token},
-                method="POST",
-            )
-            with self.assertRaises(urllib.error.HTTPError) as ctx_dev:
-                urllib.request.urlopen(req_save_dev)
-            self.assertEqual(ctx_dev.exception.code, 403)
-            ctx_dev.exception.close()
 
             def _fake_run_init(root_path: Path, project_init: dict[str, object], dry_run: bool = False) -> list[str]:
                 shutil.rmtree(root_path / "androidApp" / "src" / "main" / "kotlin" / "xxx")
@@ -524,7 +525,7 @@ class ConfigStudioTest(unittest.TestCase):
                         "config": {"APP_ID": "should.be.ignored.dev", "API_HOST": "ignored.example.com"},
                     }
                 ).encode("utf-8"),
-                headers={"Content-Type": "application/json", "X-Studio-Token": dev_server.csrf_token},
+                headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
                 method="POST",
             )
             with urllib.request.urlopen(req_init) as resp:
@@ -537,28 +538,29 @@ class ConfigStudioTest(unittest.TestCase):
             self.assertNotEqual(init_res["state"]["config"]["API_HOST"], "ignored.example.com")
         finally:
             cs.run_project_init = orig_run_init  # type: ignore[assignment]
-            dev_server.shutdown()
-            dev_server.server_close()
+            server.shutdown()
+            server.server_close()
 
     def test_http_server_unified_mode_three_stage_and_prod_unlock_guard(self) -> None:
-        # 0. 验证 ./kmp studio --help 默认统一入口文案及根目录 ConfigStudio.command 可执行脚本
+        # 0. 验证 ./kmp studio --help 及根目录 ConfigStudio.command 可执行脚本
         kmp_help = subprocess.run([str(REPO_ROOT / "kmp"), "studio", "--help"], capture_output=True, text=True, check=False)
         self.assertEqual(kmp_help.returncode, 0)
-        self.assertIn("--env", kmp_help.stdout)
+        self.assertIn("--port", kmp_help.stdout)
+        self.assertNotIn("--env", kmp_help.stdout)
         launcher = REPO_ROOT / "ConfigStudio.command"
         self.assertTrue(launcher.is_file())
         self.assertTrue((launcher.stat().st_mode & 0o111) != 0, "ConfigStudio.command 必须具备可执行权限")
 
-        # 1. 模板态下统一模式（locked_env=None）禁止解锁 Prod 或直接保存
+        # 1. 模板态禁止解锁 Prod 或直接保存
         tpl_root = self._create_template_fixture_workspace("tpl_unified_repo")
-        tpl_server = cs.create_studio_server(root=tpl_root, locked_env=None, host="127.0.0.1", port=0)
+        tpl_server = cs.create_studio_server(root=tpl_root, host="127.0.0.1", port=0)
         tpl_thread = threading.Thread(target=tpl_server.serve_forever, daemon=True)
         tpl_thread.start()
         try:
             base = f"http://127.0.0.1:{tpl_server.server_address[1]}"
             with urllib.request.urlopen(f"{base}/api/state") as resp:
                 tpl_state = json.loads(resp.read().decode("utf-8"))
-            self.assertIsNone(tpl_state["lockedEnv"])
+            self.assertNotIn("lockedEnv", tpl_state)
             self.assertTrue(tpl_state["isTemplate"])
             self.assertFalse(tpl_state["prodUnlocked"])
             self.assertIn("dev", tpl_state["environments"])
@@ -579,18 +581,18 @@ class ConfigStudioTest(unittest.TestCase):
             tpl_server.server_close()
 
         # 2. 已初始化项目统一模式：默认可读双环境状态，Dev 可直接保存；Prod 写入/上传需先 /api/unlock-prod 并携带 X-Prod-Unlock-Token
-        unified_server = cs.create_studio_server(root=self.root, locked_env=None, host="127.0.0.1", port=0)
+        unified_server = cs.create_studio_server(root=self.root, host="127.0.0.1", port=0)
         unified_thread = threading.Thread(target=unified_server.serve_forever, daemon=True)
         unified_thread.start()
         try:
             base = f"http://127.0.0.1:{unified_server.server_address[1]}"
             with urllib.request.urlopen(f"{base}/") as resp:
                 html_body = resp.read().decode("utf-8")
-            self.assertIn('"lockedEnv": null', html_body)
+            self.assertNotIn("lockedEnv", html_body)
 
             with urllib.request.urlopen(f"{base}/api/state") as resp:
                 st = json.loads(resp.read().decode("utf-8"))
-            self.assertIsNone(st["lockedEnv"])
+            self.assertNotIn("lockedEnv", st)
             self.assertFalse(st["prodUnlocked"])
             self.assertEqual(st["environments"]["dev"]["config"]["APP_ID"], "com.acme.app.dev")
             self.assertEqual(st["environments"]["prod"]["config"]["APP_ID"], "com.acme.app")

@@ -91,6 +91,24 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            konan-${{ runner.os }}-
+
+      - name: Cache SwiftPM checkouts and LibPag XCFramework
+        uses: actions/cache@v4
+        with:
+          path: |
+            iosApp/.build/SourcePackages
+            .gradle/libpag-ios
+          key: ios-spm-${{ runner.os }}-${{ hashFiles('iosApp/project.yml', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ios-spm-${{ runner.os }}-
+
       - name: Make scripts and Gradle Wrapper executable
         run: chmod +x gradlew ./kmp scripts/internal/*.sh scripts/hooks/*.sh
 

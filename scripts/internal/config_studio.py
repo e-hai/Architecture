@@ -4,9 +4,9 @@
 
 核心能力：
 1. 原生解析与安全合并 `config/dev.xcconfig` (+ `#include? "dev.local.xcconfig"`) / `config/prod.xcconfig` (+ `#include? "prod.local.xcconfig"`)；
-2. 强制环境物理隔离（`--env dev|prod`），Web 端全程禁止暴露或写入 `ANDROID_STORE_*` 签名字段；
+2. 统一三阶段工作台流转与 Dev/Prod 写隔离（Prod 写入需确认解锁 `X-Prod-Unlock-Token`），Web 端全程禁止暴露或写入 `ANDROID_STORE_*` 签名字段；
 3. 校检 `API_HOST`、AdMob (`~` vs `/`, Prod 禁用测试 ID)、Team ID、Firebase `google-services.json` / `GoogleService-Info.plist`；
-4. 启动本机 `127.0.0.1` Web Config Studio（带 CSRF 防护与环境硬锁定）校验并直写工程配置。
+4. 启动本机 `127.0.0.1` Web Config Studio（带 CSRF 防护与逐请求令牌校验）校验并直写工程配置。
 """
 
 from __future__ import annotations
@@ -199,7 +199,6 @@ def validate_config_payload(
     config: dict[str, Any],
     extras: dict[str, Any] | None = None,
     project_init: dict[str, Any] | None = None,
-    expected_env: str | None = None,
 ) -> ValidationResult:
     """校验配置提交负载，返回阻断错误、提示及归一化键值。"""
     errors: list[str] = []
@@ -209,8 +208,6 @@ def validate_config_payload(
 
     if env not in {"dev", "prod"}:
         errors.append(f"非法环境标识：{env}（仅支持 dev 或 prod）")
-    elif expected_env is not None and env != expected_env:
-        errors.append(f"环境隔离拦截：当前锁定 --env {expected_env}，拒绝处理 env={env} 的配置。")
 
     if project_init is not None and env != "dev":
         errors.append("环境隔离拦截：正式环境 (prod) 严禁执行首次立项骨架初始化。")
@@ -574,7 +571,6 @@ def _read_env_bundle(root: Path, env_name: str) -> dict[str, Any]:
 
 def _inspect_workspace_state(
     root: Path,
-    locked_env: str | None,
     active_env: str | None = None,
     prod_unlocked: bool = False,
 ) -> dict[str, Any]:
@@ -583,15 +579,13 @@ def _inspect_workspace_state(
     enabled_kits = [k for k in ALL_KITS if (root / "core" / k).is_dir()]
     debug_panel_enabled = (root / "features" / "debug").is_dir()
 
-    target_envs = (locked_env,) if locked_env in {"dev", "prod"} else ("dev", "prod")
-    environments = {env_name: _read_env_bundle(root, env_name) for env_name in target_envs}
-    primary_env = locked_env if locked_env in {"dev", "prod"} else (active_env if active_env in {"dev", "prod"} else "dev")
+    environments = {env_name: _read_env_bundle(root, env_name) for env_name in ("dev", "prod")}
+    primary_env = active_env if active_env in {"dev", "prod"} else "dev"
     primary_bundle = environments[primary_env]
 
     return {
         "mode": "server",
-        "lockedEnv": locked_env,
-        "prodUnlocked": True if locked_env == "prod" else prod_unlocked,
+        "prodUnlocked": prod_unlocked,
         "isTemplate": is_template,
         "packageName": package_name,
         "enabledKits": enabled_kits,
@@ -603,7 +597,7 @@ def _inspect_workspace_state(
 
 
 class StudioHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    """线程安全的本地 HTTP 配置台服务（支持统一三阶段模式与可选单环境物理锁定）。"""
+    """线程安全的本地 HTTP 配置台服务（统一三阶段工作台）。"""
 
     daemon_threads = True
 
@@ -612,10 +606,8 @@ class StudioHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
         server_address: tuple[str, int],
         handler_cls: type[http.server.BaseHTTPRequestHandler],
         root: Path,
-        locked_env: str | None = None,
     ):
         self.repo_root = root
-        self.locked_env = None if locked_env in {None, "", "unified"} else locked_env
         self.csrf_token = secrets.token_urlsafe(24)
         self._lock = threading.Lock()
         self.prod_unlock_token: str | None = None
@@ -677,27 +669,19 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
 
     def _resolve_target_env(self, body: dict[str, Any]) -> str | None:
         req_env = str(body.get("env", "")).strip().lower()
-        if self.server.locked_env is not None:
-            if req_env != self.server.locked_env:
-                self._send_json(
-                    403,
-                    {"ok": False, "errors": [f"环境隔离拦截：服务端已锁定 --env {self.server.locked_env}，拒绝 env={req_env}"]},
-                )
-                return None
-            return req_env
         if req_env not in {"dev", "prod"}:
             self._send_json(403, {"ok": False, "errors": [f"非法环境参数 env={req_env}"]})
             return None
         return req_env
 
     def _require_prod_write_unlocked(self, target_env: str) -> bool:
-        if target_env != "prod" or self.server.locked_env == "prod":
+        if target_env != "prod":
             return True
         unlock_header = self.headers.get("X-Prod-Unlock-Token", "")
         if not self.server.check_prod_unlock_header(unlock_header):
             self._send_json(
                 403,
-                {"ok": False, "errors": ["Prod 写入未解锁：请先点击「③ Prod 正式配置」并确认解锁后再保存或上传。"]},
+                {"ok": False, "errors": ["Prod 写入未解锁：请先点击「Prod」并确认解锁后再保存或上传。"]},
             )
             return False
         return True
@@ -711,7 +695,6 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
             bootstrap_json = json.dumps(
                 {
                     "mode": "server",
-                    "lockedEnv": self.server.locked_env,
                     "csrfToken": self.server.csrf_token,
                 }
             )
@@ -731,7 +714,6 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                 200,
                 _inspect_workspace_state(
                     self.server.repo_root,
-                    self.server.locked_env,
                     prod_unlocked=self.server.is_prod_unlocked(),
                 ),
             )
@@ -747,9 +729,6 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
         root = self.server.repo_root
 
         if self.path == "/api/unlock-prod":
-            if self.server.locked_env == "dev":
-                self._send_json(403, {"ok": False, "errors": ["环境隔离拦截：服务端已锁定 --env dev，禁止解锁 Prod。"]})
-                return
             if _is_template_repo(root):
                 self._send_json(
                     403,
@@ -765,7 +744,7 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "prodUnlockToken": token,
-                    "state": _inspect_workspace_state(root, self.server.locked_env, active_env="prod", prod_unlocked=True),
+                    "state": _inspect_workspace_state(root, active_env="prod", prod_unlocked=True),
                 },
             )
             return
@@ -776,7 +755,7 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                 200,
                 {
                     "ok": True,
-                    "state": _inspect_workspace_state(root, self.server.locked_env, active_env="dev", prod_unlocked=False),
+                    "state": _inspect_workspace_state(root, active_env="dev", prod_unlocked=False),
                 },
             )
             return
@@ -801,7 +780,6 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                 env=env,
                 config=body.get("config") or {},
                 extras=body.get("extras") or {},
-                expected_env=env,
             )
             if not val.is_valid:
                 self._send_json(400, {"ok": False, "errors": val.errors, "warnings": val.warnings, "infos": val.infos})
@@ -816,7 +794,6 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                     "infos": val.infos,
                     "state": _inspect_workspace_state(
                         root,
-                        self.server.locked_env,
                         active_env=env,
                         prod_unlocked=self.server.is_prod_unlocked(),
                     ),
@@ -858,7 +835,6 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                     "warnings": fb_warns,
                     "state": _inspect_workspace_state(
                         root,
-                        self.server.locked_env,
                         active_env=env,
                         prod_unlocked=self.server.is_prod_unlocked(),
                     ),
@@ -871,7 +847,7 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(403, {"ok": False, "errors": ["仅允许在未初始化的 Dev 环境下执行一键立项！"]})
                 return
             project_init = body.get("project_init") or {}
-            val = validate_config_payload(env="dev", config={}, extras={}, project_init=project_init, expected_env="dev")
+            val = validate_config_payload(env="dev", config={}, extras={}, project_init=project_init)
             if not val.is_valid:
                 self._send_json(400, {"ok": False, "errors": val.errors, "warnings": val.warnings, "infos": val.infos})
                 return
@@ -890,7 +866,6 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
                     "infos": val.infos,
                     "state": _inspect_workspace_state(
                         root,
-                        self.server.locked_env,
                         active_env="dev",
                         prod_unlocked=self.server.is_prod_unlocked(),
                     ),
@@ -903,31 +878,23 @@ class StudioRequestHandler(http.server.BaseHTTPRequestHandler):
 
 def create_studio_server(
     root: Path,
-    locked_env: str | None = None,
     host: str = "127.0.0.1",
     port: int = 8765,
 ) -> StudioHTTPServer:
-    """构造绑定到指定地址的 HTTP 服务实例（默认统一三阶段模式，可传入 dev/prod 物理锁定）。"""
-    return StudioHTTPServer((host, port), StudioRequestHandler, root=root.resolve(), locked_env=locked_env)
+    """构造绑定到指定地址的统一三阶段配置台 HTTP 服务实例。"""
+    return StudioHTTPServer((host, port), StudioRequestHandler, root=root.resolve())
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
-    locked_env = None if args.env == "unified" else args.env
-    server = create_studio_server(root=root, locked_env=locked_env, host="127.0.0.1", port=args.port)
+    server = create_studio_server(root=root, host="127.0.0.1", port=args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    env_label = "统一三阶段工作台（Dev / Prod 分阶段按确认受控切换）" if locked_env is None else f"环境已物理锁定: {locked_env.upper()}"
-    print(f"====================================================")
-    print(f"  KMP Config Studio 已启动（{env_label}）")
+    print("====================================================")
+    print("  KMP Config Studio 已启动（统一三阶段工作台）")
     print(f"  访问地址: {url}")
     print(f"  目标工程: {root}")
-    print(f"  按 Ctrl+C 停止服务")
-    print(f"====================================================", flush=True)
-    if locked_env == "prod" and _is_template_repo(root):
-        print(
-            "[Config Studio][提示] 当前工程尚未完成阶段 1 项目立项（仍为 xxx.yyy.zzz 模板态），Prod 保存已锁定；请先执行阶段 1 立项。",
-            flush=True,
-        )
+    print("  按 Ctrl+C 停止服务")
+    print("====================================================", flush=True)
     if not args.no_open:
         webbrowser.open(url)
     try:
@@ -944,7 +911,6 @@ def main(argv: Iterable[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_serve = sub.add_parser("serve", help="启动本地 Web 配置界面")
-    p_serve.add_argument("--env", choices=("unified", "dev", "prod"), default="unified")
     p_serve.add_argument("--port", type=int, default=8765)
     p_serve.add_argument("--no-open", action="store_true")
     p_serve.add_argument("--root", default=".")

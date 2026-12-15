@@ -39,7 +39,7 @@ print_usage() {
     echo -e "  --dry-run               仅预览将要应用的变更，不实际修改文件"
     echo -e "  --force                 强制执行（即使当前工程未包含 xxx/yyy/zzz 模板目录）"
     echo -e ""
-    echo -e "提示：如需通过网页可视化向导完成立项与参数配置，可运行 ./kmp studio dev"
+    echo -e "提示：如需通过网页可视化向导完成立项与参数配置，可运行 ./kmp studio"
 }
 
 require_arg_val() {
@@ -262,7 +262,7 @@ if [ -f "androidApp/src/main/baselineProfiles/baseline-prof.txt" ]; then
 fi
 
 # 同步核心工程文档中的包名、插件前缀、主题名与根目录展示名（避免误改英文单词 Architecture）
-for doc_file in README.md AGENTS.md docs/ARCHITECTURE.md; do
+for doc_file in README.md AGENTS.md; do
     if [ -f "$doc_file" ]; then
         "${SED_INPLACE[@]}" "s|xxx\.yyy\.zzz|${NEW_NAMESPACE}|g" "$doc_file"
         "${SED_INPLACE[@]}" "s|myproject|${NEW_PREFIX}|g" "$doc_file"
@@ -383,7 +383,7 @@ if [ -n "$EXCLUDE_KITS" ]; then
     echo -e "  已裁剪 Kit:      ${EXCLUDE_KITS}"
 fi
 echo -e "\n${YELLOW}📋 上手前就绪检查清单 (Next Steps)：${NC}"
-echo -e "  1. 测试环境配置与 Firebase（Web 可视化面板）：运行 './kmp studio dev' 或直接编辑 config/dev.xcconfig（唯一真源，改完直读生效）"
-echo -e "  2. 正式环境 (Prod) 隔离接入：由发版负责人运行 './kmp studio prod'，参数写入本地忽略的 config/prod.local.xcconfig"
+echo -e "  1. 测试环境配置与 Firebase（Web 可视化面板）：运行 './kmp studio' 或直接编辑 config/dev.xcconfig（唯一真源，改完直读生效）"
+echo -e "  2. 正式环境 (Prod) 隔离接入：在 Config Studio 顶部切换并解锁 Prod，参数写入本地忽略的 config/prod.local.xcconfig"
 echo -e "  3. Android 正式签名证书：运行 './kmp keystore --type release --write-prod-config' 生成 keystore 并写入 config/prod.local.xcconfig（详见 docs/sop/0001-app-signing-and-certificates.md）"
 echo -e "====================================================${NC}"

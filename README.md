@@ -11,7 +11,7 @@
 
 ```bash
 ./kmp studio         # 统一 3 阶段 Web 配置台：立项 -> Dev 配置 -> 确认解锁 Prod 配置
-                     # （macOS 亦可直接双击根目录 ConfigStudio.command 启动；支持 --env dev|prod 单环境锁定）
+                     # （macOS 亦可直接双击根目录 ConfigStudio.command 启动）
 ./kmp init           # 交互式 CLI 立项（亦支持 --package / --name / --features / --yes）
 ```
 
@@ -55,7 +55,7 @@ Architecture/
 ├── build-logic/       # Gradle 约定插件与 L5 架构红线校验（ArchitectureVerificationPlugin）
 ├── config/            # 双端环境配置单一真源（dev.xcconfig / prod.xcconfig）
 ├── tools/config-studio/ # 本地 Web 可视化配置台
-├── docs/              # 架构文档（ARCHITECTURE.md / adr/ / sop/）
+├── docs/              # 架构文档（adr/ 与 sop/）
 ├── scripts/ & kmp     # 脚手架 CLI、构建 Hook 与自动化测试
 └── .githooks/         # Git pre-commit 静态门禁钩子
 ```
@@ -65,7 +65,7 @@ Architecture/
 ## 4. 核心边界与开发约定
 
 1. **`shared` 仅做胶水组装**：禁止在 `shared` 编写具体业务页面与数据仓库，业务代码全部下沉至 `features/*`。
-2. **Feature 间面向 `:api` 通信**：跨模块跳转与交互仅允许依赖对方 `:api` 模块的 `NavKey` / 契约，严禁依赖 `:impl`（见 `docs/ARCHITECTURE.md`）。
+2. **Feature 间面向 `:api` 通信**：跨模块跳转与交互仅允许依赖对方 `:api` 模块的 `NavKey` / 契约，严禁依赖 `:impl`（见 [AGENTS.md](AGENTS.md)）。
 3. **原生 SDK 绝对隔离**：9 大纯原生 Kit（`log` / `crashreport` / `analytics` / `abtesting` / `mmp` / `ads` / `pay` / `push` / `video`）在 `core:*` 仅保留纯 `commonMain` `Core*` 门面，原生 API 调用限制在宿主 `*Delegate`；`core:pag` 在 `commonMain` 直连 KMP 版 `PagKit`。
 4. **底层单向依赖与依赖准入**：`core:*` 严禁反向依赖上层模块；三方库升级版本直接改 [`gradle/libs.versions.toml`](gradle/libs.versions.toml)，新增库/插件/SPM 包须遵循 [AGENTS.md §9](AGENTS.md) 并在 [`gradle/dependency-allowlist.txt`](gradle/dependency-allowlist.txt) 登记（`verifyArchitecture` 构建期自动校验 12 项红线）。
 
@@ -77,7 +77,6 @@ Architecture/
 | :--- | :--- | :--- |
 | **版本基线真源** | [`gradle/libs.versions.toml`](gradle/libs.versions.toml) | AGP、Kotlin、CMP、Ktor/Room/Koin/Navigation 3 与工具链真实版本 |
 | **依赖准入白名单** | [`gradle/dependency-allowlist.txt`](gradle/dependency-allowlist.txt) | 已准入的 Gradle 库、插件与 iOS SPM 包清单（`verifyArchitecture` 校验） |
-| **AI 与工程治理规则** | [`AGENTS.md`](AGENTS.md) | 架构规范、双端 API 边界、测试铁律与新需求依赖治理 |
-| **架构全景与原理解析** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 层次图解、10 大 Kit 双范式、双阶段冷启动时序、KMP/Obj-C/Swift 互操作原理、离线优先数据流 |
+| **架构与 AI 治理唯一真源** | [`AGENTS.md`](AGENTS.md) | 架构全景图、10 大 Kit 双范式、双阶段冷启动时序、双端互操作边界、测试铁律与依赖治理 |
 | **架构决策记录 (Why)** | [`docs/adr/`](docs/adr) | 选型依据（ADR 0000 ~ 0011：分支策略、CMP、离线优先、Koin、Fake 测试、Scoped 原生对象、Nav 3 等） |
 | **标准作业程序 (How)** | [`docs/sop/README.md`](docs/sop/README.md) | 全生命周期操作手册（SOP 0001 ~ 0007：签名、质量门禁、立项、模块/Kit 生命周期、隐私合规、CI/CD 与构建优化） |

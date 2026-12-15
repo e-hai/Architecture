@@ -16,8 +16,7 @@
 
 ## 2. 前置准备与权限检查 (Prerequisites)
 - [ ] 已完成 [SOP 0003](./0003-project-init-and-dev-environment.md) 环境配置并通过 `./kmp check --fast`；
-- [ ] 已阅读 [`AGENTS.md`](../../AGENTS.md) 中的三级模块化分层与“十大 Kit 跨平台接入双范式”；
-- [ ] 已阅读 [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) 中的离线优先数据流规范。
+- [ ] 已阅读 [`AGENTS.md`](../../AGENTS.md) 中的三级模块化分层、离线优先数据流与“十大 Kit 跨平台接入双范式”。
 
 ---
 

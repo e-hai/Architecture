@@ -38,7 +38,7 @@ flowchart TD
 ## 4. 分步实操指南 (Step-by-Step Instructions)
 
 ### 步骤一：同步双端版本号与 Prod 环境配置
-双端已收敛为单一真源配置，可直接通过 `./kmp studio prod` 或编辑对应 `.xcconfig` 同步更新：
+双端已收敛为单一真源配置，可通过 `./kmp studio`（解锁并切换 Prod）或直接编辑 `config/prod.local.xcconfig` 同步更新：
 1. **测试基准版本号**（[`config/dev.xcconfig`](../../config/dev.xcconfig)）与**正式发版版本号**（本地未入库的 `config/prod.local.xcconfig`，未覆写时回退 [`config/prod.xcconfig`](../../config/prod.xcconfig)）：
    ```xcconfig
    APP_ID = com.acme.yourapp

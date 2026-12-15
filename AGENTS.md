@@ -23,13 +23,55 @@
 ## 全平台统一工程核心规范
 
 ### 1. 三级模块化分层 (Three-Tier Modularization)
+
+```mermaid
+graph TD
+    subgraph HostLayer["平台宿主层 (Thin Host Shell)"]
+        androidApp["androidApp (com.android.application)"]
+        iosApp["iosApp (Xcode Project / Swift 6 SPM)"]
+    end
+
+    subgraph SharedLayer["跨端胶水与导航中心 (Shared App Engine)"]
+        shared["shared (myproject.kmp.library + CMP)"]
+    end
+
+    subgraph FeatureLayer["业务特性层 (Features: api + impl)"]
+        featureApi["features:*:api (纯契约 / NavKey)"]
+        featureImpl["features:*:impl (CMP UI + ViewModel + Repo)"]
+    end
+
+    subgraph CoreLayer["核心基础设施与 Kit 门面层 (Core Layer)"]
+        coreBase["纯 KMP 基础库 (model, ui, network, database, datastore, navigation)"]
+        coreDelegateKits["原生透传 Kit 门面 (log, crashreport, analytics, abtesting, mmp, ads, pay, push, video)"]
+        coreNativeKits["KMP 原生直连 Kit (pag)"]
+    end
+
+    androidApp --> shared
+    androidApp --> coreDelegateKits
+    androidApp --> coreNativeKits
+    iosApp --> shared
+
+    shared --> featureApi
+    shared --> featureImpl
+    shared --> coreBase
+    shared --> coreDelegateKits
+    shared --> coreNativeKits
+
+    featureImpl --> featureApi
+    featureImpl --> coreBase
+    featureImpl --> coreDelegateKits
+    featureImpl --> coreNativeKits
+```
+
 - **`androidApp` / `iosApp`（平台宿主层）**：外置启动入口与薄壳容器，无具体业务逻辑。仅负责系统入口声明、挂载 CMP 根视图，并在 `NativeKitBootstrap` 中提供原生 Kit 的私有 `*Delegate` 实现及底层运行时初始化。
 - **`shared` / `features:*`（跨平台业务层）**：跨端业务中枢，承载 CMP 页面、ViewModel、导航状态机分发与全局 Koin 装配。**严禁直接引用任何底层原生 Kit SDK，所有能力必须 100% 通过 `core:*` 门面或组件调用**。
-- **`core:*`（核心基础设施层）**：单向被上层依赖，严禁反向依赖业务。细分为「6 大纯 KMP 基础库」与「十大基础设施与商业化 Kit 模块」。
+- **`core:*`（核心基础设施层）**：单向被上层依赖，严禁反向依赖业务。细分为「6 大纯 KMP 基础库（`model` / `ui` / `network` / `database` / `datastore` / `navigation`）」与「十大基础设施与商业化 Kit 模块」。
 
-### 2. 离线优先策略 (Offline-First)
-- 数据层 Repository 统一遵循 Cache-First 范式：先读取 Room KMP / DataStore KMP 本地持久化数据，后通过 Ktor 发起网络请求更新缓存。
+### 2. 离线优先策略与数据流设计 (Offline-First)
+- 遵循 **Modern App Architecture** 两层架构（UI Layer → Data Layer），杜绝冗余单行透传 UseCase；ViewModel 暴露不可变 `StateFlow<UiState>`，UI 发送显式 `Intent` 触发状态流转。
+- 数据层 Repository 统一遵循 Cache-First 范式：先通过 Room KMP / DataStore KMP 观察本地持久化数据，后台异步通过 Ktor 发起网络请求刷新缓存。
 - 网络响应 DTO 与本地 Entity 必须在 Repository 内部转换为纯领域模型（Domain Model），禁止原始 DTO 泄露至 UI 层。
+- **最小基线与按需生成**：`main` 分支业务示例保持最小、不预置冗余 Repository；新模块需要离线优先数据层时，直接使用 `./kmp feature add <name> --with-data` 生成标准 Repository + DTO + Mapper 样板。
 
 ### 3. KMP 双端 API 调用边界与跨端选型本质 (Interop First Principles)
 1. **`androidMain` 调用 Android 官方 API（Kotlin / Java）？**
@@ -42,14 +84,55 @@
    - **需要特殊处理，且难度差异巨大**：
      - **自定义 Objective-C / C**：需要编写 `.def` 文件并在 Gradle 中配置 `cinterop`（或通过 CocoaPods 插件），让编译器把 `.h` 头文件翻译成 Kotlin 存根后才能调用。
      - **自定义 Swift（或纯 Swift SPM 库）**：`iosMain` **完全无法直接调用**。若强行用 `expect/actual`，必须把 Swift 代码加上 `@objc` 并阉割掉所有纯 Swift 特性（Struct/泛型/枚举关联值），先用 Xcode 打成带 `*-Swift.h` 的 XCFramework 再配 Gradle `cinterop`；**正因这条路极度繁琐脆弱，凡涉及纯 Swift（官方或自定义），本质上都倒逼架构放弃 `expect/actual`，改用 `interface` + 运行期依赖注入（在 Swift 宿主中实现接口并注入回 KMP）**。
-5. **跨端实现四档选型准则**：
-   - **无平台差异** → 直接写 `commonMain`（纯 Kotlin / CMP 业务与 UI，或直连标准 KMP 库）；
-   - **依赖平台、逻辑简单且 iOS 仅用系统 C / Obj-C API** → 使用 `expect / actual`（如沙盒路径、Ktor 引擎、剪贴板与系统分享）；
-   - **底层稳定、无 UI 上下文的 C / Obj-C 底座** → 可通过 `cinterop` 封装为独立 KMP 库（或直连已有 KMP 产物，如 `SQLite`、`libpag` / `:core:pag`）；
-   - **涉及纯 Swift（无论简单复杂）、重型三方 SDK、强依赖宿主 UI 上下文（`Activity` / `UIViewController`）或需 `Fake` 单测替换** → 一律采用 `commonMain` `interface` + 宿主运行期依赖注入（如 9 大 Kit 的 `Core*` 门面 + `*Delegate`）。
+5. **跨端实现四档选型对照**：
+
+   | 场景特征 | 推荐实现方案 | 仓库内对应示例 | 选型边界说明 |
+   | :--- | :--- | :--- | :--- |
+   | **无平台差异** | 直接写 `commonMain` | `core:model`、`core:navigation`、`features:*` | 纯 Kotlin 逻辑、CMP 共享 UI，或直接消费已有 KMP 库 |
+   | **依赖平台、逻辑简单且 iOS 仅用系统 C / Obj-C API** | `expect / actual` | `core:database`、`core:datastore`、`core:network`、`core:ui` | 取沙盒路径、切换 Ktor 引擎、剪贴板、`UIActivityViewController` 等轻量入口 |
+   | **底层稳定、无 UI 上下文的 C / Obj-C 底座** | `cinterop` 封装为独立 KMP 库（或直连已有 KMP 产物） | `core:pag`（直连 `PagKit` / `libpag`）、Room 内置 SQLite | 适合编解码/渲染等稳定底座；若绑定 `Activity` / `UIViewController` 或迭代频繁则转入下一档 |
+   | **涉及纯 Swift（无论简单复杂）、重型三方 SDK、宿主 UI 上下文或需 `Fake` 单测** | `commonMain` `interface` + 宿主运行期依赖注入 | 9 大原生 Kit（`Core*` 门面 + `Android*Delegate` / `Ios*Delegate`） | 哪怕只有一行纯 Swift（如 `StoreKit 2`、`CryptoKit`）也物理不可见于 `iosMain`，必须通过宿主注入回 KMP |
 
 ### 4. 十大 Kit 跨平台接入架构双范式 (Dual-Pattern Kit Architecture)
 工程对 10 大 Kit 按照底层依赖性质采取两种标准化接入范式：
+
+| Kit 模块 | 接入范式 | `core:*` 目录与形态 | 双端原生 SDK 来源 | 宿主 Delegates 实现 |
+| :--- | :--- | :--- | :--- | :--- |
+| **`core:log`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`LogKit-Android` / `LogKit-iOS`) | `AndroidLogDelegate` / `IosLogDelegate` |
+| **`core:crashreport`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`CrashReportKit-Android` / `CrashReportKit-iOS`) | `AndroidCrashReportDelegate` / `IosCrashReportDelegate` |
+| **`core:analytics`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`AnalyticsKit-Android` / `AnalyticsKit-iOS`) | `AndroidAnalyticsDelegate` / `IosAnalyticsDelegate` |
+| **`core:abtesting`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`AbTestingKit-Android` / `AbTestingKit-iOS`) | `AndroidAbTestingDelegate` / `IosAbTestingDelegate` |
+| **`core:mmp`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`MmpKit-Android` / `MmpKit-iOS`) | `AndroidMmpDelegate` / `IosMmpDelegate` |
+| **`core:ads`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`AdsKit-Android` / `AdsKit-iOS`) | `AndroidAdsDelegate` / `IosAdsDelegate` |
+| **`core:pay`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`PayKit-Android` / `PayKit-iOS`) | `AndroidPayDelegate` / `IosPayDelegate` |
+| **`core:push`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`PushKit-Android` / `PushKit-iOS`) | `AndroidPushDelegate` / `IosPushDelegate` |
+| **`core:video`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`VideoKit-Android` / `VideoKit-iOS`) | `AndroidVideoDelegate` / `IosVideoDelegate` |
+| **`core:pag`** | 范式 B (KMP 原生直连) | `commonMain` + 平台薄包装 | GitHub Packages (`io.github.e-hai:pagkit`) | **无须 Delegate**（仅宿主做底层环境初始化） |
+
+```mermaid
+flowchart LR
+    subgraph Common["范式 A · commonMain (纯跨平台契约)"]
+        Biz["业务 Feature / UI"]
+        CoreFacade["Core* 门面 (如 CoreAnalytics)"]
+        KitDelegate["*Delegate 接口"]
+        Biz --> CoreFacade --> KitDelegate
+    end
+
+    subgraph AndroidHost["androidApp 宿主"]
+        AndDelegate["Android*Delegate : *Delegate"]
+        AndAar["GitHub Packages AAR"]
+        AndDelegate --> AndAar
+    end
+
+    subgraph IosHost["iosApp 宿主 (Swift 6)"]
+        IosDelegate["Ios*Delegate : NSObject, *Delegate"]
+        IosSPM["Swift 6 SPM"]
+        IosDelegate --> IosSPM
+    end
+
+    KitDelegate -.->|注入| AndDelegate
+    KitDelegate -.->|注入| IosDelegate
+```
 
 #### 范式 A：1:1 原生委托透传（适用于 9 大纯原生 SDK：`log`, `crashreport`, `analytics`, `abtesting`, `mmp`, `ads`, `pay`, `push`, `video`）
 - **100% 纯 `commonMain` 契约**：这 9 个模块**禁止包含任何 `androidMain` 与 `iosMain` 目录**。仅对外暴露 `Core*` 静态门面、`*Delegate` 接口契约、`Default*Delegate` 兜底实现与业务常量；
@@ -71,9 +154,29 @@
 
 ### 5. 依赖分发与仓库治理 (GitHub Packages Distribution)
 - **全面下线 JitPack**：所有 Kit 制品统一发布至 GitHub Packages (`https://maven.pkg.github.com/e-hai/<repoName>`)，双端依赖版本格式标准化，去除 `v` 前缀；
-- **凭证安全隔离**：Gradle 从 `~/.gradle/gradle.properties`（本地开发）或环境变量（CI/CD）安全读取 `GITHUB_TOKEN`，严禁明文入库。
+- **命名空间约定**：Android 原生 Kit 使用 `com.github.e-hai.<RepoName>:<artifactId>:<version>`（例外：`abtesting-firebase` 使用 `com.kit.abtesting:abtesting-firebase`，多子模块仓库 `AnalyticsKit-Android` / `AdsKit-Android` 使用 `com.github.e-hai.<RepoName>:<artifactId>`）；KMP 原生 Kit 为 `io.github.e-hai:pagkit:<version>`；iOS SPM 指向 `https://github.com/e-hai/<RepoName>-iOS.git`；
+- **凭证安全隔离**：Gradle 从 `~/.gradle/gradle.properties`（`gpr.user` / `gpr.key`）或环境变量（`GITHUB_ACTOR` / `GITHUB_TOKEN`）安全读取凭证，严禁明文入库。
 
 ### 6. 双阶段冷启动、延迟合规激活与依赖注入 (Staged Initialization & DI)
+
+```mermaid
+sequenceDiagram
+    participant OS as 操作系统入口 (MyApplication / iOSApp)
+    participant HostBootstrap as NativeKitBootstrap (宿主壳层)
+    participant CoreKits as Core* 门面契约 (纯 KMP 层)
+    participant AppBootstrap as AppBootstrap (纯 KMP Koin 容器)
+    participant UI as App() 首帧 / 隐私同意回调
+
+    OS->>HostBootstrap: Stage 1: initEssentialKits(...)
+    HostBootstrap->>CoreKits: Core*.install(Android*Delegate / Ios*Delegate) (幂等)
+    HostBootstrap->>CoreKits: CoreLog / CorePag / CoreVideo / CoreCrashReport.doInit()
+    OS->>AppBootstrap: Phase 2: doInitKoin(appConfig) & registerDeferredKitInitializer(...)
+    AppBootstrap->>AppBootstrap: 组装 Database / DataStore / Network / Features
+    UI->>AppBootstrap: Stage 2: doInitDeferredKits()
+    AppBootstrap->>HostBootstrap: NativeKitBootstrap.initDeferredKits()
+    HostBootstrap->>CoreKits: CoreAnalytics / CoreAbTesting / CoreMmp / CoreAds / CorePay / CorePush.doInit()
+```
+
 - **Stage 1（冷启动宿主基础层）**：在各自宿主启动入口（`MyApplication.onCreate()` / `iOSApp.init()`）第一步调用 `NativeKitBootstrap.initEssentialKits(...)`，幂等完成全部 9 大 `*Delegate` 装配并仅激活纯本地轻量与基础必需 Kit（`Log`、`Pag`、`Video` 及非延迟模式 `CrashReport`）；
 - **Phase 2（纯 KMP 跨端层与 Stage 2 回调绑定）**：在宿主启动入口第二步调用 `AppBootstrap.doInitKoin(...)` 启动纯 KMP 依赖注入容器（Room、DataStore、Ktor），并通过 `AppBootstrap.registerDeferredKitInitializer { ... }` 绑定 `NativeKitBootstrap.initDeferredKits()`；
 - **Stage 2（首帧完成 / 隐私合规同意后激活）**：于 `App` 根 Composable（`autoInitDeferredKits = true`）首帧进入或隐私合规同意弹窗确认后调用 `AppBootstrap.doInitDeferredKits()`，幂等激活商业化、归因、远程配置与推送等三方 Kit（`Analytics`、`AbTesting`、`Mmp`、`Ads`、`Pay`、`Push`）。
