@@ -157,7 +157,9 @@ run_ios_checks() {
 
     echo -e "${YELLOW}[2/3] L1 + L3 + L6 运行 SwiftLint、XcodeGen、Simulator 测试与 Prod 构建...${NC}"
     IOS_DERIVED_DIR="${RUNNER_TEMP:-/tmp}/iosAppQualityDerivedData"
+    local ios_spm_dir="${IOS_SPM_CACHE_DIR:-${REPO_ROOT}/iosApp/.build/SourcePackages}"
     rm -rf "$IOS_DERIVED_DIR"
+    mkdir -p "$ios_spm_dir"
     (
         cd iosApp
         swiftlint lint --config .swiftlint.yml --strict
@@ -168,19 +170,21 @@ run_ios_checks() {
             echo -e "${RED}[错误] 未找到可用的 iPhone Simulator！${NC}"
             exit 1
         fi
-        FORCE_KMP_BUILD=1 xcodebuild \
+        xcodebuild \
             -project iosApp.xcodeproj \
             -scheme iosApp-Dev \
             -destination "id=${sim_udid}" \
             -derivedDataPath "$IOS_DERIVED_DIR" \
+            -clonedSourcePackagesDirPath "$ios_spm_dir" \
             IPHONEOS_DEPLOYMENT_TARGET=17.0 \
             CODE_SIGNING_ALLOWED=NO \
             test
-        FORCE_KMP_BUILD=1 xcodebuild \
+        xcodebuild \
             -project iosApp.xcodeproj \
             -scheme iosApp-Prod \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$IOS_DERIVED_DIR" \
+            -clonedSourcePackagesDirPath "$ios_spm_dir" \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=YES \
             IPHONEOS_DEPLOYMENT_TARGET=17.0 \

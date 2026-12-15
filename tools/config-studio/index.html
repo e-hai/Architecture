@@ -536,13 +536,6 @@
 
     <div id="feedback-bar" class="feedback-bar" role="status" aria-live="polite" hidden></div>
 
-    <!-- Prod 锁定卡（仅 CLI 以 --env prod 启动且仓库未立项时可见） -->
-    <section id="card-prod-locked" class="panel" hidden>
-      <div class="inline-card">
-        <p class="inline-card-line">需先完成「立项」（当前包名仍为 xxx.yyy.zzz）</p>
-      </div>
-    </section>
-
     <!-- Prod 内联确认卡 -->
     <section id="card-prod-confirm" class="panel" hidden>
       <div class="inline-card">
@@ -785,7 +778,7 @@
   </main>
 
   <script type="module">
-    const BOOTSTRAP = window.__STUDIO_BOOTSTRAP__ || { mode: "disconnected", lockedEnv: null, csrfToken: "" };
+    const BOOTSTRAP = window.__STUDIO_BOOTSTRAP__ || { mode: "disconnected", csrfToken: "" };
 
     const OPTIONAL_KITS = [
       "crashreport", "analytics", "abtesting", "mmp",
@@ -806,10 +799,8 @@
       "IOS_ADMOB_APP_ID", "IOS_ADMOB_BANNER_ID", "IOS_ADMOB_INTERSTITIAL_ID", "IOS_ADMOB_REWARDED_ID", "IOS_ADMOB_APP_OPEN_ID",
     ];
 
-    const isUnifiedMode = () => BOOTSTRAP.mode === "server" && !BOOTSTRAP.lockedEnv;
-
     const state = {
-      env: (BOOTSTRAP.mode === "server" && BOOTSTRAP.lockedEnv) ? BOOTSTRAP.lockedEnv : "dev",
+      env: "dev",
       isTemplate: true,
       packageName: "xxx.yyy.zzz",
       enabledKits: new Set(["log", ...OPTIONAL_KITS]),
@@ -830,7 +821,7 @@
         "Content-Type": "application/json",
         "X-Studio-Token": BOOTSTRAP.csrfToken,
       };
-      if (targetEnv === "prod" && isUnifiedMode() && state.prodUnlockToken) {
+      if (targetEnv === "prod" && state.prodUnlockToken) {
         headers["X-Prod-Unlock-Token"] = state.prodUnlockToken;
       }
       return headers;
@@ -905,7 +896,6 @@
     const getEffectiveExpectedAppId = () => $("cfg_APP_ID").value.trim();
 
     const shouldUseProjectInit = () => state.env === "dev" && BOOTSTRAP.mode === "server" && state.isTemplate;
-    const isProdLocked = () => state.env === "prod" && BOOTSTRAP.mode === "server" && state.isTemplate;
 
     const collectConfigMap = () => {
       const out = {};
@@ -1024,7 +1014,7 @@
     const updateGroupBadgesAndVisibility = () => {
       const serverReady = BOOTSTRAP.mode === "server";
       const inInit = shouldUseProjectInit();
-      const showEnv = !inInit && !isProdLocked() && !state.awaitingProdConfirm;
+      const showEnv = !inInit && !state.awaitingProdConfirm;
 
       $("card-admob").hidden = !serverReady || !showEnv || !isKitEnabled("ads");
       $("card-mmp").hidden = !serverReady || !showEnv || !isKitEnabled("mmp");
@@ -1052,10 +1042,9 @@
     };
 
     const renderView = () => {
-      const unified = isUnifiedMode();
-      const locked = isProdLocked();
+      const serverReady = BOOTSTRAP.mode === "server";
       const inInit = shouldUseProjectInit();
-      const inProdConfirm = state.awaitingProdConfirm && !locked && !inInit;
+      const inProdConfirm = state.awaitingProdConfirm && !inInit;
 
       const segInit = $("seg-init");
       const segDev = $("seg-dev");
@@ -1068,32 +1057,24 @@
         segInit.disabled = false;
         segDev.disabled = true;
         segProd.disabled = true;
-      } else if (locked) {
-        segProd.classList.add("active");
-        segInit.disabled = true;
-        segDev.disabled = true;
-        segProd.disabled = true;
       } else if (inProdConfirm || state.env === "prod") {
         segProd.classList.add("active");
         segInit.disabled = true;
-        segDev.disabled = !unified;
-        segProd.disabled = !unified;
+        segDev.disabled = !serverReady;
+        segProd.disabled = !serverReady;
       } else {
         segDev.classList.add("active");
         segInit.disabled = true;
-        segDev.disabled = !unified;
-        segProd.disabled = !unified;
+        segDev.disabled = !serverReady;
+        segProd.disabled = !serverReady;
       }
 
-      $("card-prod-locked").hidden = !locked;
       $("card-prod-confirm").hidden = !inProdConfirm;
-      $("studio-form").hidden = locked || inProdConfirm;
+      $("studio-form").hidden = inProdConfirm;
 
-      if (locked || inProdConfirm) {
-        if (inProdConfirm) {
-          $("prod-confirm-checkbox").checked = false;
-          $("btn-prod-unlock").disabled = true;
-        }
+      if (inProdConfirm) {
+        $("prod-confirm-checkbox").checked = false;
+        $("btn-prod-unlock").disabled = true;
         return;
       }
 
@@ -1104,7 +1085,7 @@
       const submitBtn = $("btn-primary-submit");
       const validateBtn = $("btn-validate-only");
 
-      if (BOOTSTRAP.mode !== "server") {
+      if (!serverReady) {
         submitBtn.textContent = "保存";
         submitBtn.disabled = true;
         validateBtn.disabled = false;
@@ -1131,7 +1112,7 @@
       if (!state.prodUnlocked) state.prodUnlockToken = "";
       state.environments = data.environments || {};
 
-      const targetEnv = data.lockedEnv || preferredEnv || state.env || "dev";
+      const targetEnv = preferredEnv || state.env || "dev";
       state.env = targetEnv;
 
       const bundle = state.environments[targetEnv] || null;
@@ -1360,7 +1341,7 @@
     };
 
     $("seg-dev").addEventListener("click", async () => {
-      if (!isUnifiedMode() || state.isTemplate || state.busy) return;
+      if (BOOTSTRAP.mode !== "server" || state.isTemplate || state.busy) return;
       if (state.env === "dev" && !state.awaitingProdConfirm) return;
       if (state.awaitingProdConfirm) {
         state.awaitingProdConfirm = false;
@@ -1371,7 +1352,7 @@
     });
 
     $("seg-prod").addEventListener("click", async () => {
-      if (!isUnifiedMode() || state.isTemplate || state.busy) return;
+      if (BOOTSTRAP.mode !== "server" || state.isTemplate || state.busy) return;
       if (state.env === "prod" && !state.awaitingProdConfirm) return;
       if (!state.prodUnlocked || !state.prodUnlockToken) {
         state.awaitingProdConfirm = true;
@@ -1429,10 +1410,6 @@
       e.preventDefault();
       if (BOOTSTRAP.mode !== "server") {
         showFeedback("err", "未连接本地服务，请运行 ./kmp studio");
-        return;
-      }
-      if (isProdLocked()) {
-        showFeedback("err", "Prod 已锁定，请先完成立项");
         return;
       }
 
@@ -1532,7 +1509,7 @@
         try {
           const resp = await fetch("/api/state");
           const data = await resp.json();
-          applyServerState(data, data.lockedEnv || "dev");
+          applyServerState(data, "dev");
         } catch (err) {
           showFeedback("err", `✘ 无法连接服务：${err.message || err}`);
         }
