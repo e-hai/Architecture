@@ -28,6 +28,7 @@ from pathlib import Path
 
 TESTS_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = TESTS_DIR.parent
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 INTERNAL_SCRIPTS_DIR = SCRIPTS_DIR / "internal"
 REPO_ROOT = SCRIPTS_DIR.parent
 if str(INTERNAL_SCRIPTS_DIR) not in sys.path:
@@ -211,7 +212,7 @@ class ConfigStudioTest(unittest.TestCase):
         thread.start()
         try:
             base = f"http://127.0.0.1:{port}"
-            with urllib.request.urlopen(f"{base}/") as html_resp:
+            with _NO_PROXY_OPENER.open(f"{base}/") as html_resp:
                 self.assertEqual(html_resp.status, 200)
                 self.assertNotIn("lockedEnv", html_resp.read().decode("utf-8"))
 
@@ -223,7 +224,7 @@ class ConfigStudioTest(unittest.TestCase):
                 method="POST",
             )
             with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(req_init)
+                _NO_PROXY_OPENER.open(req_init)
             self.assertEqual(ctx.exception.code, 403)
             ctx.exception.close()
 
@@ -234,7 +235,7 @@ class ConfigStudioTest(unittest.TestCase):
                 headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
                 method="POST",
             )
-            with urllib.request.urlopen(req_unlock) as resp:
+            with _NO_PROXY_OPENER.open(req_unlock) as resp:
                 self.assertEqual(resp.status, 200)
                 prod_token = json.loads(resp.read().decode("utf-8"))["prodUnlockToken"]
 
@@ -262,7 +263,7 @@ class ConfigStudioTest(unittest.TestCase):
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(req_save) as resp:
+            with _NO_PROXY_OPENER.open(req_save) as resp:
                 self.assertEqual(resp.status, 200)
 
             self.assertEqual((self.root / "config" / "dev.xcconfig").read_text(encoding="utf-8"), dev_before)
@@ -293,7 +294,7 @@ class ConfigStudioTest(unittest.TestCase):
                     },
                     method="POST",
                 )
-                with urllib.request.urlopen(req_fb) as resp:
+                with _NO_PROXY_OPENER.open(req_fb) as resp:
                     self.assertEqual(resp.status, 200)
 
             self.assertTrue((self.root / "androidApp" / "src" / "prod" / "google-services.json").is_file())
@@ -310,11 +311,11 @@ class ConfigStudioTest(unittest.TestCase):
         thread.start()
         try:
             base = f"http://127.0.0.1:{port}"
-            with urllib.request.urlopen(f"{base}/") as html_resp:
+            with _NO_PROXY_OPENER.open(f"{base}/") as html_resp:
                 self.assertEqual(html_resp.status, 200)
                 html_text = html_resp.read().decode("utf-8")
                 self.assertIn(server.csrf_token, html_text)
-            with urllib.request.urlopen(f"{base}/api/state") as resp:
+            with _NO_PROXY_OPENER.open(f"{base}/api/state") as resp:
                 self.assertEqual(resp.status, 200)
                 state = json.loads(resp.read().decode("utf-8"))
             self.assertNotIn("lockedEnv", state)
@@ -330,7 +331,7 @@ class ConfigStudioTest(unittest.TestCase):
                 method="POST",
             )
             with self.assertRaises(urllib.error.HTTPError) as ctx1:
-                urllib.request.urlopen(req_no_csrf)
+                _NO_PROXY_OPENER.open(req_no_csrf)
             self.assertEqual(ctx1.exception.code, 403)
             ctx1.exception.close()
 
@@ -342,7 +343,7 @@ class ConfigStudioTest(unittest.TestCase):
                 method="POST",
             )
             with self.assertRaises(urllib.error.HTTPError) as ctx2:
-                urllib.request.urlopen(req_wrong_env)
+                _NO_PROXY_OPENER.open(req_wrong_env)
             self.assertEqual(ctx2.exception.code, 403)
             ctx2.exception.close()
 
@@ -358,7 +359,7 @@ class ConfigStudioTest(unittest.TestCase):
                 headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
                 method="POST",
             )
-            with urllib.request.urlopen(req_save) as resp:
+            with _NO_PROXY_OPENER.open(req_save) as resp:
                 self.assertEqual(resp.status, 200)
             self.assertIn("API_HOST = dev2.acme.com", (self.root / "config" / "dev.xcconfig").read_text(encoding="utf-8"))
 
@@ -376,7 +377,7 @@ class ConfigStudioTest(unittest.TestCase):
                 headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
                 method="POST",
             )
-            with urllib.request.urlopen(req_upload) as resp:
+            with _NO_PROXY_OPENER.open(req_upload) as resp:
                 self.assertEqual(resp.status, 200)
             self.assertTrue((self.root / "iosApp" / "Config" / "Firebase" / "Dev" / "GoogleService-Info.plist").is_file())
             self.assertFalse((self.root / "config" / "prod.local.xcconfig").exists())
@@ -465,7 +466,7 @@ class ConfigStudioTest(unittest.TestCase):
         orig_run_init = cs.run_project_init
         try:
             base = f"http://127.0.0.1:{server.server_address[1]}"
-            with urllib.request.urlopen(f"{base}/api/state") as resp:
+            with _NO_PROXY_OPENER.open(f"{base}/api/state") as resp:
                 tpl_state = json.loads(resp.read().decode("utf-8"))
             self.assertTrue(tpl_state["isTemplate"])
             self.assertEqual(tpl_state["packageName"], "xxx.yyy.zzz")
@@ -491,7 +492,7 @@ class ConfigStudioTest(unittest.TestCase):
                     method="POST",
                 )
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
-                    urllib.request.urlopen(req)
+                    _NO_PROXY_OPENER.open(req)
                 self.assertEqual(ctx.exception.code, 403)
                 ctx.exception.close()
 
@@ -528,7 +529,7 @@ class ConfigStudioTest(unittest.TestCase):
                 headers={"Content-Type": "application/json", "X-Studio-Token": server.csrf_token},
                 method="POST",
             )
-            with urllib.request.urlopen(req_init) as resp:
+            with _NO_PROXY_OPENER.open(req_init) as resp:
                 self.assertEqual(resp.status, 200)
                 init_res = json.loads(resp.read().decode("utf-8"))
             self.assertTrue(init_res["ok"])
@@ -558,7 +559,7 @@ class ConfigStudioTest(unittest.TestCase):
         tpl_thread.start()
         try:
             base = f"http://127.0.0.1:{tpl_server.server_address[1]}"
-            with urllib.request.urlopen(f"{base}/api/state") as resp:
+            with _NO_PROXY_OPENER.open(f"{base}/api/state") as resp:
                 tpl_state = json.loads(resp.read().decode("utf-8"))
             self.assertNotIn("lockedEnv", tpl_state)
             self.assertTrue(tpl_state["isTemplate"])
@@ -573,7 +574,7 @@ class ConfigStudioTest(unittest.TestCase):
                 method="POST",
             )
             with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(req_unlock_tpl)
+                _NO_PROXY_OPENER.open(req_unlock_tpl)
             self.assertEqual(ctx.exception.code, 403)
             ctx.exception.close()
         finally:
@@ -586,11 +587,11 @@ class ConfigStudioTest(unittest.TestCase):
         unified_thread.start()
         try:
             base = f"http://127.0.0.1:{unified_server.server_address[1]}"
-            with urllib.request.urlopen(f"{base}/") as resp:
+            with _NO_PROXY_OPENER.open(f"{base}/") as resp:
                 html_body = resp.read().decode("utf-8")
             self.assertNotIn("lockedEnv", html_body)
 
-            with urllib.request.urlopen(f"{base}/api/state") as resp:
+            with _NO_PROXY_OPENER.open(f"{base}/api/state") as resp:
                 st = json.loads(resp.read().decode("utf-8"))
             self.assertNotIn("lockedEnv", st)
             self.assertFalse(st["prodUnlocked"])
@@ -606,7 +607,7 @@ class ConfigStudioTest(unittest.TestCase):
                 method="POST",
             )
             with self.assertRaises(urllib.error.HTTPError) as ctx_before:
-                urllib.request.urlopen(req_prod_before)
+                _NO_PROXY_OPENER.open(req_prod_before)
             self.assertEqual(ctx_before.exception.code, 403)
             ctx_before.exception.close()
 
@@ -617,7 +618,7 @@ class ConfigStudioTest(unittest.TestCase):
                 headers={"Content-Type": "application/json", "X-Studio-Token": unified_server.csrf_token},
                 method="POST",
             )
-            with urllib.request.urlopen(req_unlock) as resp:
+            with _NO_PROXY_OPENER.open(req_unlock) as resp:
                 self.assertEqual(resp.status, 200)
                 unlock_data = json.loads(resp.read().decode("utf-8"))
             self.assertTrue(unlock_data["ok"])
@@ -633,7 +634,7 @@ class ConfigStudioTest(unittest.TestCase):
                 method="POST",
             )
             with self.assertRaises(urllib.error.HTTPError) as ctx_no_hdr:
-                urllib.request.urlopen(req_prod_no_header)
+                _NO_PROXY_OPENER.open(req_prod_no_header)
             self.assertEqual(ctx_no_hdr.exception.code, 403)
             ctx_no_hdr.exception.close()
 
@@ -648,7 +649,7 @@ class ConfigStudioTest(unittest.TestCase):
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(req_prod_ok) as resp:
+            with _NO_PROXY_OPENER.open(req_prod_ok) as resp:
                 self.assertEqual(resp.status, 200)
                 save_res = json.loads(resp.read().decode("utf-8"))
             self.assertTrue(save_res["ok"])
@@ -663,7 +664,7 @@ class ConfigStudioTest(unittest.TestCase):
                 headers={"Content-Type": "application/json", "X-Studio-Token": unified_server.csrf_token},
                 method="POST",
             )
-            with urllib.request.urlopen(req_lock) as resp:
+            with _NO_PROXY_OPENER.open(req_lock) as resp:
                 lock_res = json.loads(resp.read().decode("utf-8"))
             self.assertFalse(lock_res["state"]["prodUnlocked"])
 
@@ -678,7 +679,7 @@ class ConfigStudioTest(unittest.TestCase):
                 method="POST",
             )
             with self.assertRaises(urllib.error.HTTPError) as ctx_revoked:
-                urllib.request.urlopen(req_prod_revoked)
+                _NO_PROXY_OPENER.open(req_prod_revoked)
             self.assertEqual(ctx_revoked.exception.code, 403)
             ctx_revoked.exception.close()
 
@@ -689,7 +690,7 @@ class ConfigStudioTest(unittest.TestCase):
                 headers={"Content-Type": "application/json", "X-Studio-Token": unified_server.csrf_token},
                 method="POST",
             )
-            with urllib.request.urlopen(req_dev_ok) as resp:
+            with _NO_PROXY_OPENER.open(req_dev_ok) as resp:
                 self.assertEqual(resp.status, 200)
                 dev_res = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(dev_res["state"]["environments"]["dev"]["config"]["API_HOST"], "dev.acme.com")

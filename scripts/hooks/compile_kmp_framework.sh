@@ -82,7 +82,18 @@ if command -v python3 >/dev/null 2>&1; then
     CURRENT_FP="$(compute_fingerprint)"
 fi
 
-if [ "$FORCE_KMP_BUILD" != "1" ] && [ -n "$CURRENT_FP" ] && [ -f "$FRAMEWORK_BIN" ] && [ -f "$STAMP_FILE" ]; then
+COMPOSE_RESOURCES_READY="1"
+DEST_STAMP_FILE=""
+if [ -n "${BUILT_PRODUCTS_DIR:-}" ] && [ -n "${CONTENTS_FOLDER_PATH:-}" ]; then
+    APP_COMPOSE_RES_DIR="${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}/compose-resources"
+    DEST_STAMP_FILE="${BUILT_PRODUCTS_DIR}/.kmp_compose_res_${CONFIGURATION}_${SDK_NAME}.sha1"
+    DEST_PREV_FP="$(cat "$DEST_STAMP_FILE" 2>/dev/null || true)"
+    if [ ! -d "$APP_COMPOSE_RES_DIR" ] || [ -z "$CURRENT_FP" ] || [ "$CURRENT_FP" != "$DEST_PREV_FP" ]; then
+        COMPOSE_RESOURCES_READY="0"
+    fi
+fi
+
+if [ "$FORCE_KMP_BUILD" != "1" ] && [ "$COMPOSE_RESOURCES_READY" = "1" ] && [ -n "$CURRENT_FP" ] && [ -f "$FRAMEWORK_BIN" ] && [ -f "$STAMP_FILE" ]; then
     PREV_FP="$(cat "$STAMP_FILE" 2>/dev/null || true)"
     if [ "$CURRENT_FP" = "$PREV_FP" ]; then
         echo "[KMP-iOS] Kotlin/Gradle 输入未变化，跳过 Gradle 编排（设置 FORCE_KMP_BUILD=1 可强制重编）。"
@@ -96,4 +107,8 @@ echo "[KMP-iOS] 编译 Shared.framework (CONFIGURATION=${CONFIGURATION}, SDK=${S
 if [ -n "$CURRENT_FP" ]; then
     mkdir -p "$FRAMEWORK_DIR"
     printf '%s\n' "$CURRENT_FP" > "$STAMP_FILE"
+    if [ -n "$DEST_STAMP_FILE" ]; then
+        mkdir -p "$(dirname "$DEST_STAMP_FILE")"
+        printf '%s\n' "$CURRENT_FP" > "$DEST_STAMP_FILE"
+    fi
 fi

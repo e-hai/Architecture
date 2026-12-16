@@ -2,6 +2,11 @@
 
 package xxx.yyy.zzz.shared
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.koin.core.context.stopKoin
 import org.koin.mp.KoinPlatform
 // [KIT:mmp:START]
@@ -9,6 +14,7 @@ import xxx.yyy.zzz.core.mmp.CoreMmp
 import xxx.yyy.zzz.core.mmp.DefaultMmpDelegate
 import xxx.yyy.zzz.core.mmp.FakeMmpDelegate
 import xxx.yyy.zzz.core.mmp.MmpDeepLink
+import xxx.yyy.zzz.shared.navigation.PlatformComposeUiTest
 import xxx.yyy.zzz.shared.navigation.defaultStartKey
 // [KIT:mmp:END]
 import xxx.yyy.zzz.core.model.AppConfig
@@ -30,12 +36,17 @@ import kotlin.test.assertTrue
 /**
  * Shared 装配中枢与 Debug 裁剪桥接集成测试。
  */
-class AppBootstrapTest {
+@OptIn(ExperimentalCoroutinesApi::class)
+class AppBootstrapTest : PlatformComposeUiTest() {
     @Test
     fun testKoinBootstrapAndDebugPanelBridge() {
         val config = AppConfig(env = AppEnvironment.DEV, isDebug = true)
+        Dispatchers.setMain(StandardTestDispatcher())
         try {
-            AppBootstrap.doInitKoin(appConfig = config)
+            AppBootstrap.doInitKoin(
+                appConfig = config,
+                platformDeclaration = platformTestKoinDeclaration(),
+            )
             val koin = KoinPlatform.getKoin()
             assertEquals(config, koin.get<AppConfig>())
             assertNotNull(koin.get<NetworkDataSource>())
@@ -58,6 +69,7 @@ class AppBootstrapTest {
         } finally {
             stopKoin()
             AppBootstrap.resetForTesting()
+            Dispatchers.resetMain()
         }
     }
 

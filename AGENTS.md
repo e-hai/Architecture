@@ -183,10 +183,13 @@ sequenceDiagram
 
 ### 7. 代码质量与规范
 - 所有新增类、函数与方法必须包含详尽的中文注释，阐明其职责与关键逻辑；
-- 统一使用 `xxx.yyy.zzz` 作为包名骨架占位符，支持 `./kmp init` 一键初始化重命名。
+- 统一使用 `xxx.yyy.zzz` 作为包名骨架占位符，支持 `./kmp init` 一键初始化重命名；
+- **iOS 平台桥接构造期禁同步 XPC**：`iosMain` / `shared` 涉及系统硬件或守护进程（如 `CoreMotion`、`nw_path_monitor`、`CoreLocation`）的桥接，严禁在构造器或 Koin 初始化期同步创建或查询，必须使用 `by lazy` 或冷流 `callbackFlow` 按需激活，防止冷启动阻塞与无宿主 `iosSimulatorArm64Test` 死锁；
+- **设计稿 / 交互原型 1:1 还原基线**：存在交互原型或视觉稿时，必须按原型的底色、信息层级、自定义弹窗、底部导航与核心交互步进逐项还原，禁止未经确认直接套用默认 Material 3 弹窗或改写交互步骤。
 
 ### 8. 单元测试与变更同步铁律 (Testing Discipline & Sync)
 - **逻辑与契约优先测试 (Test-First for Core & Logic)**：新增或重构 `core:*` 门面、`Repository`、路由/解析、状态机及 `ViewModel` 时，优先编写或补齐手写 `Fake*` 与 `commonTest` 契约用例再实现业务；纯 Compose / SwiftUI 视图排版与 1:1 原生透传 Delegate 不强制机械前置单测，改由 `Detekt Compose Rules`、`SwiftLint`、编译器零告警与冒烟测试兜底；
+- **流程闭环与返回栈断言**：涉及引导、深链直达、调整取消与多级页面收口时，必须同步编写单测/UI 测试覆盖「落盘时机（取消/中途退出不污染状态）」与「返回栈栈底可安全回根」；
 - **变更必同步更新测试 (Sync Tests on Change)**：任何逻辑修改、能力扩展或 Bug 修复，必须同步新增/更新对应单测；修 Bug 原则上先补充复现失败用例再修复源码；
 - **禁止降级与空断言 (No Weakened Assertions)**：严禁引入运行时 Mock 框架（坚持 `Fake over Mock`），严禁通过删除用例、跳过测试或放宽断言来换取门禁通过；
 - **收口实测门禁**：所有改动完成后必须在最终代码上实跑 `./kmp check --fast`（覆盖 `shellcheck`、`scripts/tests/` Python 单测、Config Studio JS 校验、`verifyArchitecture`、`spotlessCheck`、`detekt`、`swiftlint --strict`）；涉及发版、编译、Kit 装配与跨端接口变更时必须完整通过 `./kmp check --full`（含 Android `lintDevDebug`/`lintProdRelease`/R8 与 iOS `xcodebuild test`/`build`）。

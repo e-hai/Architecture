@@ -50,6 +50,8 @@ def run_compile_hook(
     configuration: str = "Debug",
     sdk_name: str = "iphonesimulator",
     force: str = "0",
+    built_products_dir: pathlib.Path | None = None,
+    contents_folder_path: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Execute compile_kmp_framework.sh against the fake sandbox repo."""
     env = {
@@ -63,6 +65,10 @@ def run_compile_hook(
         "EXPECTED_CONFIG": configuration,
         "EXPECTED_SDK": sdk_name,
     }
+    if built_products_dir is not None:
+        env["BUILT_PRODUCTS_DIR"] = str(built_products_dir)
+    if contents_folder_path is not None:
+        env["CONTENTS_FOLDER_PATH"] = contents_folder_path
     return subprocess.run(
         ["bash", str(COMPILE_SCRIPT)],
         env=env,
@@ -104,6 +110,29 @@ class CompileKmpFrameworkHookTest(unittest.TestCase):
             forced = run_compile_hook(repo, configuration="Debug", force="1")
             self.assertEqual(forced.returncode, 0, msg=forced.stderr)
             self.assertEqual(len(log_file.read_text(encoding="utf-8").splitlines()), 4)
+
+            derived_products = pathlib.Path(tmp) / "derived" / "Products"
+            # Even if a stale compose-resources folder already exists in another DerivedData dir,
+            # missing destination stamp must trigger Gradle resource sync once, then skip on next run.
+            (derived_products / "iosApp.app" / "compose-resources").mkdir(parents=True)
+            stale_res = run_compile_hook(
+                repo,
+                configuration="Debug",
+                built_products_dir=derived_products,
+                contents_folder_path="iosApp.app",
+            )
+            self.assertEqual(stale_res.returncode, 0, msg=stale_res.stderr)
+            self.assertEqual(len(log_file.read_text(encoding="utf-8").splitlines()), 5)
+
+            warm_res = run_compile_hook(
+                repo,
+                configuration="Debug",
+                built_products_dir=derived_products,
+                contents_folder_path="iosApp.app",
+            )
+            self.assertEqual(warm_res.returncode, 0, msg=warm_res.stderr)
+            self.assertIn("跳过 Gradle 编排", warm_res.stdout)
+            self.assertEqual(len(log_file.read_text(encoding="utf-8").splitlines()), 5)
 
 
 if __name__ == "__main__":

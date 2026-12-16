@@ -1,5 +1,6 @@
 package xxx.yyy.zzz.core.database
 
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.koin.dsl.koinApplication
@@ -33,6 +34,8 @@ class DatabaseBuilderIosTest {
     @Test
     fun roomDatabaseReadsAndWritesInApplicationSupport() =
         runBlocking {
+            val dbPath = resolveDatabaseFilePath()
+            removeDatabaseFiles(dbPath)
             val koinApp =
                 koinApplication {
                     modules(coreDatabaseModule)
@@ -49,6 +52,17 @@ class DatabaseBuilderIosTest {
             } finally {
                 database.close()
                 koinApp.close()
+                removeDatabaseFiles(dbPath)
             }
         }
+
+    @OptIn(ExperimentalForeignApi::class)
+    private fun removeDatabaseFiles(dbFilePath: String) {
+        val manager = NSFileManager.defaultManager
+        listOf(dbFilePath, "$dbFilePath-wal", "$dbFilePath-shm").forEach { path ->
+            if (manager.fileExistsAtPath(path)) {
+                manager.removeItemAtPath(path, error = null)
+            }
+        }
+    }
 }

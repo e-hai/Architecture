@@ -39,8 +39,11 @@ fun rememberNavigationState(
     val subStacks =
         resolvedTopLevelKeys.associateWith { topLevelKey ->
             key(topLevelKey) {
-                val initialKey = if (topLevelKey == startKey && deepLinkKey != null) deepLinkKey else topLevelKey
-                rememberCoreNavBackStack(savedStateConfiguration, initialKey)
+                if (topLevelKey == startKey && deepLinkKey != null && deepLinkKey != startKey) {
+                    rememberCoreNavBackStack(savedStateConfiguration, topLevelKey, deepLinkKey)
+                } else {
+                    rememberCoreNavBackStack(savedStateConfiguration, topLevelKey)
+                }
             }
         }
     val resultStore = rememberNavResultStore(savedStateConfiguration)
