@@ -26,6 +26,19 @@ class Navigator(
     }
 
     /**
+     * 清理当前及目标一级 Tab 的二级返回栈并直达指定一级根路由（默认返回应用起始根页）。
+     *
+     * @param targetKey 目标一级根路由键
+     */
+    fun popToTopLevelRoot(targetKey: NavKey = state.startKey) {
+        clearSubStack()
+        if (targetKey in state.topLevelKeys) {
+            goToTopLevel(targetKey)
+            clearSubStack()
+        }
+    }
+
+    /**
      * 页面回退；已在应用根页时保持安全幂等。
      */
     fun goBack() {

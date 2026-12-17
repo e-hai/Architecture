@@ -21,9 +21,11 @@ private const val PRELOAD_BYTES = 2L * BYTES_PER_KB * BYTES_PER_KB
 private const val MS_PER_SECOND = 1000L
 private const val PROGRESS_STEP_MS = 15_000L
 private const val PROGRESS_WRAP_MS = 120_000L
+private const val SAMPLE_VIDEO_URL = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+private const val SAMPLE_VIDEO_ID = "video_sample_001"
 
 /**
- * CoreVideo 视频预加载、磁盘缓存与断点进度调试区块。
+ * CoreVideo 视频预加载、全量下载/Pin 离线、磁盘缓存与断点进度调试区块。
  */
 internal class VideoDebugSection : DebugSection {
     override val id: String = "video"
@@ -36,40 +38,73 @@ internal class VideoDebugSection : DebugSection {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text("音视频SDK组件 (CoreVideo):", style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val sampleVideoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-                val sampleVideoId = "video_sample_001"
-
-                ElevatedButton(onClick = {
-                    CoreVideo.preload(sampleVideoUrl, PRELOAD_BYTES)
-                    emitLog(LogTags.VIDEO, "触发视频预加载 (2MB): $sampleVideoUrl", "I")
-                }) { Text("预加载视频 (2MB)") }
-
-                ElevatedButton(onClick = {
-                    val cached = CoreVideo.isCached(sampleVideoUrl)
-                    val bytes = CoreVideo.getCachedBytes(sampleVideoUrl)
-                    emitLog(LogTags.VIDEO, "查询视频缓存: cached=$cached, bytes=${bytes / BYTES_PER_KB}KB", "I")
-                }) { Text("检查视频缓存") }
-
-                ElevatedButton(onClick = {
-                    val nextPos = (CoreVideo.getProgress(sampleVideoId) + PROGRESS_STEP_MS) % PROGRESS_WRAP_MS
-                    CoreVideo.saveProgress(sampleVideoId, nextPos)
-                    emitLog(
-                        LogTags.VIDEO,
-                        "保存播放进度: videoId=$sampleVideoId, pos=${nextPos / MS_PER_SECOND}s",
-                        "I",
-                    )
-                }) { Text("保存断点进度(+15s)") }
-
-                ElevatedButton(onClick = {
-                    val pos = CoreVideo.getProgress(sampleVideoId)
-                    emitLog(LogTags.VIDEO, "读取播放进度: videoId=$sampleVideoId, pos=${pos / MS_PER_SECOND}s", "I")
-                }) { Text("读取播放进度") }
-
-                ElevatedButton(onClick = {
-                    CoreVideo.clearCache()
-                    emitLog(LogTags.VIDEO, "已清空视频磁盘缓存", "W")
-                }) { Text("清空视频缓存") }
+                VideoCacheActionButtons(emitLog = emitLog)
+                VideoProgressActionButtons(emitLog = emitLog)
             }
         }
     }
+}
+
+@Composable
+private fun VideoCacheActionButtons(emitLog: (tag: String, message: String, level: String) -> Unit) {
+    ElevatedButton(onClick = {
+        CoreVideo.preload(SAMPLE_VIDEO_URL, PRELOAD_BYTES)
+        emitLog(LogTags.VIDEO, "触发视频预加载 (2MB): $SAMPLE_VIDEO_URL", "I")
+    }) { Text("预加载视频 (2MB)") }
+
+    ElevatedButton(onClick = {
+        CoreVideo.download(url = SAMPLE_VIDEO_URL) { success, error ->
+            val msg = if (success) "全量下载完成: $SAMPLE_VIDEO_URL" else "全量下载失败: $error"
+            emitLog(LogTags.VIDEO, msg, if (success) "I" else "E")
+        }
+        emitLog(LogTags.VIDEO, "触发全量下载: $SAMPLE_VIDEO_URL", "I")
+    }) { Text("全量下载") }
+
+    ElevatedButton(onClick = {
+        CoreVideo.pin(url = SAMPLE_VIDEO_URL) { success, error ->
+            val msg = if (success) "Pin 离线完成: $SAMPLE_VIDEO_URL" else "Pin 离线失败: $error"
+            emitLog(LogTags.VIDEO, msg, if (success) "I" else "E")
+        }
+        emitLog(LogTags.VIDEO, "触发离线 Pin: $SAMPLE_VIDEO_URL", "I")
+    }) { Text("Pin 离线") }
+
+    ElevatedButton(onClick = {
+        val removed = CoreVideo.unpin(SAMPLE_VIDEO_URL)
+        emitLog(LogTags.VIDEO, "取消离线 Pin: removed=$removed", "I")
+    }) { Text("取消 Pin") }
+
+    ElevatedButton(onClick = {
+        val cached = CoreVideo.isCached(SAMPLE_VIDEO_URL)
+        val full = CoreVideo.isFullyCached(SAMPLE_VIDEO_URL)
+        val pinned = CoreVideo.isPinned(SAMPLE_VIDEO_URL)
+        val bytes = CoreVideo.getCachedBytes(SAMPLE_VIDEO_URL)
+        emitLog(
+            LogTags.VIDEO,
+            "查询视频缓存: cached=$cached, full=$full, pinned=$pinned, bytes=${bytes / BYTES_PER_KB}KB",
+            "I",
+        )
+    }) { Text("检查视频缓存") }
+
+    ElevatedButton(onClick = {
+        CoreVideo.clearCache()
+        emitLog(LogTags.VIDEO, "已清空视频磁盘缓存(保留 Pin)", "W")
+    }) { Text("清空视频缓存") }
+}
+
+@Composable
+private fun VideoProgressActionButtons(emitLog: (tag: String, message: String, level: String) -> Unit) {
+    ElevatedButton(onClick = {
+        val nextPos = (CoreVideo.getProgress(SAMPLE_VIDEO_ID) + PROGRESS_STEP_MS) % PROGRESS_WRAP_MS
+        CoreVideo.saveProgress(SAMPLE_VIDEO_ID, nextPos)
+        emitLog(
+            LogTags.VIDEO,
+            "保存播放进度: videoId=$SAMPLE_VIDEO_ID, pos=${nextPos / MS_PER_SECOND}s",
+            "I",
+        )
+    }) { Text("保存断点进度(+15s)") }
+
+    ElevatedButton(onClick = {
+        val pos = CoreVideo.getProgress(SAMPLE_VIDEO_ID)
+        emitLog(LogTags.VIDEO, "读取播放进度: videoId=$SAMPLE_VIDEO_ID, pos=${pos / MS_PER_SECOND}s", "I")
+    }) { Text("读取播放进度") }
 }

@@ -98,12 +98,13 @@ class Navigation3UiTest : PlatformComposeUiTest() {
     }
 
     @Composable
-    private fun SaveableNavigationHost() {
+    private fun SaveableNavigationHost(deepLinkKey: NavKey? = null) {
         val navState =
             rememberNavigationState(
                 startKey = UiRootRoute,
                 topLevelKeys = persistentSetOf(UiRootRoute),
                 savedStateConfiguration = testNavSavedStateConfiguration,
+                deepLinkKey = deepLinkKey,
             )
         val navigator = remember(navState) { Navigator(navState) }
         val provider =
@@ -247,5 +248,21 @@ class Navigation3UiTest : PlatformComposeUiTest() {
             waitForIdle()
             onNodeWithTag("push_detail_btn").assertIsDisplayed()
             assertEquals(1, clearedCount)
+        }
+
+    @Test
+    fun testDeepLinkStartKeepsRootInBackStackForGoBack() =
+        runComposeUiTest {
+            setContent {
+                WithFallbackViewModelStoreOwner {
+                    SaveableNavigationHost(deepLinkKey = UiDetailRoute(id = "99"))
+                }
+            }
+
+            onNodeWithTag("detail_title").assertIsDisplayed()
+            onNodeWithText("Detail:99").assertIsDisplayed()
+
+            onNodeWithTag("detail_back_btn").performClick()
+            onNodeWithText("RootCount:0").assertIsDisplayed()
         }
 }

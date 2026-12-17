@@ -100,3 +100,19 @@ flowchart TD
 ### Q3: 为什么 Kotlin/Native 新增 `init*` 方法后 iOS Swift 编译报错找不到该方法？
 - **原因**：Kotlin/Native 导出 Objective-C 头文件时会自动将 `init...` 开头方法识别为构造器并改名或隐藏。
 - **解决方法**：跨端门面与 `AppBootstrap` 初始化方法统一严格使用 **`doInit*`** 命名（如 `doInitDeferredKits()`）。
+
+### Q4: 高频 Detekt Compose 拦截项有哪些固定约束？
+- **核心阈值与规则**：
+  - `TooManyFunctions`：单文件 `<= 11` 个顶层函数，单个类/ViewModel 内方法数 `<= 16` 个（纯计算或持久化辅助函数优先放在文件级 `private fun`）；
+  - `LongMethod`：单个函数 `<= 60` 行；
+  - `MultipleEmitters`：每个 `@Composable` 顶层只能发射 1 个根节点（兄弟弹窗或条件多分支先包一层 `Box` / `Column` 或改用互斥 `when`）；
+  - `UnstableCollections`：`@Composable` 入参集合必须使用 `ImmutableList` / `ImmutableSet` 等不可变类型；
+  - `MagicNumber` 与 `ParameterNaming`：禁止在 Composable/逻辑内部写裸数值常量，回调参数必须使用一般现在时（如 `onDismiss`、`onConfirm`，禁止 `*ed` 过去分词命名）。
+
+### Q5: Xcode 与命令行交叉编译后出现 iOS Compose Resources 运行时崩溃（如 `MissingResourceException`）怎么办？
+- **原因**：当命令行与不同 `DerivedData` 的 Xcode 目录交叉构建时，旧 `.app/compose-resources` 中的 `strings.commonMain.cvr` 可能与新的 `Shared.framework` 不一致。
+- **解决方法**：[compile_kmp_framework.sh](../../scripts/hooks/compile_kmp_framework.sh) 已内置基于 `BUILT_PRODUCTS_DIR` 的 `.kmp_compose_res_*.sha1` 校验戳自动触发同步；如怀疑缓存异常，可设置 `FORCE_KMP_BUILD=1` 强制重新同步生成。
+
+### Q6: 运行 `iosSimulatorArm64Test` 在 `:shared:iosSimulatorArm64Test` 长时间卡死无输出？
+- **原因**：无宿主 `test.kexe` 测试进程没有完整的 iOS App Bundle 权限与守护进程环境，若 `iosMain` 单例在 `doInitKoin` 构造期同步初始化系统硬件/XPC API（如 `CMPedometer()`、`nw_path_monitor_start`）会触发同步 XPC 阻塞。
+- **解决方法**：通过 `sample <test.kexe pid> 1` 确认调用栈后，将系统硬件对象或监听器改为 `by lazy` 或冷流 `callbackFlow` 按需激活。

@@ -222,4 +222,29 @@ class NavigatorTest {
         assertEquals(TestKeyA, state.currentTopLevelKey)
         assertEquals(payloadA, navigator.consumeResult(TestPickResultKey))
     }
+
+    @Test
+    fun testDeepLinkBackedSubStackGoBackAndPopToTopLevelRoot() {
+        val state = NavigationState(startKey = TestKeyA, topLevelKeys = setOf(TestKeyA, TestKeyB))
+        state.subStacks.getValue(TestKeyA).add(TestSubKey1)
+        val navigator = Navigator(state)
+
+        // 栈底保留 TestKeyA，单次回退回到 TestKeyA
+        assertEquals(TestSubKey1, state.currentKey)
+        navigator.goBack()
+        assertEquals(TestKeyA, state.currentKey)
+        assertTrue(state.isAtRoot)
+
+        // 在 Tab A 与 Tab B 均有二级页时，调用 popToTopLevelRoot 清空双方二级栈并直达 TestKeyA
+        navigator.navigate(TestSubKey1)
+        navigator.navigate(TestKeyB)
+        navigator.navigate(TestSubKey2)
+        navigator.popToTopLevelRoot(TestKeyA)
+
+        assertTrue(state.isAtRoot)
+        assertEquals(TestKeyA, state.currentKey)
+        navigator.navigate(TestKeyB)
+        assertEquals(TestKeyB, state.currentKey)
+        assertTrue(state.isAtTopLevel)
+    }
 }
