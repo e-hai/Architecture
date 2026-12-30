@@ -93,6 +93,28 @@ class AppBootstrapTest : PlatformComposeUiTest() {
         }
     }
 
+    @Test
+    fun testLateRegisterDeferredKitInitializerRunsImmediatelyWhenAlreadyTriggered() {
+        var firstTriggerCount = 0
+        var lateTriggerCount = 0
+        try {
+            AppBootstrap.resetForTesting()
+            AppBootstrap.registerDeferredKitInitializer {
+                firstTriggerCount += 1
+            }
+            assertTrue(AppBootstrap.doInitDeferredKits())
+            assertEquals(1, firstTriggerCount)
+
+            AppBootstrap.registerDeferredKitInitializer {
+                lateTriggerCount += 1
+            }
+            assertEquals(1, lateTriggerCount)
+            assertFalse(AppBootstrap.doInitDeferredKits())
+        } finally {
+            AppBootstrap.resetForTesting()
+        }
+    }
+
     // [KIT:mmp:START]
     @Test
     fun testDeepLinkResolutionAndMmpDispatch() {

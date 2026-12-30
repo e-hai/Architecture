@@ -296,7 +296,7 @@ internal object DependencyAllowlistChecker {
             .onEnter { dir -> dir.name !in IGNORED_SCAN_DIRS }
             .filter { it.isFile && it.name.endsWith(".gradle.kts") }
             .forEach { file ->
-                val rel = file.relativeTo(rootDir).path
+                val rel = file.relativeTo(rootDir).invariantSeparatorsPath
                 file.readLines().forEachIndexed { idx, raw ->
                     val trimmed = raw.trim()
                     if (!isNonCommentKotlinLine(trimmed)) return@forEachIndexed

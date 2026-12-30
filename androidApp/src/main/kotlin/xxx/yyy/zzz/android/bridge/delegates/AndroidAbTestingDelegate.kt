@@ -4,8 +4,10 @@ import android.content.Context
 import com.kit.abtesting.AbTestingClient
 import com.kit.abtesting.AbTestingConfig
 import com.kit.abtesting.firebase.FirebaseAbTestingProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import xxx.yyy.zzz.core.abtesting.AbTestingDelegate
 import xxx.yyy.zzz.core.abtesting.AbTestingKeys
@@ -19,6 +21,8 @@ internal class AndroidAbTestingDelegate(
     private val debug: Boolean,
     private val minFetchIntervalSeconds: Long = if (debug) 0L else AbTestingKeys.DEFAULT_FETCH_INTERVAL_SECONDS,
 ) : AbTestingDelegate {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     override fun doInit() {
         val installed =
             runCatching {
@@ -37,13 +41,14 @@ internal class AndroidAbTestingDelegate(
 
         if (!installed) return
 
-        CoroutineScope(Dispatchers.Default).launch {
+        scope.launch {
             runCatching {
                 AbTestingClient.setDefaults(AbTestingKeys.defaults())
                 val activated = AbTestingClient.fetchAndActivate()
                 CoreLog.d("AbTesting", "[AbTesting-Android] fetchAndActivate=$activated")
-            }.onFailure {
-                CoreLog.w("AbTesting", "[AbTesting-Android] fetchAndActivate failed: ${it.message}")
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                CoreLog.w("AbTesting", "[AbTesting-Android] fetchAndActivate failed: ${error.message}")
             }
         }
     }

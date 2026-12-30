@@ -16,19 +16,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
 
             val rootDir = target.rootDir
             doLast {
-                val violations = mutableListOf<String>()
-                checkPureCommonDelegateKits(rootDir, violations)
-                checkNativeSdkIsolation(rootDir, violations)
-                checkModuleDependencyDirection(rootDir, violations)
-                checkFakeOverMock(rootDir, violations)
-                checkAgp9Compliance(rootDir, violations)
-                checkObjCInitNaming(rootDir, violations)
-                checkIosNativeSdkIsolation(rootDir, violations)
-                checkNoRawLogging(rootDir, violations)
-                checkDelegateSymmetry(rootDir, violations)
-                checkFeatureDataLayerBoundary(rootDir, violations)
-                checkSwiftThrowsContract(rootDir, violations)
-                DependencyAllowlistChecker.check(rootDir, violations)
+                val violations = verify(rootDir)
 
                 if (violations.isNotEmpty()) {
                     val report = violations.joinToString(separator = "\n") { "  - $it" }
@@ -39,6 +27,26 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                 logger.lifecycle("[verifyArchitecture] 全部 12 项架构红线校验通过。")
             }
         }
+    }
+
+    /**
+     * 对指定工程根目录 [rootDir] 执行全部 12 项架构红线校验，返回违规清单。
+     */
+    internal fun verify(rootDir: File): List<String> {
+        val violations = mutableListOf<String>()
+        checkPureCommonDelegateKits(rootDir, violations)
+        checkNativeSdkIsolation(rootDir, violations)
+        checkModuleDependencyDirection(rootDir, violations)
+        checkFakeOverMock(rootDir, violations)
+        checkAgp9Compliance(rootDir, violations)
+        checkObjCInitNaming(rootDir, violations)
+        checkIosNativeSdkIsolation(rootDir, violations)
+        checkNoRawLogging(rootDir, violations)
+        checkDelegateSymmetry(rootDir, violations)
+        checkFeatureDataLayerBoundary(rootDir, violations)
+        checkSwiftThrowsContract(rootDir, violations)
+        DependencyAllowlistChecker.check(rootDir, violations)
+        return violations
     }
 
     private fun checkPureCommonDelegateKits(
@@ -85,7 +93,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
             if (trimmed.startsWith("import ")) {
                 val matched = forbiddenImportPrefixes.firstOrNull { trimmed.startsWith(it) }
                 if (matched != null) {
-                    val relPath = file.relativeTo(rootDir).path
+                    val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
                     violations.add(
                         "[原生 SDK 泄露] $relPath:$lineNumber 禁止在宿主 delegates 之外直接导入原生包 ($matched)",
                     )
@@ -105,7 +113,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
             ?.forEach { buildFile ->
                 scanNonCommentLines(buildFile) { lineNumber, line ->
                     if (FORBIDDEN_CORE_DEP_REGEX.containsMatchIn(line)) {
-                        val rel = buildFile.relativeTo(rootDir).path
+                        val rel = buildFile.relativeTo(rootDir).invariantSeparatorsPath
                         violations.add("[反向依赖违规] $rel:$lineNumber :core 模块严禁依赖 :features / :shared / :androidApp")
                     }
                 }
@@ -119,7 +127,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                 if (apiBuild.isFile) {
                     scanNonCommentLines(apiBuild) { lineNumber, line ->
                         if (FEATURE_IMPL_DEP_REGEX.containsMatchIn(line)) {
-                            val rel = apiBuild.relativeTo(rootDir).path
+                            val rel = apiBuild.relativeTo(rootDir).invariantSeparatorsPath
                             violations.add("[API 隔离违规] $rel:$lineNumber :api 模块严禁依赖任何 :impl 模块")
                         }
                     }
@@ -132,7 +140,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                         if (match != null) {
                             val targetFeature = match.groupValues[1].ifEmpty { match.groupValues[2] }
                             if (targetFeature != featureName) {
-                                val rel = implBuild.relativeTo(rootDir).path
+                                val rel = implBuild.relativeTo(rootDir).invariantSeparatorsPath
                                 violations.add(
                                     "[Feature 越界违规] $rel:$lineNumber 禁止依赖其他特性的 impl ($targetFeature)，仅允许依赖对应 api",
                                 )
@@ -161,7 +169,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
             scanNonCommentLines(file) { lineNumber, line ->
                 val isImportOrBuildConfig = !file.name.endsWith(".kt") || line.startsWith("import ")
                 if (isImportOrBuildConfig && FORBIDDEN_MOCK_REGEX.containsMatchIn(line)) {
-                    val rel = file.relativeTo(rootDir).path
+                    val rel = file.relativeTo(rootDir).invariantSeparatorsPath
                     violations.add("[Fake over Mock 违规] $rel:$lineNumber 严禁引入动态 Mock 框架 (mockk/mockito/powermock)")
                 }
             }
@@ -191,7 +199,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
             .forEach { buildFile ->
                 scanNonCommentLines(buildFile) { lineNumber, line ->
                     if (FORBIDDEN_AGP_LEGACY_REGEX.containsMatchIn(line)) {
-                        val rel = buildFile.relativeTo(rootDir).path
+                        val rel = buildFile.relativeTo(rootDir).invariantSeparatorsPath
                         violations.add(
                             "[AGP 9.0 规范违规] $rel:$lineNumber 严禁使用旧插件 com.android.library / org.jetbrains.kotlin.android",
                         )
@@ -212,7 +220,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
         scanKotlinFiles(rootDir, scanRoots) { file, lineNumber, rawLine ->
             val trimmed = rawLine.trim()
             if (isNonCommentCodeLine(trimmed) && FORBIDDEN_OBJC_INIT_REGEX.containsMatchIn(trimmed)) {
-                val relPath = file.relativeTo(rootDir).path
+                val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
                 violations.add(
                     "[Obj-C 导出命名违规] $relPath:$lineNumber 跨端公开/内部初始化方法禁止以 init 开头，请统一使用 doInit* 命名",
                 )
@@ -232,7 +240,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
             .onEnter { dir -> dir.name !in IGNORED_DIRS }
             .filter { it.isFile && it.extension == "swift" }
             .forEach { file ->
-                val relPath = file.relativeTo(rootDir).path
+                val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
                 if (relPath.startsWith("iosApp/Sources/Bridge/")) return@forEach
 
                 scanNonCommentLines(file) { lineNumber, line ->
@@ -260,7 +268,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
             ?.forEach { kotlinBusinessRoots.add(File(it, "src")) }
 
         scanKotlinFiles(rootDir, kotlinBusinessRoots) { file, lineNumber, rawLine ->
-            val relPath = file.relativeTo(rootDir).path
+            val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
             if (isTestSourcePath(relPath) || file.name == "AndroidLogDelegate.kt") return@scanKotlinFiles
             val trimmed = rawLine.trim()
             if (isNonCommentCodeLine(trimmed) && FORBIDDEN_KOTLIN_RAW_LOG_REGEX.containsMatchIn(trimmed)) {
@@ -276,7 +284,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                 ?.map { File(it, "src") }
                 .orEmpty()
         scanKotlinFiles(rootDir, coreRoots) { file, lineNumber, rawLine ->
-            val relPath = file.relativeTo(rootDir).path
+            val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
             if (isTestSourcePath(relPath)) return@scanKotlinFiles
             val trimmed = rawLine.trim()
             if (isNonCommentCodeLine(trimmed) && FORBIDDEN_ANDROID_UTIL_LOG_REGEX.containsMatchIn(trimmed)) {
@@ -293,7 +301,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                 .onEnter { dir -> dir.name !in IGNORED_DIRS }
                 .filter { it.isFile && it.extension == "swift" }
                 .forEach { file ->
-                    val relPath = file.relativeTo(rootDir).path
+                    val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
                     scanNonCommentLines(file) { lineNumber, line ->
                         if (FORBIDDEN_SWIFT_RAW_LOG_REGEX.containsMatchIn(line)) {
                             violations.add(
@@ -346,7 +354,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                 ?.map { File(it, "src") }
                 .orEmpty()
         scanKotlinFiles(rootDir, featureRoots) { file, lineNumber, rawLine ->
-            val relPath = file.relativeTo(rootDir).path
+            val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
             if (isTestSourcePath(relPath)) return@scanKotlinFiles
             val trimmed = rawLine.trim()
             if (FORBIDDEN_FEATURE_DATA_IMPORT_REGEX.containsMatchIn(trimmed)) {
@@ -386,7 +394,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
                     .filter { file ->
                         file.isFile &&
                             file.name.endsWith(".kt") &&
-                            !isTestSourcePath(file.relativeTo(rootDir).path) &&
+                            !isTestSourcePath(file.relativeTo(rootDir).invariantSeparatorsPath) &&
                             !file.name.startsWith("Fake")
                     }.forEach { file ->
                         scanFileForSwiftThrows(file, rootDir, violations)
@@ -399,7 +407,7 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
         rootDir: File,
         violations: MutableList<String>,
     ) {
-        val relPath = file.relativeTo(rootDir).path
+        val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
         val lines = file.readLines()
         var inBlockComment = false
         var pendingHasThrows = false
@@ -532,13 +540,15 @@ class ArchitectureVerificationPlugin : Plugin<Project> {
             !trimmed.startsWith("*") &&
             !trimmed.startsWith("/**")
 
-    private fun isTestSourcePath(relPath: String): Boolean =
-        relPath.contains("/src/commonTest/") ||
-            relPath.contains("/src/test/") ||
-            relPath.contains("/src/androidTest/") ||
-            relPath.contains("/src/androidHostTest/") ||
-            relPath.contains("/src/iosTest/") ||
-            relPath.endsWith("Test.kt")
+    internal fun isTestSourcePath(relPath: String): Boolean {
+        val normalized = relPath.replace('\\', '/')
+        return normalized.contains("/src/commonTest/") ||
+            normalized.contains("/src/test/") ||
+            normalized.contains("/src/androidTest/") ||
+            normalized.contains("/src/androidHostTest/") ||
+            normalized.contains("/src/iosTest/") ||
+            normalized.endsWith("Test.kt")
+    }
 
     private companion object {
         val IGNORED_DIRS = setOf(".git", ".gradle", ".build", ".kotlin", "build", "build-logic")
