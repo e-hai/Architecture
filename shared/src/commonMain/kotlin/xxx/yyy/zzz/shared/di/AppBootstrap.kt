@@ -17,14 +17,21 @@ import xxx.yyy.zzz.shared.debug.DebugPanelBridge
 import xxx.yyy.zzz.feature.home.impl.homeModule
 // [FEATURE:home:END]
 // [FEATURE_IMPORTS_END]
+import kotlin.concurrent.Volatile
 
 /**
  * 跨平台 KMP 核心库引导器（AppBootstrap）。
  * 专职负责已实现跨平台的纯 KMP 基础设施（Koin DI 容器：Room / DataStore / Ktor）与各业务 Feature 模块初始化。
+ * 状态字段使用 [Volatile] 保障跨线程可见性；启动流程约定由双端主线程协调执行，宿主侧 `NativeKitBootstrap` 另行保证互斥幂等。
  */
 object AppBootstrap {
+    @Volatile
     private var isInitialized = false
+
+    @Volatile
     private var isDeferredInitialized = false
+
+    @Volatile
     private var deferredKitInitializer: (() -> Unit)? = null
 
     /**
