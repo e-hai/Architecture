@@ -13,8 +13,8 @@
 | **`androidApp`** | **独立 Android 宿主** (`com.android.application` + AGP 9 Built-in Kotlin + New DSL)<br/>Application / MainActivity / Manifest / NativeKitBootstrap (9 大 `Android*Delegate` + 原生运行环境初始化) / 打包 | 依赖 `shared` 库、各 `core` 门面与底层原生 Kit AAR / 制品 |
 | **`shared`** | **纯 KMP 共享应用与 UI 根库** (`myproject.kmp.library` + `com.android.kotlin.multiplatform.library` + CMP)<br/>App 根 Composable、AppNavGraph、Koin 装配、导出 `Shared.framework` | 聚合各 `core:*` 与 `feature:*` 模块 |
 | **`iosApp`** | **独立 iOS 宿主工程** (Xcode / Swift 6 SPM)<br/>引入 `e-hai/*-iOS` SPM，NativeKitBootstrap (9 大 `Ios*Delegate`)，承载 `MainViewController` | 消费 `shared` 导出的 XCFramework 与 SPM 原生库 |
-| **`features:*`** | **业务特性模块** (`api` + `impl`)，CMP 跨平台呈现 | 外部仅依赖 `api`，`impl` 依赖 `core:*` |
-| **`core:*`** | **核心基础设施与十大 Kit 模块** (纯 KMP 库，使用 `kotlin { android { namespace = ... } }`) | 单向被上层依赖，严禁反向依赖业务 |
+| **`features:*`** | **业务特性模块** (`api` + `impl`)，CMP 跨平台呈现 | `api` 依赖 `core:navigation` 与 `core:model`；`impl` 依赖对应 `api` 与 `core:*`；外部仅依赖 `api`（`features:debug` 在 `ProdRelease` 自动裁剪） |
+| **`core:*`** | **核心基础设施与十大 Kit 模块** (纯 KMP 库，使用 `kotlin { android { namespace = ... } }`) | `core:network` / `core:database` 依赖 `core:model`；单向被上层依赖，严禁反向依赖业务 |
 
 > **AGP 9.0 原生插件约定**：所有 KMP 模块已彻底移除 `com.android.library`、`org.jetbrains.kotlin.android` 及 `gradle.properties` 中的 `android.builtInKotlin=false` / `android.newDsl=false` 降级开关；新增/编辑 KMP 模块时，严禁使用顶层 `android { }` 块，必须在 `kotlin { android { namespace = "..." } }` 中声明包名；含 Compose Resources 的模块由 `myproject.kmp.compose` 统一开启 `androidResources.enable = true`（且 Compose Multiplatform 需保持 `1.9.3+` 以兼容 AGP 9 `onVariants` API）。
 
@@ -24,48 +24,11 @@
 
 ### 1. 三级模块化分层 (Three-Tier Modularization)
 
-```mermaid
-graph TD
-    subgraph HostLayer["平台宿主层 (Thin Host Shell)"]
-        androidApp["androidApp (com.android.application)"]
-        iosApp["iosApp (Xcode Project / Swift 6 SPM)"]
-    end
-
-    subgraph SharedLayer["跨端胶水与导航中心 (Shared App Engine)"]
-        shared["shared (myproject.kmp.library + CMP)"]
-    end
-
-    subgraph FeatureLayer["业务特性层 (Features: api + impl)"]
-        featureApi["features:*:api (纯契约 / NavKey)"]
-        featureImpl["features:*:impl (CMP UI + ViewModel + Repo)"]
-    end
-
-    subgraph CoreLayer["核心基础设施与 Kit 门面层 (Core Layer)"]
-        coreBase["纯 KMP 基础库 (model, ui, network, database, datastore, navigation)"]
-        coreDelegateKits["原生透传 Kit 门面 (log, crashreport, analytics, abtesting, mmp, ads, pay, push, video)"]
-        coreNativeKits["KMP 原生直连 Kit (pag)"]
-    end
-
-    androidApp --> shared
-    androidApp --> coreDelegateKits
-    androidApp --> coreNativeKits
-    iosApp --> shared
-
-    shared --> featureApi
-    shared --> featureImpl
-    shared --> coreBase
-    shared --> coreDelegateKits
-    shared --> coreNativeKits
-
-    featureImpl --> featureApi
-    featureImpl --> coreBase
-    featureImpl --> coreDelegateKits
-    featureImpl --> coreNativeKits
-```
+> 模块依赖拓扑与禁止红线全景图见 [docs/architecture.md](docs/architecture.md) §1（三级模块化分层与依赖红线）。
 
 - **`androidApp` / `iosApp`（平台宿主层）**：外置启动入口与薄壳容器，无具体业务逻辑。仅负责系统入口声明、挂载 CMP 根视图，并在 `NativeKitBootstrap` 中提供原生 Kit 的私有 `*Delegate` 实现及底层运行时初始化。
-- **`shared` / `features:*`（跨平台业务层）**：跨端业务中枢，承载 CMP 页面、ViewModel、导航状态机分发与全局 Koin 装配。**严禁直接引用任何底层原生 Kit SDK，所有能力必须 100% 通过 `core:*` 门面或组件调用**。
-- **`core:*`（核心基础设施层）**：单向被上层依赖，严禁反向依赖业务。细分为「6 大纯 KMP 基础库（`model` / `ui` / `network` / `database` / `datastore` / `navigation`）」与「十大基础设施与商业化 Kit 模块」。
+- **`shared` / `features:*`（跨平台业务层）**：跨端业务中枢，承载 CMP 页面、ViewModel、导航状态机分发与全局 Koin 装配。`:features:*:api` 通过约定插件依赖 `:core:navigation` 与 `:core:model`；`:features:debug` 在 `ProdRelease` 构建期由 `DebugPanelBridge` 自动物理裁剪。**严禁直接引用任何底层原生 Kit SDK，所有能力必须 100% 通过 `core:*` 门面或组件调用**。
+- **`core:*`（核心基础设施层）**：单向被上层依赖，严禁反向依赖业务（其中 `:core:network`、`:core:database` 依赖 `:core:model`）。细分为「6 大纯 KMP 基础库（`model` / `ui` / `network` / `database` / `datastore` / `navigation`）」与「十大基础设施与商业化 Kit 模块」。
 
 ### 2. 离线优先策略与数据流设计 (Offline-First)
 - 遵循 **Modern App Architecture** 两层架构（UI Layer → Data Layer），杜绝冗余单行透传 UseCase；ViewModel 暴露不可变 `StateFlow<UiState>`，UI 发送显式 `Intent` 触发状态流转。
@@ -109,30 +72,7 @@ graph TD
 | **`core:video`** | 范式 A (Delegate 透传) | 纯 `commonMain` 门面 + 契约 | GitHub Packages (`VideoKit-Android` / `VideoKit-iOS`) | `AndroidVideoDelegate` / `IosVideoDelegate` |
 | **`core:pag`** | 范式 B (KMP 原生直连) | `commonMain` + 平台薄包装 | GitHub Packages (`io.github.e-hai:pagkit`) | **无须 Delegate**（仅宿主做底层环境初始化） |
 
-```mermaid
-flowchart LR
-    subgraph Common["范式 A · commonMain (纯跨平台契约)"]
-        Biz["业务 Feature / UI"]
-        CoreFacade["Core* 门面 (如 CoreAnalytics)"]
-        KitDelegate["*Delegate 接口"]
-        Biz --> CoreFacade --> KitDelegate
-    end
-
-    subgraph AndroidHost["androidApp 宿主"]
-        AndDelegate["Android*Delegate : *Delegate"]
-        AndAar["GitHub Packages AAR"]
-        AndDelegate --> AndAar
-    end
-
-    subgraph IosHost["iosApp 宿主 (Swift 6)"]
-        IosDelegate["Ios*Delegate : NSObject, *Delegate"]
-        IosSPM["Swift 6 SPM"]
-        IosDelegate --> IosSPM
-    end
-
-    KitDelegate -.->|注入| AndDelegate
-    KitDelegate -.->|注入| IosDelegate
-```
+> 十大 Kit 双范式（范式 A 委托注入 + 范式 B KMP 直连）与 ADR-0010 局部原生对象/视图宿主架构图见 [docs/architecture.md](docs/architecture.md) §2–§3。
 
 #### 范式 A：1:1 原生委托透传（适用于 9 大纯原生 SDK：`log`, `crashreport`, `analytics`, `abtesting`, `mmp`, `ads`, `pay`, `push`, `video`）
 - **100% 纯 `commonMain` 契约**：这 9 个模块**禁止包含任何 `androidMain` 与 `iosMain` 目录**。仅对外暴露 `Core*` 静态门面、`*Delegate` 接口契约、`Default*Delegate` 兜底实现与业务常量；
@@ -157,29 +97,13 @@ flowchart LR
 - **命名空间约定**：Android 原生 Kit 使用 `com.github.e-hai.<RepoName>:<artifactId>:<version>`（例外：`abtesting-firebase` 使用 `com.kit.abtesting:abtesting-firebase`，多子模块仓库 `AnalyticsKit-Android` / `AdsKit-Android` 使用 `com.github.e-hai.<RepoName>:<artifactId>`）；KMP 原生 Kit 为 `io.github.e-hai:pagkit:<version>`；iOS SPM 指向 `https://github.com/e-hai/<RepoName>-iOS.git`；
 - **凭证安全隔离**：Gradle 从 `~/.gradle/gradle.properties`（`gpr.user` / `gpr.key`）或环境变量（`GITHUB_ACTOR` / `GITHUB_TOKEN`）安全读取凭证，严禁明文入库。
 
-### 6. 双阶段冷启动、延迟合规激活与依赖注入 (Staged Initialization & DI)
+### 6. 三阶段冷启动、KMP 装配与延迟合规激活 (Staged Initialization & DI)
 
-```mermaid
-sequenceDiagram
-    participant OS as 操作系统入口 (MyApplication / iOSApp)
-    participant HostBootstrap as NativeKitBootstrap (宿主壳层)
-    participant CoreKits as Core* 门面契约 (纯 KMP 层)
-    participant AppBootstrap as AppBootstrap (纯 KMP Koin 容器)
-    participant UI as App() 首帧 / 隐私同意回调
+> 三阶段冷启动、KMP 装配与延迟合规激活完整时序图见 [docs/architecture.md](docs/architecture.md) §4。
 
-    OS->>HostBootstrap: Stage 1: initEssentialKits(...)
-    HostBootstrap->>CoreKits: Core*.install(Android*Delegate / Ios*Delegate) (幂等)
-    HostBootstrap->>CoreKits: CoreLog / CorePag / CoreVideo / CoreCrashReport.doInit()
-    OS->>AppBootstrap: Phase 2: doInitKoin(appConfig) & registerDeferredKitInitializer(...)
-    AppBootstrap->>AppBootstrap: 组装 Database / DataStore / Network / Features
-    UI->>AppBootstrap: Stage 2: doInitDeferredKits()
-    AppBootstrap->>HostBootstrap: NativeKitBootstrap.initDeferredKits()
-    HostBootstrap->>CoreKits: CoreAnalytics / CoreAbTesting / CoreMmp / CoreAds / CorePay / CorePush.doInit()
-```
-
-- **Stage 1（冷启动宿主基础层）**：在各自宿主启动入口（`MyApplication.onCreate()` / `iOSApp.init()`）第一步调用 `NativeKitBootstrap.initEssentialKits(...)`，幂等完成全部 9 大 `*Delegate` 装配并仅激活纯本地轻量与基础必需 Kit（`Log`、`Pag`、`Video` 及非延迟模式 `CrashReport`）；
-- **Phase 2（纯 KMP 跨端层与 Stage 2 回调绑定）**：在宿主启动入口第二步调用 `AppBootstrap.doInitKoin(...)` 启动纯 KMP 依赖注入容器（Room、DataStore、Ktor），并通过 `AppBootstrap.registerDeferredKitInitializer { ... }` 绑定 `NativeKitBootstrap.initDeferredKits()`；
-- **Stage 2（首帧完成 / 隐私合规同意后激活）**：于 `App` 根 Composable（`autoInitDeferredKits = true`）首帧进入或隐私合规同意弹窗确认后调用 `AppBootstrap.doInitDeferredKits()`，幂等激活商业化、归因、远程配置与推送等三方 Kit（`Analytics`、`AbTesting`、`Mmp`、`Ads`、`Pay`、`Push`）。
+- **Stage 1（宿主冷启动必需层）**：在各自宿主启动入口（`MyApplication.onCreate()` / `iOSApp.init()`）第一步调用 `NativeKitBootstrap.initEssentialKits(...)`，幂等完成全部 9 大 `*Delegate` 装配并激活纯本地轻量与基础必需 Kit（`CoreLog.doInitAllLog()`、`CorePag`、`CoreVideo` 及非延迟模式 `CoreCrashReport`；iOS 端同时安装 `IosCrashHook`）；`CoreLog.doInitAllLog()` 仅在此阶段执行一次，不在 `AppBootstrap.doInitKoin()` 中重复调用。
+- **Stage 2（纯 KMP 容器装配与回调绑定）**：在宿主启动入口第二步调用 `AppBootstrap.doInitKoin(...)` 启动纯 KMP 依赖注入容器（Room、DataStore、Ktor、Features），并通过 `AppBootstrap.registerDeferredKitInitializer { ... }` 绑定 `NativeKitBootstrap.initDeferredKits()`。
+- **Stage 3（延迟合规激活，双触发入口幂等）**：于 `App` 根 Composable（`autoInitDeferredKits = true`）首帧进入或隐私合规同意弹窗确认后调用 `AppBootstrap.doInitDeferredKits()`；此外，iOS 端 `iOSApp.swift` 在 `.onOpenURL` / `.onContinueUserActivity` 深链拉起回调中也会提前触发 `AppBootstrap.shared.doInitDeferredKits()` 再交由 `IosMmpBridge` 处理（涉及隐私合规审查时需一并评估）。激活后幂等启动商业化、归因、远程配置与推送等三方 Kit（`Analytics`、`AbTesting`、`Mmp`、`Ads`、`Pay`、`Push`）。
 
 ### 7. 代码质量与规范
 - 所有新增类、函数与方法必须包含详尽的中文注释，阐明其职责与关键逻辑；

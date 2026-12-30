@@ -9,6 +9,12 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.koin.core.context.stopKoin
 import org.koin.mp.KoinPlatform
+// [KIT:log:START]
+import xxx.yyy.zzz.core.log.CoreLog
+import xxx.yyy.zzz.core.log.DefaultLogDelegate
+import xxx.yyy.zzz.core.log.FakeLogDelegate
+import xxx.yyy.zzz.core.log.LogTags
+// [KIT:log:END]
 // [KIT:mmp:START]
 import xxx.yyy.zzz.core.mmp.CoreMmp
 import xxx.yyy.zzz.core.mmp.DefaultMmpDelegate
@@ -114,6 +120,28 @@ class AppBootstrapTest : PlatformComposeUiTest() {
             AppBootstrap.resetForTesting()
         }
     }
+
+    // [KIT:log:START]
+    @Test
+    fun testDoInitKoinDoesNotDuplicateCoreLogInit() {
+        val fakeLog = FakeLogDelegate()
+        CoreLog.install(fakeLog)
+        Dispatchers.setMain(StandardTestDispatcher())
+        try {
+            AppBootstrap.doInitKoin(
+                appConfig = AppConfig(env = AppEnvironment.DEV, isDebug = true),
+                platformDeclaration = platformTestKoinDeclaration(),
+            )
+            assertEquals(0, fakeLog.initAllLogCalledCount)
+            assertTrue(fakeLog.logs.any { it.tag == LogTags.APP })
+        } finally {
+            CoreLog.install(DefaultLogDelegate)
+            stopKoin()
+            AppBootstrap.resetForTesting()
+            Dispatchers.resetMain()
+        }
+    }
+    // [KIT:log:END]
 
     // [KIT:mmp:START]
     @Test

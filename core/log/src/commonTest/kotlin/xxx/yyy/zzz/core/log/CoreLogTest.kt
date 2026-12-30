@@ -57,4 +57,13 @@ class CoreLogTest {
         CoreLog.showLogUi()
         assertEquals(1, fakeDelegate.showLogUiCalledCount)
     }
+
+    @Test
+    fun testDoInitAllLogDispatchesToDelegate() {
+        CoreLog.doInitAllLog()
+        assertEquals(1, fakeDelegate.initAllLogCalledCount)
+
+        fakeDelegate.clear()
+        assertEquals(0, fakeDelegate.initAllLogCalledCount)
+    }
 }
