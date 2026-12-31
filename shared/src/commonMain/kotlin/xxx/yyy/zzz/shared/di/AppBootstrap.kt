@@ -47,7 +47,7 @@ object AppBootstrap {
     ) {
         if (!isInitialized) {
             isInitialized = true
-            CoreLog.doInitAllLog()
+            // CoreLog.doInitAllLog() 已由双端宿主 Stage 1 (NativeKitBootstrap.initEssentialKits) 统一初始化，此处不再重复调用
             startKoin {
                 platformDeclaration()
                 modules(

@@ -262,7 +262,7 @@ if [ -f "androidApp/src/main/baselineProfiles/baseline-prof.txt" ]; then
 fi
 
 # 同步核心工程文档中的包名、插件前缀、主题名与根目录展示名（避免误改英文单词 Architecture）
-for doc_file in README.md AGENTS.md; do
+for doc_file in README.md AGENTS.md docs/architecture.md; do
     if [ -f "$doc_file" ]; then
         "${SED_INPLACE[@]}" "s|xxx\.yyy\.zzz|${NEW_NAMESPACE}|g" "$doc_file"
         "${SED_INPLACE[@]}" "s|myproject|${NEW_PREFIX}|g" "$doc_file"

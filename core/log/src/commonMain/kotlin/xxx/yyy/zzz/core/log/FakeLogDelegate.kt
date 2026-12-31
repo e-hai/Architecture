@@ -12,10 +12,13 @@ class FakeLogDelegate : LogDelegate {
     )
 
     val logs = mutableListOf<LogEntry>()
+    var initAllLogCalledCount = 0
     var showLogUiCalledCount = 0
     var readLogResult: List<String> = emptyList()
 
-    override fun doInitAllLog() = Unit
+    override fun doInitAllLog() {
+        initAllLogCalledCount++
+    }
 
     override fun doInitOnlyConsoleLog() = Unit
 
@@ -88,6 +91,7 @@ class FakeLogDelegate : LogDelegate {
 
     fun clear() {
         logs.clear()
+        initAllLogCalledCount = 0
         showLogUiCalledCount = 0
     }
 }

@@ -45,6 +45,22 @@
 
 ## 3. 工程结构
 
+### 架构总览
+
+```mermaid
+flowchart TD
+    Host["平台宿主层 (androidApp / iosApp)"] --> Shared["跨端胶水与导航中枢 (shared)"]
+    Host --> Native["原生 SDK (GitHub Packages AAR / Swift 6 SPM)"]
+    Shared --> Features["业务特性层 (features:*:api / impl)"]
+    Shared -.->|"ProdRelease 自动裁剪"| Debug["调试台 (features:debug)"]
+    Shared --> Core["核心层 (6 大基础库 + 9 大委托 Kit + core:pag)"]
+    Features --> Core
+```
+
+> 完整依赖红线、十大 Kit 双范式、ADR-0010 多实例原生视图与三阶段冷启动时序图见 [docs/architecture.md](docs/architecture.md)。
+
+### 目录树
+
 ```text
 Architecture/
 ├── androidApp/        # 第一层：Android 宿主（入口 / 签名 / Android*Delegate + NativeKitBootstrap）
@@ -77,6 +93,7 @@ Architecture/
 | :--- | :--- | :--- |
 | **版本基线真源** | [`gradle/libs.versions.toml`](gradle/libs.versions.toml) | AGP、Kotlin、CMP、Ktor/Room/Koin/Navigation 3 与工具链真实版本 |
 | **依赖准入白名单** | [`gradle/dependency-allowlist.txt`](gradle/dependency-allowlist.txt) | 已准入的 Gradle 库、插件与 iOS SPM 包清单（`verifyArchitecture` 校验） |
-| **架构与 AI 治理唯一真源** | [`AGENTS.md`](AGENTS.md) | 架构全景图、10 大 Kit 双范式、双阶段冷启动时序、双端互操作边界、测试铁律与依赖治理 |
+| **架构全景与时序图** | [`docs/architecture.md`](docs/architecture.md) | 三级分层依赖红线、10 大 Kit 双范式、多实例原生视图宿主与三阶段冷启动时序图 |
+| **架构与 AI 治理唯一真源** | [`AGENTS.md`](AGENTS.md) | AI 全局工程规则、10 大 Kit 双范式约束、三阶段启动规范、双端互操作边界、测试铁律与依赖治理 |
 | **架构决策记录 (Why)** | [`docs/adr/`](docs/adr) | 选型依据（ADR 0000 ~ 0011：分支策略、CMP、离线优先、Koin、Fake 测试、Scoped 原生对象、Nav 3 等） |
 | **标准作业程序 (How)** | [`docs/sop/README.md`](docs/sop/README.md) | 全生命周期操作手册（SOP 0001 ~ 0007：签名、质量门禁、立项、模块/Kit 生命周期、隐私合规、CI/CD 与构建优化） |
